@@ -285,6 +285,186 @@ public sealed class ServerPipelineTests
         }
     }
 
+    [Fact]
+    public async Task DeleteAsync_can_remove_server_folders_when_explicitly_requested()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var commands = CreateCommandService(db, new RecordingProcessManager());
+
+            await commands.DeleteAsync(serverId, "test-user", deleteFiles: true, CancellationToken.None);
+
+            Directory.Exists(Path.Combine(root, "server")).Should().BeFalse();
+            Directory.Exists(Path.Combine(root, "config")).Should().BeFalse();
+            Directory.Exists(Path.Combine(root, "profile")).Should().BeFalse();
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task ConfigurationService_validates_saves_and_restores_revisions()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.ArmaReforger, ReleaseBranch.Stable, "Reforger local"), CancellationToken.None);
+            var service = new ServerConfigurationService(db);
+
+            var invalid = await service.SaveAsync(serverId, "{ invalid json", "test-user", CancellationToken.None);
+            invalid.IsValid.Should().BeFalse();
+
+            var original = await service.ReadAsync(serverId, CancellationToken.None);
+            var valid = await service.SaveAsync(serverId, original.Replace("Reforger local", "Changed Reforger", StringComparison.Ordinal), "test-user", CancellationToken.None);
+            valid.IsValid.Should().BeTrue();
+
+            var revisions = await service.GetRevisionsAsync(serverId, CancellationToken.None);
+            revisions.Should().ContainSingle();
+
+            var restored = await service.RestoreRevisionAsync(serverId, revisions.Single().Id, "test-user", CancellationToken.None);
+            restored.Should().Contain("Reforger local");
+            (await service.ReadAsync(serverId, CancellationToken.None)).Should().Contain("Reforger local");
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task ReadinessService_reports_missing_executable_before_start()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var readiness = new ServerReadinessService(db, new ServerConfigurationService(db));
+
+            var items = await readiness.GetAsync(serverId, CancellationToken.None);
+
+            items.Should().Contain(x => x.Name == "Server executable" && !x.IsReady);
+            items.Should().Contain(x => x.Name == "Configuration validation" && x.IsReady);
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task ServerSettingsService_updates_editable_server_settings_and_installation()
+    {
+        var root = CreateTempRoot();
+        var newRoot = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.DayZ, ReleaseBranch.Stable, "DayZ local"), CancellationToken.None);
+            var service = new ServerSettingsService(db, new ServerSettingsUpdateRequestValidator(), new AuditWriter(db));
+
+            await service.UpdateAsync(serverId, new ServerSettingsUpdateRequest(
+                "Renamed DayZ",
+                "live",
+                Path.Combine(newRoot, "server"),
+                Path.Combine(newRoot, "steamcmd"),
+                Path.Combine(newRoot, "profile"),
+                Path.Combine(newRoot, "config"),
+                2502,
+                2503,
+                2504,
+                60,
+                "0,1",
+                "High",
+                AutoRestart: false,
+                AutoUpdate: true,
+                "-custom",
+                CreateMissingDirectories: true), "test-user", CancellationToken.None);
+
+            var server = await db.GameServers.SingleAsync(x => x.Id == serverId);
+            var installation = await db.ServerInstallations.SingleAsync(x => x.GameServerId == serverId);
+
+            server.Name.Should().Be("Renamed DayZ");
+            server.ProfileName.Should().Be("live");
+            server.Port.Should().Be(2502);
+            server.MaxPlayers.Should().Be(60);
+            server.AutoRestart.Should().BeFalse();
+            server.StartupParameters.Should().Be("-custom");
+            Directory.Exists(server.ConfigurationDirectory).Should().BeTrue();
+            File.Exists(Path.Combine(server.ConfigurationDirectory, server.ConfigurationFileName)).Should().BeTrue();
+            installation.RootPath.Should().Be(server.InstallationDirectory);
+            installation.ExecutablePath.Should().Be(server.ExecutablePath);
+            (await db.ServerEvents.AnyAsync(x => x.GameServerId == serverId && x.EventType == "SettingsUpdated")).Should().BeTrue();
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+            DeleteTempRoot(newRoot);
+        }
+    }
+
+    [Fact]
+    public async Task ServerSettingsService_rejects_port_conflicts()
+    {
+        var root = CreateTempRoot();
+        var secondRoot = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "First server"), CancellationToken.None);
+            var secondId = await provisioning.CreateAsync(CreateRequest(secondRoot, GameKind.DayZ, ReleaseBranch.Stable, "Second server", port: 2402, queryPort: 2403, rconPort: 2404), CancellationToken.None);
+            var second = await db.GameServers.SingleAsync(x => x.Id == secondId);
+            var service = new ServerSettingsService(db, new ServerSettingsUpdateRequestValidator(), new AuditWriter(db));
+
+            var act = () => service.UpdateAsync(secondId, new ServerSettingsUpdateRequest(
+                second.Name,
+                second.ProfileName,
+                second.InstallationDirectory,
+                second.SteamCmdDirectory,
+                second.ProfileDirectory,
+                second.ConfigurationDirectory,
+                2303,
+                2503,
+                2504,
+                second.MaxPlayers,
+                null,
+                null,
+                second.AutoRestart,
+                second.AutoUpdate,
+                second.StartupParameters,
+                CreateMissingDirectories: false), "test-user", CancellationToken.None);
+
+            await act.Should().ThrowAsync<FluentValidation.ValidationException>()
+                .WithMessage("*ports are already assigned*");
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+            DeleteTempRoot(secondRoot);
+        }
+    }
+
     private static async Task<ApplicationDbContext> CreateDbAsync(SqliteConnection connection)
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()

@@ -5,6 +5,9 @@
 @inject IServerCommandService Commands
 @inject IServerConsoleBuffer ConsoleBuffer
 @inject IGameServerProviderRegistry Providers
+@inject ServerConfigurationService ConfigurationService
+@inject ServerReadinessService ReadinessService
+@inject ServerSettingsService SettingsService
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -33,21 +36,29 @@ else
         </MudStack>
 
         <MudButtonGroup Variant="Variant.Filled">
-            <MudButton Color="Color.Success" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="@(() => Run(() => Commands.StartAsync(Id, null, CancellationToken.None)))">Start</MudButton>
-            <MudButton Color="Color.Error" StartIcon="@Icons.Material.Filled.Stop" OnClick="@(() => Run(() => Commands.StopAsync(Id, null, CancellationToken.None)))">Stop</MudButton>
-            <MudButton Color="Color.Warning" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="@(() => Run(() => Commands.RestartAsync(Id, null, CancellationToken.None)))">Restart</MudButton>
-            <MudButton Color="Color.Info" StartIcon="@Icons.Material.Filled.SystemUpdateAlt" OnClick="@(() => Run(() => Commands.UpdateAsync(Id, null, CancellationToken.None)))">Update</MudButton>
+            <MudButton Color="Color.Success" Disabled="@(!CanStart)" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="@(() => Run(() => Commands.StartAsync(Id, null, CancellationToken.None)))">Start</MudButton>
+            <MudButton Color="Color.Error" Disabled="@(!CanStop)" StartIcon="@Icons.Material.Filled.Stop" OnClick="@(() => Run(() => Commands.StopAsync(Id, null, CancellationToken.None)))">Stop</MudButton>
+            <MudButton Color="Color.Warning" Disabled="@(!CanRestart)" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="@(() => Run(() => Commands.RestartAsync(Id, null, CancellationToken.None)))">Restart</MudButton>
+            <MudButton Color="Color.Info" Disabled="@(!CanUpdate)" StartIcon="@Icons.Material.Filled.SystemUpdateAlt" OnClick="@(() => Run(() => Commands.UpdateAsync(Id, null, CancellationToken.None)))">Update</MudButton>
             <MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => _confirmDelete = true)">Delete</MudButton>
         </MudButtonGroup>
 
         @if (_confirmDelete)
         {
             <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
-                <MudStack Row AlignItems="AlignItems.Center">
-                    <MudText>Delete this managed server? Game files and configuration folders will stay on disk.</MudText>
-                    <MudSpacer />
-                    <MudButton Color="Color.Error" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">Delete</MudButton>
-                    <MudButton Variant="Variant.Text" OnClick="@(() => _confirmDelete = false)">Cancel</MudButton>
+                <MudStack Spacing="2">
+                    <MudText>Delete this managed server?</MudText>
+                    <MudCheckBox @bind-Value="_deleteFiles" Color="Color.Error" Label="Also delete installation, profile, and configuration folders" />
+                    @if (_deleteFiles)
+                    {
+                        <MudText Typo="Typo.caption">Type @_server.Name to confirm file deletion.</MudText>
+                        <MudTextField @bind-Value="_deleteConfirmation" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    }
+                    <MudStack Row AlignItems="AlignItems.Center">
+                        <MudSpacer />
+                        <MudButton Color="Color.Error" Disabled="@(!CanConfirmDelete)" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">Delete</MudButton>
+                        <MudButton Variant="Variant.Text" OnClick="CancelDelete">Cancel</MudButton>
+                    </MudStack>
                 </MudStack>
             </MudAlert>
         }
@@ -96,6 +107,31 @@ else
                             </MudStack>
                         </MudPaper>
                     </MudItem>
+                    <MudItem xs="12">
+                        <MudPaper Class="pa-4">
+                            <MudStack Spacing="2">
+                                <MudStack Row AlignItems="AlignItems.Center">
+                                    <MudText Typo="Typo.subtitle2">Start Readiness</MudText>
+                                    <MudSpacer />
+                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadReadinessAsync">Refresh</MudButton>
+                                </MudStack>
+                                <MudGrid>
+                                    @foreach (var item in _readiness)
+                                    {
+                                        <MudItem xs="12" md="6">
+                                            <MudStack Row AlignItems="AlignItems.Center">
+                                                <MudIcon Icon="@(item.IsReady ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Error)" Color="@(item.IsReady ? Color.Success : Color.Error)" />
+                                                <MudStack Spacing="0">
+                                                    <MudText Typo="Typo.body2">@item.Name</MudText>
+                                                    <MudText Typo="Typo.caption">@item.Message</MudText>
+                                                </MudStack>
+                                            </MudStack>
+                                        </MudItem>
+                                    }
+                                </MudGrid>
+                            </MudStack>
+                        </MudPaper>
+                    </MudItem>
                 </MudGrid>
             </MudTabPanel>
             <MudTabPanel Text="Console">
@@ -128,13 +164,94 @@ else
                             </MudStack>
                             <MudSpacer />
                             <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadConfigurationAsync">Reload</MudButton>
+                            <MudButton Variant="Variant.Text" Color="Color.Warning" StartIcon="@Icons.Material.Filled.RestorePage" OnClick="@(() => _confirmConfigReset = true)">Reset</MudButton>
                             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveConfigurationAsync">Save</MudButton>
                         </MudStack>
+                        @if (_confirmConfigReset)
+                        {
+                            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+                                <MudStack Row AlignItems="AlignItems.Center">
+                                    <MudText>Reset this configuration from the default template?</MudText>
+                                    <MudSpacer />
+                                    <MudButton Color="Color.Warning" Variant="Variant.Filled" OnClick="ResetConfigurationAsync">Reset</MudButton>
+                                    <MudButton Variant="Variant.Text" OnClick="@(() => _confirmConfigReset = false)">Cancel</MudButton>
+                                </MudStack>
+                            </MudAlert>
+                        }
                         @if (!string.IsNullOrWhiteSpace(_configurationError))
                         {
                             <MudAlert Severity="Severity.Error">@_configurationError</MudAlert>
                         }
                         <MudTextField @bind-Value="_configurationText" Lines="22" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" />
+                        <MudExpansionPanels>
+                            <MudExpansionPanel Text="Revisions">
+                                <MudTable Items="_configurationRevisions" Dense="true" Hover="true" Elevation="0">
+                                    <HeaderContent>
+                                        <MudTh>Revision</MudTh>
+                                        <MudTh>Saved</MudTh>
+                                        <MudTh>Summary</MudTh>
+                                        <MudTh></MudTh>
+                                    </HeaderContent>
+                                    <RowTemplate>
+                                        <MudTd>@context.RevisionNumber</MudTd>
+                                        <MudTd>@context.CreatedAt.ToLocalTime().ToString("g")</MudTd>
+                                        <MudTd>@context.ChangeSummary</MudTd>
+                                        <MudTd><MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => RestoreConfigurationRevisionAsync(context.Id))">Restore</MudButton></MudTd>
+                                    </RowTemplate>
+                                    <NoRecordsContent><MudText Typo="Typo.body2">No revisions recorded.</MudText></NoRecordsContent>
+                                </MudTable>
+                            </MudExpansionPanel>
+                        </MudExpansionPanels>
+                    </MudStack>
+                </MudPaper>
+            </MudTabPanel>
+            <MudTabPanel Text="Settings">
+                <MudPaper Class="pa-4 mt-3" Elevation="1">
+                    <MudStack Spacing="3">
+                        <MudStack Row AlignItems="AlignItems.Center">
+                            <MudText Typo="Typo.h6">Server Settings</MudText>
+                            <MudSpacer />
+                            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadSettingsModel">Reset Form</MudButton>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@IsBusy" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveSettingsAsync">Save Settings</MudButton>
+                        </MudStack>
+                        @if (IsBusy)
+                        {
+                            <MudAlert Severity="Severity.Warning">Settings cannot be changed while an operation is running.</MudAlert>
+                        }
+                        else if (_server.RuntimeState == ServerRuntimeState.Running)
+                        {
+                            <MudAlert Severity="Severity.Info">Changes are saved now and apply the next time the server starts.</MudAlert>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(_settingsError))
+                        {
+                            <MudAlert Severity="Severity.Error">@_settingsError</MudAlert>
+                        }
+                        <MudGrid>
+                            <MudItem xs="12" md="6"><MudTextField @bind-Value="_settings.Name" Label="Server name" Required="true" Variant="Variant.Outlined" /></MudItem>
+                            <MudItem xs="12" md="6"><MudTextField @bind-Value="_settings.ProfileName" Label="Profile name" Required="true" Variant="Variant.Outlined" /></MudItem>
+                            <MudItem xs="12" md="6"><MudNumericField @bind-Value="_settings.Port" Label="Game port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
+                            <MudItem xs="12" md="6"><MudNumericField @bind-Value="_settings.QueryPort" Label="Query port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
+                            <MudItem xs="12" md="6"><MudNumericField @bind-Value="_settings.RconPort" Label="RCON port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
+                            <MudItem xs="12" md="6"><MudNumericField @bind-Value="_settings.MaxPlayers" Label="Maximum players" Min="1" Max="256" Variant="Variant.Outlined" /></MudItem>
+                            <MudItem xs="12" md="6"><MudSwitch @bind-Value="_settings.AutoRestart" Color="Color.Primary" Label="Automatic restart" /></MudItem>
+                            <MudItem xs="12" md="6"><MudSwitch @bind-Value="_settings.AutoUpdate" Color="Color.Primary" Label="Automatic update" /></MudItem>
+                        </MudGrid>
+                        <MudDivider />
+                        <MudText Typo="Typo.subtitle2">Paths</MudText>
+                        <MudSwitch @bind-Value="_settings.CreateMissingDirectories" Color="Color.Primary" Label="Create missing folders on save" />
+                        <MudGrid>
+                            <MudItem xs="12" md="6"><PathField Label="Installation directory" @bind-Value="_settings.InstallationDirectory" /></MudItem>
+                            <MudItem xs="12" md="6"><PathField Label="SteamCMD directory" @bind-Value="_settings.SteamCmdDirectory" /></MudItem>
+                            <MudItem xs="12" md="6"><PathField Label="Profile directory" @bind-Value="_settings.ProfileDirectory" /></MudItem>
+                            <MudItem xs="12" md="6"><PathField Label="Configuration directory" @bind-Value="_settings.ConfigurationDirectory" /></MudItem>
+                        </MudGrid>
+                        <MudDivider />
+                        <MudText Typo="Typo.subtitle2">Launch</MudText>
+                        <MudGrid>
+                            <MudItem xs="12" md="6"><MudTextField @bind-Value="_settings.CpuAffinity" Label="CPU affinity" Variant="Variant.Outlined" /></MudItem>
+                            <MudItem xs="12" md="6"><MudTextField @bind-Value="_settings.ProcessPriority" Label="Process priority" Variant="Variant.Outlined" /></MudItem>
+                            <MudItem xs="12"><MudTextField @bind-Value="_settings.StartupParameters" Label="Additional startup parameters" Lines="4" Variant="Variant.Outlined" /></MudItem>
+                        </MudGrid>
                     </MudStack>
                 </MudPaper>
             </MudTabPanel>
@@ -212,8 +329,21 @@ else
     private List<ServerEvent> _events = [];
     private TaskExecution? _latestUpdate;
     private bool _confirmDelete;
+    private bool _deleteFiles;
+    private string _deleteConfirmation = "";
+    private bool _confirmConfigReset;
+    private List<ServerReadinessItem> _readiness = [];
+    private List<ConfigurationRevisionModel> _configurationRevisions = [];
+    private SettingsEditModel _settings = new();
+    private string? _settingsError;
 
     private string ConfigurationPath => _server is null ? "" : Path.Combine(_server.ConfigurationDirectory, _server.ConfigurationFileName);
+    private bool IsBusy => _server?.RuntimeState is ServerRuntimeState.Starting or ServerRuntimeState.Stopping or ServerRuntimeState.Updating;
+    private bool CanStart => _server?.RuntimeState is ServerRuntimeState.Stopped or ServerRuntimeState.Crashed or ServerRuntimeState.Unknown;
+    private bool CanStop => _server?.RuntimeState is ServerRuntimeState.Running or ServerRuntimeState.Starting or ServerRuntimeState.Unresponsive;
+    private bool CanRestart => _server?.RuntimeState is ServerRuntimeState.Running or ServerRuntimeState.Unresponsive;
+    private bool CanUpdate => _server is not null && !IsBusy;
+    private bool CanConfirmDelete => !_deleteFiles || string.Equals(_deleteConfirmation, _server?.Name, StringComparison.Ordinal);
 
     private IEnumerable<SteamCmdOutput> FilteredConsole =>
         string.IsNullOrWhiteSpace(_filter)
@@ -239,9 +369,23 @@ else
         _launchPreview = provider.BuildCommandPreview(_server, _server.LaunchParameters.OrderBy(x => x.SortOrder).ToArray(), OperatingSystem.IsWindows());
         await LoadHistoryAsync();
         await LoadConfigurationAsync();
+        await LoadReadinessAsync();
+        LoadSettingsModel();
     }
 
     private void LoadConsole() => _console = ConsoleBuffer.GetRecent(Id, 1000).ToList();
+
+    private async Task LoadReadinessAsync()
+    {
+        try
+        {
+            _readiness = (await ReadinessService.GetAsync(Id, CancellationToken.None)).ToList();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
 
     private async Task LoadHistoryAsync()
     {
@@ -270,9 +414,8 @@ else
         _configurationPath = ConfigurationPath;
         try
         {
-            _configurationText = File.Exists(_configurationPath)
-                ? await File.ReadAllTextAsync(_configurationPath)
-                : "";
+            _configurationText = await ConfigurationService.ReadAsync(Id, CancellationToken.None);
+            _configurationRevisions = (await ConfigurationService.GetRevisionsAsync(Id, CancellationToken.None)).ToList();
         }
         catch (Exception ex)
         {
@@ -289,21 +432,115 @@ else
 
         try
         {
-            Directory.CreateDirectory(_server.ConfigurationDirectory);
-            _configurationPath = Path.Combine(_server.ConfigurationDirectory, _server.ConfigurationFileName);
-            if (File.Exists(_configurationPath))
+            var result = await ConfigurationService.SaveAsync(Id, _configurationText, null, CancellationToken.None);
+            if (!result.IsValid)
             {
-                var backupPath = _configurationPath + "." + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss") + ".bak";
-                File.Copy(_configurationPath, backupPath, overwrite: false);
+                _configurationError = string.Join(" ", result.Errors);
+                Snackbar.Add("Configuration validation failed.", Severity.Error);
+                return;
             }
 
-            await File.WriteAllTextAsync(_configurationPath, _configurationText);
             Snackbar.Add("Configuration saved.", Severity.Success);
             _configurationError = null;
+            await LoadConfigurationAsync();
+            await LoadReadinessAsync();
         }
         catch (Exception ex)
         {
             _configurationError = ex.Message;
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task ResetConfigurationAsync()
+    {
+        try
+        {
+            _configurationText = await ConfigurationService.ResetToDefaultAsync(Id, null, CancellationToken.None);
+            _confirmConfigReset = false;
+            Snackbar.Add("Configuration reset.", Severity.Success);
+            await LoadConfigurationAsync();
+            await LoadReadinessAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task RestoreConfigurationRevisionAsync(Guid revisionId)
+    {
+        try
+        {
+            _configurationText = await ConfigurationService.RestoreRevisionAsync(Id, revisionId, null, CancellationToken.None);
+            Snackbar.Add("Configuration revision restored.", Severity.Success);
+            await LoadConfigurationAsync();
+            await LoadReadinessAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private void LoadSettingsModel()
+    {
+        if (_server is null)
+        {
+            return;
+        }
+
+        _settings = new SettingsEditModel
+        {
+            Name = _server.Name,
+            ProfileName = _server.ProfileName,
+            InstallationDirectory = _server.InstallationDirectory,
+            SteamCmdDirectory = _server.SteamCmdDirectory,
+            ProfileDirectory = _server.ProfileDirectory,
+            ConfigurationDirectory = _server.ConfigurationDirectory,
+            Port = _server.Port,
+            QueryPort = _server.QueryPort,
+            RconPort = _server.RconPort,
+            MaxPlayers = _server.MaxPlayers,
+            CpuAffinity = _server.CpuAffinity,
+            ProcessPriority = _server.ProcessPriority,
+            AutoRestart = _server.AutoRestart,
+            AutoUpdate = _server.AutoUpdate,
+            StartupParameters = _server.StartupParameters,
+            CreateMissingDirectories = true
+        };
+        _settingsError = null;
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        try
+        {
+            await SettingsService.UpdateAsync(Id, new ServerSettingsUpdateRequest(
+                _settings.Name,
+                _settings.ProfileName,
+                _settings.InstallationDirectory,
+                _settings.SteamCmdDirectory,
+                _settings.ProfileDirectory,
+                _settings.ConfigurationDirectory,
+                _settings.Port,
+                _settings.QueryPort,
+                _settings.RconPort,
+                _settings.MaxPlayers,
+                _settings.CpuAffinity,
+                _settings.ProcessPriority,
+                _settings.AutoRestart,
+                _settings.AutoUpdate,
+                _settings.StartupParameters,
+                _settings.CreateMissingDirectories), null, CancellationToken.None);
+
+            Snackbar.Add("Server settings saved.", Severity.Success);
+            _settingsError = null;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _settingsError = ex.Message;
             Snackbar.Add(ex.Message, Severity.Error);
         }
     }
@@ -326,14 +563,21 @@ else
     {
         try
         {
-            await Commands.DeleteAsync(Id, null, deleteFiles: false, CancellationToken.None);
-            Snackbar.Add("Server deleted. Files were left on disk.", Severity.Success);
+            await Commands.DeleteAsync(Id, null, _deleteFiles, CancellationToken.None);
+            Snackbar.Add(_deleteFiles ? "Server and files deleted." : "Server deleted. Files were left on disk.", Severity.Success);
             Navigation.NavigateTo("servers");
         }
         catch (Exception ex)
         {
             Snackbar.Add(ex.Message, Severity.Error);
         }
+    }
+
+    private void CancelDelete()
+    {
+        _confirmDelete = false;
+        _deleteFiles = false;
+        _deleteConfirmation = "";
     }
 
     private async Task CopyAsync(string value)
@@ -375,4 +619,24 @@ else
         TaskExecutionState.Cancelled => Color.Warning,
         _ => Color.Default
     };
+
+    private sealed class SettingsEditModel
+    {
+        public string Name { get; set; } = "";
+        public string ProfileName { get; set; } = "";
+        public string InstallationDirectory { get; set; } = "";
+        public string SteamCmdDirectory { get; set; } = "";
+        public string ProfileDirectory { get; set; } = "";
+        public string ConfigurationDirectory { get; set; } = "";
+        public int Port { get; set; }
+        public int QueryPort { get; set; }
+        public int RconPort { get; set; }
+        public int MaxPlayers { get; set; }
+        public string? CpuAffinity { get; set; }
+        public string? ProcessPriority { get; set; }
+        public bool AutoRestart { get; set; }
+        public bool AutoUpdate { get; set; }
+        public string StartupParameters { get; set; } = "";
+        public bool CreateMissingDirectories { get; set; } = true;
+    }
 }

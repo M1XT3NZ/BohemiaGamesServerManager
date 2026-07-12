@@ -278,8 +278,14 @@ public sealed class ServerCommandService(
                 .Where(x => !string.IsNullOrWhiteSpace(x))
                 .Select(Path.GetFullPath)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(x => x.Length)
                 .ToArray()
             : [];
+
+        foreach (var path in pathsToDelete)
+        {
+            ValidateDeletePath(path);
+        }
 
         var backupDefinitionIds = await dbContext.BackupDefinitions
             .Where(x => x.GameServerId == server.Id)
@@ -310,6 +316,18 @@ public sealed class ServerCommandService(
         }
 
         await realtimeNotifier.DashboardChangedAsync(cancellationToken);
+    }
+
+    private static void ValidateDeletePath(string path)
+    {
+        var root = Path.GetPathRoot(path);
+        if (string.IsNullOrWhiteSpace(path)
+            || string.Equals(path, root, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)
+            || string.Equals(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Refusing to delete unsafe path: {path}");
+        }
     }
 
     private async Task<GameServer> LoadServerAsync(Guid serverId, CancellationToken cancellationToken) =>

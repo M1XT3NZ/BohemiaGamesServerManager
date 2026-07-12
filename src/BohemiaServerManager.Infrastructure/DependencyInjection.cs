@@ -36,6 +36,7 @@ public static class DependencyInjection
         });
 
         services.AddScoped<IValidator<ServerCreateRequest>, ServerCreateRequestValidator>();
+        services.AddScoped<IValidator<ServerSettingsUpdateRequest>, ServerSettingsUpdateRequestValidator>();
         services.AddSingleton<ILaunchParameterBuilder, LaunchParameterBuilder>();
         services.AddSingleton<IGameServerProvider, Arma3ServerProvider>();
         services.AddSingleton<IGameServerProvider, ArmaReforgerServerProvider>();
@@ -51,6 +52,9 @@ public static class DependencyInjection
         services.AddScoped<IServerCommandService, ServerCommandService>();
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<ServerProvisioningService>();
+        services.AddScoped<ServerConfigurationService>();
+        services.AddScoped<ServerReadinessService>();
+        services.AddScoped<ServerSettingsService>();
         services.AddScoped<ISteamCmdService, SteamCmdService>();
         services.AddHostedService<ServerMonitoringService>();
         return services;

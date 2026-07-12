@@ -24,6 +24,24 @@ public sealed record ServerCreateRequest(
     string StartupParameters,
     IReadOnlyDictionary<string, string> EnvironmentVariables);
 
+public sealed record ServerSettingsUpdateRequest(
+    string Name,
+    string ProfileName,
+    string InstallationDirectory,
+    string SteamCmdDirectory,
+    string ProfileDirectory,
+    string ConfigurationDirectory,
+    int Port,
+    int QueryPort,
+    int RconPort,
+    int MaxPlayers,
+    string? CpuAffinity,
+    string? ProcessPriority,
+    bool AutoRestart,
+    bool AutoUpdate,
+    string StartupParameters,
+    bool CreateMissingDirectories);
+
 public sealed record DashboardSnapshot(
     int TotalServers,
     int RunningServers,
@@ -88,3 +106,13 @@ public sealed record SteamCmdOperationRequest(
 public sealed record SteamCmdOutput(DateTimeOffset Timestamp, string Line, bool IsError);
 
 public sealed record SteamCmdResult(bool Succeeded, int ExitCode, string Summary, string? BuildId);
+
+public sealed record ServerReadinessItem(string Name, bool IsReady, string Message);
+
+public sealed record ConfigurationRevisionModel(
+    Guid Id,
+    int RevisionNumber,
+    DateTimeOffset CreatedAt,
+    string ChangeSummary);
+
+public sealed record ConfigurationValidationResult(bool IsValid, IReadOnlyList<string> Errors);
