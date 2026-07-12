@@ -1,0 +1,18 @@
+<MudPaper Class="pa-4" Elevation="1">
+    <MudStack Row AlignItems="AlignItems.Center">
+        <MudAvatar Color="@Color" Variant="Variant.Filled">
+            <MudIcon Icon="@Icon" />
+        </MudAvatar>
+        <MudStack Spacing="0">
+            <MudText Typo="Typo.caption">@Title</MudText>
+            <MudText Typo="Typo.h5">@Value</MudText>
+        </MudStack>
+    </MudStack>
+</MudPaper>
+
+@code {
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public string Icon { get; set; } = Icons.Material.Filled.Info;
+    [Parameter] public Color Color { get; set; } = Color.Primary;
+}

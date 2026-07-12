@@ -1,0 +1,40 @@
+@page "/Account/Manage"
+
+@using Microsoft.AspNetCore.Identity
+@using BohemiaServerManager.Infrastructure.Data
+
+@inject UserManager<ApplicationUser> UserManager
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Profile</PageTitle>
+
+<MudStack Spacing="3">
+    <MudText Typo="Typo.h6">Profile</MudText>
+    <StatusMessage />
+    <MudPaper Class="pa-4" Elevation="1">
+        <MudStack Spacing="2">
+            <MudText Typo="Typo.caption">Username</MudText>
+            <MudText Typo="Typo.h6">@username</MudText>
+            <MudButton Href="Account/Manage/ChangePassword" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Lock">Change Password</MudButton>
+        </MudStack>
+    </MudPaper>
+</MudStack>
+
+@code {
+    private string? username;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await UserManager.GetUserAsync(HttpContext.User);
+        if (user is null)
+        {
+            RedirectManager.RedirectToInvalidUser(UserManager, HttpContext);
+            return;
+        }
+
+        username = await UserManager.GetUserNameAsync(user);
+    }
+}

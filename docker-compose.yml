@@ -1,0 +1,14 @@
+services:
+  bohemia-server-manager:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      - bsm-data:/app/Data
+      - bsm-logs:/app/logs
+      - ./servers:/servers
+      - ./steamcmd:/steamcmd
+
+volumes:
+  bsm-data:
+  bsm-logs:

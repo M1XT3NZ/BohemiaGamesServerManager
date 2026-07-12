@@ -1,0 +1,91 @@
+using BohemiaServerManager.Core.Entities;
+using BohemiaServerManager.Core.Enums;
+using BohemiaServerManager.Core.Models;
+
+namespace BohemiaServerManager.Core.Abstractions;
+
+public interface IGameServerProvider
+{
+    GameKind GameKind { get; }
+    bool Supports(GameDefinition definition);
+    string GetExecutableName(GameDefinition definition, bool windows);
+    IReadOnlyList<string> BuildArguments(GameServer server, IReadOnlyList<LaunchParameter> parameters);
+    string BuildCommandPreview(GameServer server, IReadOnlyList<LaunchParameter> parameters, bool windows);
+    string? GetBetaBranch(GameDefinition definition);
+}
+
+public interface IGameServerProviderRegistry
+{
+    IGameServerProvider GetProvider(GameKind gameKind);
+}
+
+public interface ILaunchParameterBuilder
+{
+    IReadOnlyList<string> BuildArguments(GameServer server, IReadOnlyList<LaunchParameter> parameters);
+    string BuildPreview(string executablePath, IReadOnlyList<string> arguments, bool windows);
+}
+
+public interface IProcessManager
+{
+    Task<ProcessSnapshot> StartAsync(ProcessStartRequest request, CancellationToken cancellationToken);
+    Task StopAsync(Guid serverId, TimeSpan gracefulTimeout, CancellationToken cancellationToken);
+    Task KillAsync(Guid serverId, CancellationToken cancellationToken);
+    Task<ProcessSnapshot?> GetSnapshotAsync(GameServer server, CancellationToken cancellationToken);
+}
+
+public interface ISteamCmdService
+{
+    IAsyncEnumerable<SteamCmdOutput> InstallOrUpdateAsync(SteamCmdOperationRequest request, CancellationToken cancellationToken);
+    Task EnsureInstalledAsync(string steamCmdDirectory, CancellationToken cancellationToken);
+    Task<string?> TryReadInstalledBuildIdAsync(string installationDirectory, int appId, CancellationToken cancellationToken);
+}
+
+public sealed record SteamCredentials(string LoginName, string? Password);
+
+public interface ISteamCredentialStore
+{
+    Task<SteamCredentials> GetAsync(Guid serverId, CancellationToken cancellationToken);
+    Task SetAsync(Guid serverId, string loginName, string? password, CancellationToken cancellationToken);
+}
+
+public interface IServerCommandService
+{
+    Task StartAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
+    Task StopAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
+    Task RestartAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
+    Task UpdateAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
+}
+
+public interface IDashboardService
+{
+    Task<DashboardSnapshot> GetSnapshotAsync(CancellationToken cancellationToken);
+}
+
+public interface IServerConsoleBuffer
+{
+    void Append(Guid serverId, string line, bool isError);
+    IReadOnlyList<SteamCmdOutput> GetRecent(Guid serverId, int count);
+}
+
+public interface IRealtimeNotifier
+{
+    Task ServerChangedAsync(Guid serverId, CancellationToken cancellationToken);
+    Task DashboardChangedAsync(CancellationToken cancellationToken);
+    Task ConsoleLineAsync(Guid serverId, SteamCmdOutput output, CancellationToken cancellationToken);
+}
+
+public interface IPathSecurityService
+{
+    bool IsPathInsideRoot(string rootPath, string candidatePath);
+    string GetFullPath(string path);
+}
+
+public interface IOperationLockManager
+{
+    Task<IDisposable> AcquireServerLockAsync(Guid serverId, string operationName, CancellationToken cancellationToken);
+}
+
+public interface IAuditWriter
+{
+    Task WriteAsync(string? userId, string action, string target, string result, CancellationToken cancellationToken);
+}

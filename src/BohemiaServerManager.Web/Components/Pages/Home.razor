@@ -1,0 +1,142 @@
+@page "/"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "ViewServers")]
+@inject IDashboardService DashboardService
+@inject IServerCommandService Commands
+@inject ISnackbar Snackbar
+@implements IAsyncDisposable
+
+<PageTitle>Dashboard</PageTitle>
+
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudStack Spacing="3">
+    <MudStack Row AlignItems="AlignItems.Center">
+        <MudText Typo="Typo.h4">Dashboard</MudText>
+        <MudSpacer />
+        <MudButton Href="servers/create" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">Create Server</MudButton>
+    </MudStack>
+
+    @if (_snapshot is null)
+    {
+        <MudGrid>
+            @for (var i = 0; i < 8; i++)
+            {
+                <MudItem xs="12" sm="6" md="3"><MudSkeleton Height="96px" /></MudItem>
+            }
+        </MudGrid>
+    }
+    else
+    {
+        <MudGrid>
+            <MudItem xs="6" md="3"><MetricCard Title="Total" Value="@_snapshot.TotalServers.ToString()" Icon="@Icons.Material.Filled.Storage" Color="Color.Primary" /></MudItem>
+            <MudItem xs="6" md="3"><MetricCard Title="Running" Value="@_snapshot.RunningServers.ToString()" Icon="@Icons.Material.Filled.PlayCircle" Color="Color.Success" /></MudItem>
+            <MudItem xs="6" md="3"><MetricCard Title="Stopped" Value="@_snapshot.StoppedServers.ToString()" Icon="@Icons.Material.Filled.StopCircle" Color="Color.Default" /></MudItem>
+            <MudItem xs="6" md="3"><MetricCard Title="Players" Value="@_snapshot.PlayersOnline.ToString()" Icon="@Icons.Material.Filled.Groups" Color="Color.Info" /></MudItem>
+        </MudGrid>
+
+        <MudGrid>
+            <MudItem xs="12" md="4">
+                <MudPaper Class="pa-4" Elevation="1">
+                    <MudText Typo="Typo.subtitle2">CPU usage</MudText>
+                    <MudProgressLinear Value="@_snapshot.CpuPercent" Color="Color.Primary" Class="my-2" />
+                    <MudText Typo="Typo.body2">@_snapshot.CpuPercent.ToString("0.0")%</MudText>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudPaper Class="pa-4" Elevation="1">
+                    <MudText Typo="Typo.subtitle2">Memory usage</MudText>
+                    <MudProgressLinear Value="@_snapshot.MemoryPercent" Color="Color.Secondary" Class="my-2" />
+                    <MudText Typo="Typo.body2">@_snapshot.MemoryPercent.ToString("0.0")%</MudText>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudPaper Class="pa-4" Elevation="1">
+                    <MudText Typo="Typo.subtitle2">Disk usage</MudText>
+                    <MudProgressLinear Value="@_snapshot.DiskPercent" Color="Color.Warning" Class="my-2" />
+                    <MudText Typo="Typo.body2">@_snapshot.DiskPercent.ToString("0.0")%</MudText>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+
+        @if (_snapshot.Servers.Any())
+        {
+            <MudGrid>
+                @foreach (var server in _snapshot.Servers)
+                {
+                    <MudItem xs="12" lg="6" xl="4">
+                        <ServerCard Server="server" OnStart="StartServer" OnStop="StopServer" OnRestart="RestartServer" OnUpdate="UpdateServer" />
+                    </MudItem>
+                }
+            </MudGrid>
+        }
+        else
+        {
+            <MudPaper Class="pa-6" Elevation="1">
+                <MudStack AlignItems="AlignItems.Center">
+                    <MudIcon Icon="@Icons.Material.Filled.Dns" Size="Size.Large" />
+                    <MudText Typo="Typo.h6">No servers configured</MudText>
+                    <MudButton Href="servers/create" Color="Color.Primary" Variant="Variant.Filled">Create Server</MudButton>
+                </MudStack>
+            </MudPaper>
+        }
+    }
+</MudStack>
+
+@code {
+    private DashboardSnapshot? _snapshot;
+    private PeriodicTimer? _timer;
+    private readonly CancellationTokenSource _cts = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        _ = RefreshLoopAsync();
+    }
+
+    private async Task RefreshLoopAsync()
+    {
+        try
+        {
+            while (_timer is not null && await _timer.WaitForNextTickAsync(_cts.Token))
+            {
+                await RefreshAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task RefreshAsync() => _snapshot = await DashboardService.GetSnapshotAsync(_cts.Token);
+    private async Task StartServer(Guid id) => await RunCommand(() => Commands.StartAsync(id, null, _cts.Token), "Start requested.");
+    private async Task StopServer(Guid id) => await RunCommand(() => Commands.StopAsync(id, null, _cts.Token), "Stop requested.");
+    private async Task RestartServer(Guid id) => await RunCommand(() => Commands.RestartAsync(id, null, _cts.Token), "Restart requested.");
+    private async Task UpdateServer(Guid id) => await RunCommand(() => Commands.UpdateAsync(id, null, _cts.Token), "Update requested.");
+
+    private async Task RunCommand(Func<Task> action, string message)
+    {
+        try
+        {
+            await action();
+            Snackbar.Add(message, Severity.Success);
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _cts.Cancel();
+        _timer?.Dispose();
+        _cts.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

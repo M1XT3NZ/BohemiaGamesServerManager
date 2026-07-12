@@ -1,0 +1,91 @@
+using BohemiaServerManager.Core.Abstractions;
+using BohemiaServerManager.Core.Entities;
+using BohemiaServerManager.Core.Enums;
+
+namespace BohemiaServerManager.Core.Providers;
+
+public abstract class GameServerProviderBase(ILaunchParameterBuilder launchParameterBuilder) : IGameServerProvider
+{
+    public abstract GameKind GameKind { get; }
+
+    public virtual bool Supports(GameDefinition definition) => definition.Kind == GameKind;
+
+    public virtual string GetExecutableName(GameDefinition definition, bool windows) =>
+        windows ? definition.WindowsExecutable : definition.LinuxExecutable;
+
+    public virtual IReadOnlyList<string> BuildArguments(GameServer server, IReadOnlyList<LaunchParameter> parameters)
+    {
+        var args = new List<string>
+        {
+            "-port=" + server.Port
+        };
+
+        if (!string.IsNullOrWhiteSpace(server.ConfigurationFileName))
+        {
+            args.Add("-config=" + Path.Combine(server.ConfigurationDirectory, server.ConfigurationFileName));
+        }
+
+        if (!string.IsNullOrWhiteSpace(server.ProfileDirectory))
+        {
+            args.Add("-profiles=" + server.ProfileDirectory);
+        }
+
+        args.AddRange(launchParameterBuilder.BuildArguments(server, parameters));
+        return args;
+    }
+
+    public string BuildCommandPreview(GameServer server, IReadOnlyList<LaunchParameter> parameters, bool windows)
+    {
+        var executable = string.IsNullOrWhiteSpace(server.ExecutablePath)
+            ? GetExecutableName(server.GameDefinition ?? new GameDefinition(), windows)
+            : server.ExecutablePath;
+        return launchParameterBuilder.BuildPreview(executable, BuildArguments(server, parameters), windows);
+    }
+
+    public virtual string? GetBetaBranch(GameDefinition definition) =>
+        definition.Branch == ReleaseBranch.Experimental ? "experimental" : null;
+}
+
+public sealed class Arma3ServerProvider(ILaunchParameterBuilder builder) : GameServerProviderBase(builder)
+{
+    public override GameKind GameKind => GameKind.Arma3;
+}
+
+public sealed class DayZServerProvider(ILaunchParameterBuilder builder) : GameServerProviderBase(builder)
+{
+    public override GameKind GameKind => GameKind.DayZ;
+}
+
+public sealed class DayZExperimentalServerProvider(ILaunchParameterBuilder builder) : GameServerProviderBase(builder)
+{
+    public override GameKind GameKind => GameKind.DayZExperimental;
+}
+
+public sealed class ArmaReforgerServerProvider(ILaunchParameterBuilder builder) : GameServerProviderBase(builder)
+{
+    public override GameKind GameKind => GameKind.ArmaReforger;
+
+    public override IReadOnlyList<string> BuildArguments(GameServer server, IReadOnlyList<LaunchParameter> parameters)
+    {
+        var args = new List<string>();
+        if (!string.IsNullOrWhiteSpace(server.ConfigurationFileName))
+        {
+            args.Add("-config");
+            args.Add(Path.Combine(server.ConfigurationDirectory, server.ConfigurationFileName));
+        }
+
+        args.AddRange(base.BuildArguments(server, parameters).Where(x => !x.StartsWith("-profiles=", StringComparison.OrdinalIgnoreCase)));
+        return args.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+}
+
+public sealed class GameServerProviderRegistry(IEnumerable<IGameServerProvider> providers) : IGameServerProviderRegistry
+{
+    private readonly IReadOnlyDictionary<GameKind, IGameServerProvider> _providers =
+        providers.ToDictionary(x => x.GameKind);
+
+    public IGameServerProvider GetProvider(GameKind gameKind) =>
+        _providers.TryGetValue(gameKind, out var provider)
+            ? provider
+            : throw new InvalidOperationException($"No provider registered for {gameKind}.");
+}

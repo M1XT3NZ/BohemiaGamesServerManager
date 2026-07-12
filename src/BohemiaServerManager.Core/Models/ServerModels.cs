@@ -1,0 +1,91 @@
+using BohemiaServerManager.Core.Enums;
+
+namespace BohemiaServerManager.Core.Models;
+
+public sealed record ServerCreateRequest(
+    GameKind GameKind,
+    ReleaseBranch Branch,
+    string Name,
+    string InstallationDirectory,
+    string SteamCmdDirectory,
+    string SteamLoginName,
+    string? SteamPassword,
+    string ProfileName,
+    string ProfileDirectory,
+    string ConfigurationDirectory,
+    int Port,
+    int QueryPort,
+    int RconPort,
+    string? Password,
+    string? AdminPassword,
+    int MaxPlayers,
+    string? CpuAffinity,
+    string? ProcessPriority,
+    bool AutoRestart,
+    bool AutoUpdate,
+    string StartupParameters,
+    IReadOnlyDictionary<string, string> EnvironmentVariables);
+
+public sealed record DashboardSnapshot(
+    int TotalServers,
+    int RunningServers,
+    int StoppedServers,
+    int UpdatingServers,
+    int PendingUpdates,
+    int PlayersOnline,
+    double CpuPercent,
+    double MemoryPercent,
+    double DiskPercent,
+    IReadOnlyList<ServerCardModel> Servers,
+    IReadOnlyList<string> RecentEvents);
+
+public sealed record ServerCardModel(
+    Guid Id,
+    string Name,
+    string Game,
+    ReleaseBranch Branch,
+    ServerRuntimeState RuntimeState,
+    int PlayerCount,
+    string? CurrentMapOrMission,
+    int? ProcessId,
+    double CpuPercent,
+    long MemoryBytes,
+    TimeSpan? Uptime,
+    string? InstalledBuild,
+    string? AvailableBuild,
+    int ModCount,
+    ServerUpdateStatus UpdateStatus,
+    bool RestartPending);
+
+public sealed record ProcessStartRequest(
+    Guid ServerId,
+    string ExecutablePath,
+    string WorkingDirectory,
+    IReadOnlyList<string> Arguments,
+    IReadOnlyDictionary<string, string> EnvironmentVariables,
+    string? CpuAffinity,
+    string? Priority);
+
+public sealed record ProcessSnapshot(
+    int ProcessId,
+    bool IsRunning,
+    double CpuPercent,
+    long MemoryBytes,
+    int ThreadCount,
+    DateTimeOffset? StartedAt,
+    int? ExitCode);
+
+public sealed record SteamCmdOperationRequest(
+    Guid ServerId,
+    string SteamCmdDirectory,
+    int AppId,
+    string InstallationDirectory,
+    string? BetaBranch,
+    bool ValidateFiles,
+    string LoginName,
+    string? Password,
+    IReadOnlyList<string> AdditionalArguments);
+
+public sealed record SteamCmdOutput(DateTimeOffset Timestamp, string Line, bool IsError);
+
+public sealed record SteamCmdResult(bool Succeeded, int ExitCode, string Summary, string? BuildId);

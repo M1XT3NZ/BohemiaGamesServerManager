@@ -1,0 +1,15 @@
+bin/
+obj/
+/packages/
+riderModule.iml
+/_ReSharper.Caches/
+.idea/
+artifacts/
+logs/
+**/Data/*.db
+**/Data/*.db-shm
+**/Data/*.db-wal
+steamcmd/
+**/steamcmd/
+servers/
+**/servers/

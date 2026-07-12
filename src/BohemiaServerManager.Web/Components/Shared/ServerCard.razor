@@ -1,0 +1,51 @@
+<MudCard Elevation="1">
+    <MudCardContent>
+        <MudStack Spacing="2">
+            <MudStack Row AlignItems="AlignItems.Center">
+                <MudStack Spacing="0">
+                    <MudText Typo="Typo.h6">@Server.Name</MudText>
+                    <MudText Typo="Typo.caption">@Server.Game - @Server.Branch</MudText>
+                </MudStack>
+                <MudSpacer />
+                <MudChip T="string" Color="@StatusColor" Variant="Variant.Filled" Size="Size.Small">@Server.RuntimeState</MudChip>
+            </MudStack>
+            <MudGrid>
+                <MudItem xs="6"><MudText Typo="Typo.caption">Players</MudText><MudText>@Server.PlayerCount</MudText></MudItem>
+                <MudItem xs="6"><MudText Typo="Typo.caption">Process</MudText><MudText>@(Server.ProcessId?.ToString() ?? "-")</MudText></MudItem>
+                <MudItem xs="6"><MudText Typo="Typo.caption">CPU</MudText><MudText>@Server.CpuPercent.ToString("0.0")%</MudText></MudItem>
+                <MudItem xs="6"><MudText Typo="Typo.caption">Memory</MudText><MudText>@FormatBytes(Server.MemoryBytes)</MudText></MudItem>
+                <MudItem xs="6"><MudText Typo="Typo.caption">Uptime</MudText><MudText>@FormatUptime(Server.Uptime)</MudText></MudItem>
+                <MudItem xs="6"><MudText Typo="Typo.caption">Build</MudText><MudText>@(Server.InstalledBuild ?? "Unknown")</MudText></MudItem>
+            </MudGrid>
+            <MudProgressLinear Value="@Server.CpuPercent" Color="Color.Primary" />
+        </MudStack>
+    </MudCardContent>
+    <MudCardActions>
+        <MudTooltip Text="Start"><MudIconButton Icon="@Icons.Material.Filled.PlayArrow" Color="Color.Success" OnClick="@(() => OnStart.InvokeAsync(Server.Id))" /></MudTooltip>
+        <MudTooltip Text="Stop"><MudIconButton Icon="@Icons.Material.Filled.Stop" Color="Color.Error" OnClick="@(() => OnStop.InvokeAsync(Server.Id))" /></MudTooltip>
+        <MudTooltip Text="Restart"><MudIconButton Icon="@Icons.Material.Filled.RestartAlt" Color="Color.Warning" OnClick="@(() => OnRestart.InvokeAsync(Server.Id))" /></MudTooltip>
+        <MudTooltip Text="Update"><MudIconButton Icon="@Icons.Material.Filled.SystemUpdateAlt" Color="Color.Info" OnClick="@(() => OnUpdate.InvokeAsync(Server.Id))" /></MudTooltip>
+        <MudSpacer />
+        <MudButton Href="@($"servers/{Server.Id}")" Size="Size.Small" Variant="Variant.Text">Open</MudButton>
+    </MudCardActions>
+</MudCard>
+
+@code {
+    [Parameter, EditorRequired] public ServerCardModel Server { get; set; } = default!;
+    [Parameter] public EventCallback<Guid> OnStart { get; set; }
+    [Parameter] public EventCallback<Guid> OnStop { get; set; }
+    [Parameter] public EventCallback<Guid> OnRestart { get; set; }
+    [Parameter] public EventCallback<Guid> OnUpdate { get; set; }
+
+    private Color StatusColor => Server.RuntimeState switch
+    {
+        ServerRuntimeState.Running => Color.Success,
+        ServerRuntimeState.Updating => Color.Info,
+        ServerRuntimeState.Crashed => Color.Error,
+        ServerRuntimeState.Starting or ServerRuntimeState.Stopping => Color.Warning,
+        _ => Color.Default
+    };
+
+    private static string FormatUptime(TimeSpan? uptime) => uptime is null ? "-" : $"{(int)uptime.Value.TotalHours:00}:{uptime.Value.Minutes:00}:{uptime.Value.Seconds:00}";
+    private static string FormatBytes(long bytes) => bytes <= 0 ? "-" : $"{bytes / 1024d / 1024d:0} MB";
+}
