@@ -57,7 +57,9 @@ public static class DependencyInjection
         services.AddScoped<ServerReadinessService>();
         services.AddScoped<ServerSettingsService>();
         services.AddScoped<ServerModService>();
+        services.AddScoped<ApplicationSettingsService>();
         services.AddScoped<ISteamCmdService, SteamCmdService>();
+        services.AddHttpClient<IWorkshopCollectionResolver, WorkshopCollectionResolver>();
         services.AddHostedService<ServerMonitoringService>();
         return services;
     }

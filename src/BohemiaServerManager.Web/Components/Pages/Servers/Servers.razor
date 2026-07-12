@@ -27,7 +27,7 @@
     {
         <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
             <MudStack Row AlignItems="AlignItems.Center">
-                <MudText>Delete managed server "@_pendingDelete.Name"? Game files and configuration folders will stay on disk.</MudText>
+                <MudText>Delete managed server "@_pendingDelete.Name" and its owned files?</MudText>
                 <MudSpacer />
                 <MudButton Color="Color.Error" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Delete" OnClick="ConfirmDeleteAsync">Delete</MudButton>
                 <MudButton Variant="Variant.Text" OnClick="@(() => _pendingDelete = null)">Cancel</MudButton>
@@ -107,8 +107,8 @@
 
         try
         {
-            await Commands.DeleteAsync(_pendingDelete.Id, null, deleteFiles: false, CancellationToken.None);
-            Snackbar.Add("Server deleted. Files were left on disk.", Severity.Success);
+            await Commands.DeleteAsync(_pendingDelete.Id, null, CancellationToken.None);
+            Snackbar.Add("Server and owned files deleted.", Severity.Success);
             _pendingDelete = null;
             await LoadAsync();
         }

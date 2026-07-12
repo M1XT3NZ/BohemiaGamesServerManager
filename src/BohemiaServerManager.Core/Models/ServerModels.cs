@@ -128,6 +128,15 @@ public sealed record ConfigurationRevisionModel(
 
 public sealed record ConfigurationValidationResult(bool IsValid, IReadOnlyList<string> Errors);
 
+public sealed record ConfigurationCommonModel(
+    string ServerName,
+    string? Password,
+    string? AdminPassword,
+    int MaxPlayers,
+    int Port,
+    int QueryPort,
+    int RconPort);
+
 public sealed record ServerModPresetModel(
     Guid PresetId,
     string PresetName,

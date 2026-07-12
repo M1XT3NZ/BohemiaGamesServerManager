@@ -347,7 +347,53 @@ public sealed class ServerCommandService(
         return true;
     }
 
-    public async Task DeleteAsync(Guid serverId, string? userId, bool deleteFiles, CancellationToken cancellationToken)
+    public async Task ReconcileStateAsync(Guid serverId, string? userId, CancellationToken cancellationToken)
+    {
+        using var serverLock = await locks.AcquireServerLockAsync(serverId, "reconcile-state", cancellationToken);
+        var server = await LoadServerAsync(serverId, cancellationToken);
+        if (server.RuntimeState == ServerRuntimeState.Updating)
+        {
+            throw new InvalidOperationException("State cannot be reconciled while an update is running.");
+        }
+
+        var before = server.RuntimeState;
+        var snapshot = await processManager.GetSnapshotAsync(server, cancellationToken);
+        if (snapshot is { IsRunning: true })
+        {
+            server.RuntimeState = ServerRuntimeState.Running;
+            server.LastKnownProcessId = snapshot.ProcessId;
+            server.StartedAt = snapshot.StartedAt ?? server.StartedAt ?? DateTimeOffset.UtcNow;
+        }
+        else
+        {
+            if (server.RuntimeState is ServerRuntimeState.Running or ServerRuntimeState.Starting or ServerRuntimeState.Unresponsive)
+            {
+                server.RuntimeState = ServerRuntimeState.Crashed;
+                server.LastCrashAt = DateTimeOffset.UtcNow;
+            }
+            else
+            {
+                server.RuntimeState = ServerRuntimeState.Stopped;
+            }
+
+            server.StartedAt = null;
+            server.LastKnownProcessId = null;
+        }
+
+        dbContext.ServerEvents.Add(new ServerEvent
+        {
+            GameServerId = server.Id,
+            EventType = "StateReconciled",
+            Severity = "Information",
+            Message = $"Runtime state reconciled from {before} to {server.RuntimeState}."
+        });
+        await auditWriter.WriteAsync(userId, "ReconcileServerState", server.Name, "Succeeded", cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await realtimeNotifier.ServerChangedAsync(server.Id, cancellationToken);
+        await realtimeNotifier.DashboardChangedAsync(cancellationToken);
+    }
+
+    public async Task DeleteAsync(Guid serverId, string? userId, CancellationToken cancellationToken)
     {
         using var serverLock = await locks.AcquireServerLockAsync(serverId, "delete", cancellationToken);
         var server = await LoadServerAsync(serverId, cancellationToken);
@@ -356,14 +402,11 @@ public sealed class ServerCommandService(
             await processManager.StopAsync(server.Id, TimeSpan.FromSeconds(30), cancellationToken);
         }
 
-        var pathsToDelete = deleteFiles
-            ? new[] { server.ConfigurationDirectory, server.ProfileDirectory, server.InstallationDirectory }
-                .Where(x => !string.IsNullOrWhiteSpace(x))
-                .Select(Path.GetFullPath)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderByDescending(x => x.Length)
-                .ToArray()
-            : [];
+        var pathsToDelete = await GetOwnedServerDirectoriesAsync(server, cancellationToken);
+        var backupArchivePaths = await dbContext.BackupRecords
+            .Where(x => x.BackupDefinition != null && x.BackupDefinition.GameServerId == server.Id)
+            .Select(x => x.ArchivePath)
+            .ToListAsync(cancellationToken);
 
         foreach (var path in pathsToDelete)
         {
@@ -385,10 +428,35 @@ public sealed class ServerCommandService(
         dbContext.ScheduledTasks.RemoveRange(dbContext.ScheduledTasks.Where(x => x.GameServerId == server.Id));
         dbContext.TaskExecutions.RemoveRange(dbContext.TaskExecutions.Where(x => x.GameServerId == server.Id));
         dbContext.ServerEvents.RemoveRange(dbContext.ServerEvents.Where(x => x.GameServerId == server.Id));
+        var profileName = $"configuration:{server.Id:N}";
+        var profile = await dbContext.ServerProfiles.FirstOrDefaultAsync(x => x.Name == profileName, cancellationToken);
+        if (profile is not null)
+        {
+            dbContext.ServerProfileRevisions.RemoveRange(dbContext.ServerProfileRevisions.Where(x => x.ServerProfileId == profile.Id));
+            dbContext.ServerProfiles.Remove(profile);
+        }
+
+        foreach (var assignment in server.ModAssignments.Where(x => x.ModPreset is not null))
+        {
+            var isShared = await dbContext.ServerModAssignments.AnyAsync(
+                x => x.ModPresetId == assignment.ModPresetId && x.GameServerId != server.Id,
+                cancellationToken);
+            if (!isShared)
+            {
+                dbContext.ModPresetEntries.RemoveRange(dbContext.ModPresetEntries.Where(x => x.ModPresetId == assignment.ModPresetId));
+                dbContext.ModPresets.Remove(assignment.ModPreset!);
+            }
+        }
+
         dbContext.GameServers.Remove(server);
 
         await auditWriter.WriteAsync(userId, "DeleteServer", server.Name, "Succeeded", cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        foreach (var path in backupArchivePaths.Where(x => !string.IsNullOrWhiteSpace(x)).Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            DeleteFileIfSafe(path);
+        }
 
         foreach (var path in pathsToDelete)
         {
@@ -399,6 +467,45 @@ public sealed class ServerCommandService(
         }
 
         await realtimeNotifier.DashboardChangedAsync(cancellationToken);
+    }
+
+    private async Task<string[]> GetOwnedServerDirectoriesAsync(GameServer server, CancellationToken cancellationToken)
+    {
+        var candidatePaths = new[]
+        {
+            server.ConfigurationDirectory,
+            server.ProfileDirectory,
+            server.InstallationDirectory,
+            server.SteamCmdDirectory
+        };
+
+        var otherServers = await dbContext.GameServers
+            .Where(x => x.Id != server.Id)
+            .Select(x => new { x.ConfigurationDirectory, x.ProfileDirectory, x.InstallationDirectory, x.SteamCmdDirectory })
+            .ToListAsync(cancellationToken);
+
+        var sharedPaths = otherServers
+            .SelectMany(x => new[] { x.ConfigurationDirectory, x.ProfileDirectory, x.InstallationDirectory, x.SteamCmdDirectory })
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(Path.GetFullPath)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return candidatePaths
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(Path.GetFullPath)
+            .Where(x => !sharedPaths.Contains(x))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(x => x.Length)
+            .ToArray();
+    }
+
+    private static void DeleteFileIfSafe(string path)
+    {
+        ValidateDeletePath(Path.GetDirectoryName(path) ?? path);
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
     }
 
     private static void ValidateDeletePath(string path)

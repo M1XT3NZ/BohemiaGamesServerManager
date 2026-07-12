@@ -3,6 +3,7 @@
 @attribute [Authorize(Policy = "ManageServers")]
 @inject ApplicationDbContext DbContext
 @inject ServerProvisioningService Provisioning
+@inject ApplicationSettingsService AppSettings
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 
@@ -63,7 +64,7 @@
                             </MudTabPanel>
                             <MudTabPanel Text="Paths">
                                 <MudStack Class="mt-3" Spacing="2">
-                                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Folders are generated from the server name and can be changed before creation. Existing folders are reused.</MudAlert>
+                                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Folders are generated under @_defaultServerRoot and can be changed before creation. Change the default folder in Settings.</MudAlert>
                                     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.AutoFixHigh" OnClick="RegeneratePaths">Regenerate paths</MudButton>
                                     <MudGrid>
                                         <MudItem xs="12" md="6"><PathField Label="Installation directory" Value="@_model.InstallationDirectory" ValueChanged="@(value => OnPathChanged(value, path => _model.InstallationDirectory = path))" /></MudItem>
@@ -147,15 +148,12 @@
     private List<GameDefinition> _definitions = [];
     private List<GameServer> _existingServers = [];
     private bool _pathsCustomized;
+    private string _defaultServerRoot = "";
     private readonly List<BreadcrumbItem> _breadcrumbs = [new("Servers", "servers"), new("Create", null, disabled: true)];
     private CreateModel _model = new()
     {
         Name = "New Server",
         ProfileName = "default",
-        InstallationDirectory = DefaultPath("servers", "new-server"),
-        SteamCmdDirectory = DefaultPath("steamcmd"),
-        ProfileDirectory = DefaultPath("servers", "new-server", "profile"),
-        ConfigurationDirectory = DefaultPath("servers", "new-server", "config"),
         Port = 2302,
         QueryPort = 2303,
         RconPort = 2304,
@@ -210,6 +208,7 @@
     {
         try
         {
+            _defaultServerRoot = await AppSettings.GetServerRootAsync(CancellationToken.None);
             _definitions = await DbContext.GameDefinitions.OrderBy(x => x.Name).ThenBy(x => x.Branch).ToListAsync();
             _existingServers = await DbContext.GameServers.ToListAsync();
             _definitionId = _definitions.FirstOrDefault()?.Id ?? Guid.Empty;
@@ -355,14 +354,7 @@
         _ => Color.Error
     };
 
-    private static string DefaultPath(params string[] parts)
-    {
-        var basePath = OperatingSystem.IsWindows()
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "BohemiaServerManager")
-            : "/var/lib/bohemia-server-manager";
-
-        return Path.GetFullPath(Path.Combine([basePath, .. parts]));
-    }
+    private string DefaultPath(params string[] parts) => AppSettings.GetServerPath(_defaultServerRoot, parts);
 
     private static string Slugify(string value)
     {

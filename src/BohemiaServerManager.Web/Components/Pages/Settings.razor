@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "ManageServers")]
 @inject ISteamCredentialStore SteamCredentialStore
+@inject ApplicationSettingsService AppSettings
 @inject ISnackbar Snackbar
 
 <PageTitle>Settings</PageTitle>
@@ -28,6 +29,21 @@
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">Save SteamCMD Settings</MudButton>
         </MudStack>
     </MudPaper>
+
+    <MudPaper Class="pa-4" Elevation="1">
+        <MudStack Spacing="3">
+            <MudStack Spacing="0">
+                <MudText Typo="Typo.h6">Server Storage</MudText>
+                <MudText Typo="Typo.body2" Class="bsm-muted">New server folders are generated under this default location.</MudText>
+            </MudStack>
+            <PathField Label="Default server folder" @bind-Value="_serverRoot" />
+            <MudStack Row AlignItems="AlignItems.Center">
+                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Restore" OnClick="ResetServerRoot">Use AppData Default</MudButton>
+                <MudSpacer />
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveServerRootAsync">Save Storage Settings</MudButton>
+            </MudStack>
+        </MudStack>
+    </MudPaper>
 </MudStack>
 
 @code {
@@ -35,12 +51,14 @@
     private string _steamLoginName = "";
     private string? _steamPassword;
     private string? _steamGuardCode;
+    private string _serverRoot = "";
 
     protected override async Task OnInitializedAsync()
     {
         var credentials = await SteamCredentialStore.GetAsync(CancellationToken.None);
         _useAnonymousSteamLogin = string.Equals(credentials.LoginName, "anonymous", StringComparison.OrdinalIgnoreCase);
         _steamLoginName = _useAnonymousSteamLogin ? "" : credentials.LoginName;
+        _serverRoot = await AppSettings.GetServerRootAsync(CancellationToken.None);
     }
 
     private async Task SaveAsync()
@@ -68,5 +86,24 @@
         {
             Snackbar.Add(ex.Message, Severity.Error);
         }
+    }
+
+    private async Task SaveServerRootAsync()
+    {
+        try
+        {
+            await AppSettings.SetServerRootAsync(_serverRoot, CancellationToken.None);
+            _serverRoot = await AppSettings.GetServerRootAsync(CancellationToken.None);
+            Snackbar.Add("Storage settings saved.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private void ResetServerRoot()
+    {
+        _serverRoot = ApplicationSettingsService.GetDefaultServerRoot();
     }
 }

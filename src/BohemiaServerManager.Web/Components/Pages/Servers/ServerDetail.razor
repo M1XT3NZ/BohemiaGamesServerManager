@@ -42,6 +42,7 @@ else
             <MudButton Color="Color.Error" Disabled="@(!CanStop)" StartIcon="@Icons.Material.Filled.Stop" OnClick="@(() => Run(() => Commands.StopAsync(Id, null, CancellationToken.None)))">Stop</MudButton>
             <MudButton Color="Color.Warning" Disabled="@(!CanRestart)" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="@(() => Run(() => Commands.RestartAsync(Id, null, CancellationToken.None)))">Restart</MudButton>
             <MudButton Color="Color.Info" Disabled="@(!CanUpdate)" StartIcon="@Icons.Material.Filled.SystemUpdateAlt" OnClick="@(() => Run(() => Commands.UpdateAsync(Id, null, CancellationToken.None)))">Update</MudButton>
+            <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Sync" OnClick="@(() => Run(() => Commands.ReconcileStateAsync(Id, null, CancellationToken.None)))">Refresh State</MudButton>
             <MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => _confirmDelete = true)">Delete</MudButton>
         </MudButtonGroup>
 
@@ -49,13 +50,10 @@ else
         {
             <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
                 <MudStack Spacing="2">
-                    <MudText>Delete this managed server?</MudText>
-                    <MudCheckBox @bind-Value="_deleteFiles" Color="Color.Error" Label="Also delete installation, profile, and configuration folders" />
-                    @if (_deleteFiles)
-                    {
-                        <MudText Typo="Typo.caption">Type @_server.Name to confirm file deletion.</MudText>
-                        <MudTextField @bind-Value="_deleteConfirmation" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                    }
+                    <MudText>Delete this managed server and its owned files?</MudText>
+                    <MudText Typo="Typo.caption">This removes the server record, installation, profile, configuration, owned SteamCMD directory, owned mod preset, and related task/history rows. Shared paths used by another server are kept.</MudText>
+                    <MudText Typo="Typo.caption">Type @_server.Name to confirm deletion.</MudText>
+                    <MudTextField @bind-Value="_deleteConfirmation" Variant="Variant.Outlined" Margin="Margin.Dense" />
                     <MudStack Row AlignItems="AlignItems.Center">
                         <MudSpacer />
                         <MudButton Color="Color.Error" Disabled="@(!CanConfirmDelete)" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">Delete</MudButton>
@@ -254,10 +252,28 @@ else
                         {
                             <MudAlert Severity="Severity.Error">@_configurationError</MudAlert>
                         }
-                        <MudTextField @bind-Value="_configurationText" Lines="22" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" />
-                        <MudExpansionPanels>
-                            <MudExpansionPanel Text="Revisions">
-                                <MudTable Items="_configurationRevisions" Dense="true" Hover="true" Elevation="0">
+                        <MudTabs Elevation="0" Rounded="true">
+                            <MudTabPanel Text="Form">
+                                <MudGrid Class="mt-3">
+                                    <MudItem xs="12" md="6"><MudTextField @bind-Value="_configurationForm.ServerName" Label="Server name" Variant="Variant.Outlined" /></MudItem>
+                                    <MudItem xs="12" md="6"><MudNumericField @bind-Value="_configurationForm.MaxPlayers" Label="Maximum players" Min="1" Max="256" Variant="Variant.Outlined" /></MudItem>
+                                    <MudItem xs="12" md="6"><MudTextField @bind-Value="_configurationForm.Password" Label="Server password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
+                                    <MudItem xs="12" md="6"><MudTextField @bind-Value="_configurationForm.AdminPassword" Label="Admin password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
+                                    <MudItem xs="12" md="4"><MudNumericField @bind-Value="_configurationForm.Port" Label="Game port" Min="1024" Max="65535" Variant="Variant.Outlined" Disabled="@(!IsReforger)" /></MudItem>
+                                    <MudItem xs="12" md="4"><MudNumericField @bind-Value="_configurationForm.QueryPort" Label="Query port" Min="1024" Max="65535" Variant="Variant.Outlined" Disabled="@(!SupportsConfigQueryPort)" /></MudItem>
+                                    <MudItem xs="12" md="4"><MudNumericField @bind-Value="_configurationForm.RconPort" Label="RCON port" Min="1024" Max="65535" Variant="Variant.Outlined" Disabled="@(!IsReforger)" /></MudItem>
+                                </MudGrid>
+                                <MudStack Row AlignItems="AlignItems.Center" Class="mt-3">
+                                    <MudAlert Severity="Severity.Info" Dense="true">Form saves update the configuration file and create a revision before overwriting it.</MudAlert>
+                                    <MudSpacer />
+                                    <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveConfigurationFormAsync">Save Form</MudButton>
+                                </MudStack>
+                            </MudTabPanel>
+                            <MudTabPanel Text="Raw">
+                                <MudTextField @bind-Value="_configurationText" Lines="22" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" Class="mt-3" />
+                            </MudTabPanel>
+                            <MudTabPanel Text="Revisions">
+                                <MudTable Items="_configurationRevisions" Dense="true" Hover="true" Elevation="0" Class="mt-3">
                                     <HeaderContent>
                                         <MudTh>Revision</MudTh>
                                         <MudTh>Saved</MudTh>
@@ -272,8 +288,8 @@ else
                                     </RowTemplate>
                                     <NoRecordsContent><MudText Typo="Typo.body2">No revisions recorded.</MudText></NoRecordsContent>
                                 </MudTable>
-                            </MudExpansionPanel>
-                        </MudExpansionPanels>
+                            </MudTabPanel>
+                        </MudTabs>
                     </MudStack>
                 </MudPaper>
             </MudTabPanel>
@@ -340,6 +356,14 @@ else
                                 <MudCheckBox @bind-Value="_newModClientSide" Color="Color.Primary" Label="Client-side mod" />
                                 <MudAlert Severity="Severity.Info" Dense="true">This adds the mod to the preset and launch arguments. Use update actions to download Workshop content.</MudAlert>
                                 <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" OnClick="AddModAsync">Add Mod</MudButton>
+                                <MudDivider />
+                                <MudText Typo="Typo.subtitle2">Bulk Add</MudText>
+                                <MudTextField @bind-Value="_bulkWorkshopIds" Label="Workshop IDs or URLs" Lines="4" Variant="Variant.Outlined" />
+                                <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.PlaylistAdd" OnClick="AddManyModsAsync">Add IDs</MudButton>
+                                <MudDivider />
+                                <MudText Typo="Typo.subtitle2">Workshop Collection</MudText>
+                                <MudTextField @bind-Value="_collectionIdOrUrl" Label="Collection ID or URL" Variant="Variant.Outlined" />
+                                <MudButton Color="Color.Secondary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CollectionsBookmark" OnClick="ImportCollectionAsync">Import Collection</MudButton>
                             </MudStack>
                         </MudPaper>
                     </MudItem>
@@ -390,27 +414,6 @@ else
                                     </RowTemplate>
                                     <NoRecordsContent><MudText Typo="Typo.body2">No mods assigned.</MudText></NoRecordsContent>
                                 </MudTable>
-                            </MudStack>
-                        </MudPaper>
-                    </MudItem>
-                </MudGrid>
-            </MudTabPanel>
-            <MudTabPanel Text="Files"><MudAlert Severity="Severity.Info" Class="mt-3">Restricted file management is scheduled for Phase 3.</MudAlert></MudTabPanel>
-            <MudTabPanel Text="Automation">
-                <MudGrid Class="mt-3">
-                    <MudItem xs="12" md="6">
-                        <MudPaper Class="pa-4">
-                            <MudStack Spacing="2">
-                                <MudText Typo="Typo.h6">Scheduler</MudText>
-                                <MudAlert Severity="Severity.Info">Scheduler actions are scheduled for Phase 2.</MudAlert>
-                            </MudStack>
-                        </MudPaper>
-                    </MudItem>
-                    <MudItem xs="12" md="6">
-                        <MudPaper Class="pa-4">
-                            <MudStack Spacing="2">
-                                <MudText Typo="Typo.h6">Backups</MudText>
-                                <MudAlert Severity="Severity.Info">Backups are scheduled for Phase 2.</MudAlert>
                             </MudStack>
                         </MudPaper>
                     </MudItem>
@@ -473,12 +476,12 @@ else
     private List<BreadcrumbItem> _breadcrumbs = [];
     private string _configurationPath = "";
     private string _configurationText = "";
+    private ConfigurationEditModel _configurationForm = new();
     private string? _configurationError;
     private List<TaskExecution> _taskExecutions = [];
     private List<ServerEvent> _events = [];
     private TaskExecution? _latestUpdate;
     private bool _confirmDelete;
-    private bool _deleteFiles;
     private string _deleteConfirmation = "";
     private bool _confirmConfigReset;
     private List<ServerReadinessItem> _readiness = [];
@@ -491,6 +494,8 @@ else
     private string _newWorkshopId = "";
     private string _newModTitle = "";
     private string _newModLocalPath = "";
+    private string _bulkWorkshopIds = "";
+    private string _collectionIdOrUrl = "";
     private bool _newModServerSide;
     private bool _newModClientSide = true;
     private ServerMetric? _latestMetric;
@@ -501,7 +506,9 @@ else
     private bool CanStop => _server?.RuntimeState is ServerRuntimeState.Running or ServerRuntimeState.Starting or ServerRuntimeState.Unresponsive;
     private bool CanRestart => _server?.RuntimeState is ServerRuntimeState.Running or ServerRuntimeState.Unresponsive;
     private bool CanUpdate => _server is not null && !IsBusy;
-    private bool CanConfirmDelete => !_deleteFiles || string.Equals(_deleteConfirmation, _server?.Name, StringComparison.Ordinal);
+    private bool CanConfirmDelete => string.Equals(_deleteConfirmation, _server?.Name, StringComparison.Ordinal);
+    private bool IsReforger => _server?.GameDefinition?.Kind == GameKind.ArmaReforger;
+    private bool SupportsConfigQueryPort => _server?.GameDefinition?.Kind is GameKind.ArmaReforger or GameKind.DayZ or GameKind.DayZExperimental;
 
     private IEnumerable<SteamCmdOutput> FilteredConsole =>
         string.IsNullOrWhiteSpace(_filter)
@@ -592,11 +599,53 @@ else
         try
         {
             _configurationText = await ConfigurationService.ReadAsync(Id, CancellationToken.None);
+            var common = await ConfigurationService.ReadCommonAsync(Id, CancellationToken.None);
+            _configurationForm = new ConfigurationEditModel
+            {
+                ServerName = common.ServerName,
+                Password = common.Password,
+                AdminPassword = common.AdminPassword,
+                MaxPlayers = common.MaxPlayers,
+                Port = common.Port,
+                QueryPort = common.QueryPort,
+                RconPort = common.RconPort
+            };
             _configurationRevisions = (await ConfigurationService.GetRevisionsAsync(Id, CancellationToken.None)).ToList();
         }
         catch (Exception ex)
         {
             _configurationError = ex.Message;
+        }
+    }
+
+    private async Task SaveConfigurationFormAsync()
+    {
+        try
+        {
+            var result = await ConfigurationService.SaveCommonAsync(Id, new ConfigurationCommonModel(
+                _configurationForm.ServerName,
+                _configurationForm.Password,
+                _configurationForm.AdminPassword,
+                _configurationForm.MaxPlayers,
+                _configurationForm.Port,
+                _configurationForm.QueryPort,
+                _configurationForm.RconPort), null, CancellationToken.None);
+            if (!result.IsValid)
+            {
+                _configurationError = string.Join(" ", result.Errors);
+                Snackbar.Add("Configuration validation failed.", Severity.Error);
+                return;
+            }
+
+            Snackbar.Add("Configuration form saved.", Severity.Success);
+            _configurationError = null;
+            await LoadConfigurationAsync();
+            await LoadReadinessAsync();
+        }
+        catch (Exception ex)
+        {
+            _configurationError = ex.Message;
+            Snackbar.Add(ex.Message, Severity.Error);
         }
     }
 
@@ -795,6 +844,36 @@ else
         }
     }
 
+    private async Task AddManyModsAsync()
+    {
+        try
+        {
+            var added = await ModService.AddManyAsync(Id, _bulkWorkshopIds, _newModServerSide, _newModClientSide, CancellationToken.None);
+            _bulkWorkshopIds = "";
+            Snackbar.Add($"Added {added} mod(s).", added == 0 ? Severity.Info : Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task ImportCollectionAsync()
+    {
+        try
+        {
+            var added = await ModService.ImportCollectionAsync(Id, _collectionIdOrUrl, _newModServerSide, _newModClientSide, CancellationToken.None);
+            _collectionIdOrUrl = "";
+            Snackbar.Add($"Imported {added} mod(s) from collection.", added == 0 ? Severity.Info : Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
     private async Task ToggleModAsync(Guid entryId, bool enabled)
     {
         await ModService.ToggleAsync(entryId, enabled, CancellationToken.None);
@@ -859,8 +938,8 @@ else
     {
         try
         {
-            await Commands.DeleteAsync(Id, null, _deleteFiles, CancellationToken.None);
-            Snackbar.Add(_deleteFiles ? "Server and files deleted." : "Server deleted. Files were left on disk.", Severity.Success);
+            await Commands.DeleteAsync(Id, null, CancellationToken.None);
+            Snackbar.Add("Server and owned files deleted.", Severity.Success);
             Navigation.NavigateTo("servers");
         }
         catch (Exception ex)
@@ -872,7 +951,6 @@ else
     private void CancelDelete()
     {
         _confirmDelete = false;
-        _deleteFiles = false;
         _deleteConfirmation = "";
     }
 
@@ -936,5 +1014,16 @@ else
         public bool AutoUpdate { get; set; }
         public string StartupParameters { get; set; } = "";
         public bool CreateMissingDirectories { get; set; } = true;
+    }
+
+    private sealed class ConfigurationEditModel
+    {
+        public string ServerName { get; set; } = "";
+        public string? Password { get; set; }
+        public string? AdminPassword { get; set; }
+        public int MaxPlayers { get; set; }
+        public int Port { get; set; }
+        public int QueryPort { get; set; }
+        public int RconPort { get; set; }
     }
 }

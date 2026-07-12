@@ -51,6 +51,11 @@ public interface ISteamCredentialStore
     Task<string?> ConsumeSteamGuardCodeAsync(CancellationToken cancellationToken);
 }
 
+public interface IWorkshopCollectionResolver
+{
+    Task<IReadOnlyList<string>> ResolveWorkshopIdsAsync(string collectionIdOrUrl, CancellationToken cancellationToken);
+}
+
 public interface IServerCommandService
 {
     Task StartAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
@@ -58,7 +63,8 @@ public interface IServerCommandService
     Task RestartAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
     Task UpdateAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
     Task<bool> CancelUpdateAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
-    Task DeleteAsync(Guid serverId, string? userId, bool deleteFiles, CancellationToken cancellationToken);
+    Task DeleteAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
+    Task ReconcileStateAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
 }
 
 public interface IDashboardService

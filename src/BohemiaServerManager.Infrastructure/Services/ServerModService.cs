@@ -4,6 +4,7 @@ using BohemiaServerManager.Core.Abstractions;
 using BohemiaServerManager.Core.Models;
 using BohemiaServerManager.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using System.Text.RegularExpressions;
 
 namespace BohemiaServerManager.Infrastructure.Services;
 
@@ -13,6 +14,7 @@ public sealed class ServerModService(
     ISteamCredentialStore steamCredentialStore,
     IServerConsoleBuffer consoleBuffer,
     IRealtimeNotifier realtimeNotifier,
+    IWorkshopCollectionResolver collectionResolver,
     IOperationLockManager locks)
 {
     public async Task<ServerModPresetModel> GetAsync(Guid serverId, CancellationToken cancellationToken)
@@ -44,6 +46,68 @@ public sealed class ServerModService(
     }
 
     public async Task AddAsync(
+        Guid serverId,
+        string workshopId,
+        string? title,
+        string? localPath,
+        bool isServerSide,
+        bool isClientSide,
+        CancellationToken cancellationToken)
+    {
+        await AddWorkshopIdAsync(serverId, workshopId, title, localPath, isServerSide, isClientSide, cancellationToken);
+    }
+
+    public async Task<int> AddManyAsync(
+        Guid serverId,
+        string workshopIds,
+        bool isServerSide,
+        bool isClientSide,
+        CancellationToken cancellationToken)
+    {
+        var ids = ExtractWorkshopIds(workshopIds);
+        if (ids.Count == 0)
+        {
+            throw new InvalidOperationException("Enter at least one numeric Workshop ID.");
+        }
+
+        var added = 0;
+        foreach (var id in ids)
+        {
+            if (await AddWorkshopIdAsync(serverId, id, null, null, isServerSide, isClientSide, cancellationToken))
+            {
+                added++;
+            }
+        }
+
+        return added;
+    }
+
+    public async Task<int> ImportCollectionAsync(
+        Guid serverId,
+        string collectionIdOrUrl,
+        bool isServerSide,
+        bool isClientSide,
+        CancellationToken cancellationToken)
+    {
+        var ids = await collectionResolver.ResolveWorkshopIdsAsync(collectionIdOrUrl, cancellationToken);
+        if (ids.Count == 0)
+        {
+            throw new InvalidOperationException("No Workshop items were found in that collection.");
+        }
+
+        var added = 0;
+        foreach (var id in ids)
+        {
+            if (await AddWorkshopIdAsync(serverId, id, null, null, isServerSide, isClientSide, cancellationToken))
+            {
+                added++;
+            }
+        }
+
+        return added;
+    }
+
+    private async Task<bool> AddWorkshopIdAsync(
         Guid serverId,
         string workshopId,
         string? title,
@@ -90,7 +154,7 @@ public sealed class ServerModService(
             cancellationToken);
         if (exists)
         {
-            return;
+            return false;
         }
 
         var nextSort = await dbContext.ModPresetEntries
@@ -107,6 +171,7 @@ public sealed class ServerModService(
             IsServerSide = isServerSide
         });
         await dbContext.SaveChangesAsync(cancellationToken);
+        return true;
     }
 
     public async Task ToggleAsync(Guid entryId, bool enabled, CancellationToken cancellationToken)
@@ -315,4 +380,10 @@ public sealed class ServerModService(
 
     private static string GetWorkshopItemPath(GameServer server, string workshopId) =>
         Path.Combine(GetWorkshopDownloadRoot(server), "steamapps", "workshop", "content", server.GameDefinition!.SteamWorkshopAppId!.Value.ToString(), workshopId);
+
+    private static IReadOnlyList<string> ExtractWorkshopIds(string value) =>
+        Regex.Matches(value, @"\d{4,}", RegexOptions.CultureInvariant)
+            .Select(x => x.Value)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
 }
