@@ -37,6 +37,17 @@ public abstract class GameServerProviderBase : IGameServerProvider
             args.Add("-profiles=" + server.ProfileDirectory);
         }
 
+        var (clientMods, serverMods) = GetAssignedModPaths(server);
+        if (clientMods.Count > 0)
+        {
+            args.Add("-mod=" + string.Join(';', clientMods));
+        }
+
+        if (serverMods.Count > 0)
+        {
+            args.Add("-serverMod=" + string.Join(';', serverMods));
+        }
+
         args.AddRange(LaunchParameterBuilder.BuildArguments(server, parameters));
         return args;
     }
@@ -51,6 +62,34 @@ public abstract class GameServerProviderBase : IGameServerProvider
 
     public virtual string? GetBetaBranch(GameDefinition definition) =>
         definition.Branch == ReleaseBranch.Experimental ? "experimental" : null;
+
+    protected static (IReadOnlyList<string> ClientMods, IReadOnlyList<string> ServerMods) GetAssignedModPaths(GameServer server)
+    {
+        var clientMods = new List<string>();
+        var serverMods = new List<string>();
+        foreach (var entry in server.ModAssignments
+                     .SelectMany(x => x.ModPreset?.Entries ?? [])
+                     .Where(x => x.IsEnabled)
+                     .OrderBy(x => x.SortOrder))
+        {
+            var path = entry.WorkshopMod?.LocalPath;
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                continue;
+            }
+
+            if (entry.IsServerSide)
+            {
+                serverMods.Add(path);
+            }
+            else
+            {
+                clientMods.Add(path);
+            }
+        }
+
+        return (clientMods, serverMods);
+    }
 }
 
 public sealed class Arma3ServerProvider(ILaunchParameterBuilder builder) : GameServerProviderBase(builder)

@@ -13,6 +13,10 @@ public sealed class ServerReadinessService(
     {
         var server = await dbContext.GameServers
             .Include(x => x.GameDefinition)
+            .Include(x => x.ModAssignments)
+                .ThenInclude(x => x.ModPreset)
+                    .ThenInclude(x => x!.Entries)
+                        .ThenInclude(x => x.WorkshopMod)
             .FirstOrDefaultAsync(x => x.Id == serverId, cancellationToken)
             ?? throw new InvalidOperationException("Server was not found.");
 
@@ -37,6 +41,17 @@ public sealed class ServerReadinessService(
             .Where(x => x.Id != server.Id && x.ManagedHostId == server.ManagedHostId)
             .AnyAsync(x => ports.Contains(x.Port) || ports.Contains(x.QueryPort) || ports.Contains(x.RconPort), cancellationToken);
         items.Add(new ServerReadinessItem("Port conflicts", !conflict, conflict ? "One or more ports conflict with another managed server." : "No managed server port conflicts found."));
+
+        var missingMods = server.ModAssignments
+            .SelectMany(x => x.ModPreset?.Entries ?? [])
+            .Where(x => x.IsEnabled)
+            .Where(x => string.IsNullOrWhiteSpace(x.WorkshopMod?.LocalPath) || !Directory.Exists(x.WorkshopMod.LocalPath))
+            .Select(x => x.WorkshopMod?.Title ?? x.WorkshopMod?.WorkshopId ?? "Unknown mod")
+            .ToArray();
+        items.Add(new ServerReadinessItem(
+            "Enabled mod paths",
+            missingMods.Length == 0,
+            missingMods.Length == 0 ? "All enabled mod paths exist." : "Missing: " + string.Join(", ", missingMods)));
 
         return items;
     }

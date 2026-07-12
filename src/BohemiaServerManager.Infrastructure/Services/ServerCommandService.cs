@@ -17,7 +17,8 @@ public sealed class ServerCommandService(
     IOperationLockManager locks,
     IAuditWriter auditWriter,
     IServerConsoleBuffer consoleBuffer,
-    IRealtimeNotifier realtimeNotifier) : IServerCommandService
+    IRealtimeNotifier realtimeNotifier,
+    UpdateOperationCoordinator updateCoordinator) : IServerCommandService
 {
     public async Task StartAsync(Guid serverId, string? userId, CancellationToken cancellationToken)
     {
@@ -135,69 +136,170 @@ public sealed class ServerCommandService(
     public async Task UpdateAsync(Guid serverId, string? userId, CancellationToken cancellationToken)
     {
         using var serverLock = await locks.AcquireServerLockAsync(serverId, "update", cancellationToken);
+        var operationToken = updateCoordinator.Begin(serverId, cancellationToken);
         var server = await LoadServerAsync(serverId, cancellationToken);
         var provider = providerRegistry.GetProvider(server.GameDefinition!.Kind);
         var wasRunning = server.RuntimeState == ServerRuntimeState.Running;
 
-        if (wasRunning)
-        {
-            await processManager.StopAsync(server.Id, TimeSpan.FromSeconds(30), cancellationToken);
-        }
-
-        server.RuntimeState = ServerRuntimeState.Updating;
-        server.UpdateStatus = ServerUpdateStatus.Updating;
-        var execution = new TaskExecution
-        {
-            GameServerId = server.Id,
-            ActionKind = ScheduledActionKind.UpdateServer,
-            State = TaskExecutionState.Running,
-            StartedAt = DateTimeOffset.UtcNow,
-            ResultMessage = "Update started."
-        };
-        dbContext.TaskExecutions.Add(execution);
-        dbContext.ServerEvents.Add(new ServerEvent
-        {
-            GameServerId = server.Id,
-            EventType = "UpdateStarted",
-            Severity = "Information",
-            Message = "Server update started."
-        });
-        await dbContext.SaveChangesAsync(cancellationToken);
-        await realtimeNotifier.ServerChangedAsync(server.Id, cancellationToken);
-
-        var steamCredentials = await steamCredentialStore.GetAsync(cancellationToken);
-        var steamGuardCode = await steamCredentialStore.ConsumeSteamGuardCodeAsync(cancellationToken);
-        var request = new SteamCmdOperationRequest(
-            server.Id,
-            server.SteamCmdDirectory,
-            server.GameDefinition.SteamServerAppId,
-            server.InstallationDirectory,
-            provider.GetBetaBranch(server.GameDefinition),
-            ValidateFiles: true,
-            LoginName: steamCredentials.LoginName,
-            Password: steamCredentials.Password,
-            SteamGuardCode: steamGuardCode,
-            AdditionalArguments: []);
-
-        var failed = false;
         try
         {
-            await foreach (var output in steamCmdService.InstallOrUpdateAsync(request, cancellationToken))
+            if (wasRunning)
+            {
+                await processManager.StopAsync(server.Id, TimeSpan.FromSeconds(30), operationToken);
+            }
+
+            server.RuntimeState = ServerRuntimeState.Updating;
+            server.UpdateStatus = ServerUpdateStatus.Updating;
+            var execution = new TaskExecution
+            {
+                GameServerId = server.Id,
+                ActionKind = ScheduledActionKind.UpdateServer,
+                State = TaskExecutionState.Running,
+                StartedAt = DateTimeOffset.UtcNow,
+                ResultMessage = "Update started."
+            };
+            dbContext.TaskExecutions.Add(execution);
+            dbContext.ServerEvents.Add(new ServerEvent
+            {
+                GameServerId = server.Id,
+                EventType = "UpdateStarted",
+                Severity = "Information",
+                Message = "Server update started."
+            });
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await realtimeNotifier.ServerChangedAsync(server.Id, cancellationToken);
+
+            var steamCredentials = await steamCredentialStore.GetAsync(cancellationToken);
+            var steamGuardCode = await steamCredentialStore.ConsumeSteamGuardCodeAsync(cancellationToken);
+            var request = new SteamCmdOperationRequest(
+                server.Id,
+                server.SteamCmdDirectory,
+                server.GameDefinition.SteamServerAppId,
+                server.InstallationDirectory,
+                provider.GetBetaBranch(server.GameDefinition),
+                ValidateFiles: true,
+                LoginName: steamCredentials.LoginName,
+                Password: steamCredentials.Password,
+                SteamGuardCode: steamGuardCode,
+                AdditionalArguments: []);
+
+            var failed = false;
+            await foreach (var output in steamCmdService.InstallOrUpdateAsync(request, operationToken))
             {
                 consoleBuffer.Append(server.Id, output.Line, output.IsError);
                 await realtimeNotifier.ConsoleLineAsync(server.Id, output, cancellationToken);
+                if (IsSteamGuardRequired(output.Line))
+                {
+                    execution.ResultMessage = "Steam Guard code required. Save a code in Settings and retry the update.";
+                    dbContext.ServerEvents.Add(new ServerEvent
+                    {
+                        GameServerId = server.Id,
+                        EventType = "SteamGuardRequired",
+                        Severity = "Warning",
+                        Message = execution.ResultMessage
+                    });
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                    await realtimeNotifier.ServerChangedAsync(server.Id, cancellationToken);
+                }
+
                 failed |= output.IsError
                     && (output.Line.Contains("failed", StringComparison.OrdinalIgnoreCase)
                         || output.Line.Contains("exited with code", StringComparison.OrdinalIgnoreCase));
             }
+
+            var executablePath = ResolveExecutable(server, provider);
+            server.InstalledBuildId = await steamCmdService.TryReadInstalledBuildIdAsync(server.InstallationDirectory, server.GameDefinition.SteamServerAppId, cancellationToken);
+            if (File.Exists(executablePath))
+            {
+                server.ExecutablePath = executablePath;
+                server.WorkingDirectory = server.InstallationDirectory;
+            }
+
+            var installation = await dbContext.ServerInstallations.FirstOrDefaultAsync(x => x.GameServerId == server.Id, cancellationToken);
+            if (installation is null)
+            {
+                dbContext.ServerInstallations.Add(new ServerInstallation
+                {
+                    GameServerId = server.Id,
+                    RootPath = server.InstallationDirectory,
+                    ExecutablePath = executablePath,
+                    SteamLibraryPath = Path.Combine(server.InstallationDirectory, "steamapps"),
+                    InstalledBuildId = server.InstalledBuildId,
+                    LastValidatedAt = DateTimeOffset.UtcNow
+                });
+            }
+            else
+            {
+                installation.RootPath = server.InstallationDirectory;
+                installation.ExecutablePath = executablePath;
+                installation.SteamLibraryPath = Path.Combine(server.InstallationDirectory, "steamapps");
+                installation.InstalledBuildId = server.InstalledBuildId;
+                installation.LastValidatedAt = DateTimeOffset.UtcNow;
+            }
+
+            server.UpdateStatus = failed ? ServerUpdateStatus.Failed : ServerUpdateStatus.Current;
+            server.RuntimeState = ServerRuntimeState.Stopped;
+            execution.State = failed ? TaskExecutionState.Failed : TaskExecutionState.Succeeded;
+            execution.FinishedAt = DateTimeOffset.UtcNow;
+            execution.ResultMessage = failed ? "SteamCMD update failed." : "SteamCMD update completed.";
+            dbContext.ServerEvents.Add(new ServerEvent
+            {
+                GameServerId = server.Id,
+                EventType = failed ? "UpdateFailed" : "UpdateCompleted",
+                Severity = failed ? "Error" : "Information",
+                Message = execution.ResultMessage
+            });
+            await auditWriter.WriteAsync(userId, "UpdateServer", server.Name, failed ? "Failed" : "Succeeded", cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            if (wasRunning && !failed)
+            {
+                await StartAsync(server.Id, userId, cancellationToken);
+            }
+
+            await realtimeNotifier.ServerChangedAsync(server.Id, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            server.UpdateStatus = ServerUpdateStatus.Failed;
+            server.RuntimeState = ServerRuntimeState.Stopped;
+            var execution = await dbContext.TaskExecutions
+                .Where(x => x.GameServerId == server.Id && x.ActionKind == ScheduledActionKind.UpdateServer && x.State == TaskExecutionState.Running)
+                .OrderByDescending(x => x.StartedAt)
+                .FirstOrDefaultAsync(CancellationToken.None);
+            if (execution is not null)
+            {
+                execution.State = TaskExecutionState.Cancelled;
+                execution.FinishedAt = DateTimeOffset.UtcNow;
+                execution.ResultMessage = "Update cancelled.";
+            }
+
+            dbContext.ServerEvents.Add(new ServerEvent
+            {
+                GameServerId = server.Id,
+                EventType = "UpdateCancelled",
+                Severity = "Warning",
+                Message = "Server update was cancelled."
+            });
+            await auditWriter.WriteAsync(userId, "UpdateServer", server.Name, "Cancelled", CancellationToken.None);
+            await dbContext.SaveChangesAsync(CancellationToken.None);
+            await realtimeNotifier.ServerChangedAsync(server.Id, CancellationToken.None);
         }
         catch (Exception ex)
         {
             server.UpdateStatus = ServerUpdateStatus.Failed;
             server.RuntimeState = ServerRuntimeState.Stopped;
-            execution.State = TaskExecutionState.Failed;
-            execution.FinishedAt = DateTimeOffset.UtcNow;
-            execution.ResultMessage = ex.Message;
+            var execution = await dbContext.TaskExecutions
+                .Where(x => x.GameServerId == server.Id && x.ActionKind == ScheduledActionKind.UpdateServer && x.State == TaskExecutionState.Running)
+                .OrderByDescending(x => x.StartedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (execution is not null)
+            {
+                execution.State = TaskExecutionState.Failed;
+                execution.FinishedAt = DateTimeOffset.UtcNow;
+                execution.ResultMessage = ex.Message;
+            }
+
             dbContext.ServerEvents.Add(new ServerEvent
             {
                 GameServerId = server.Id,
@@ -210,58 +312,32 @@ public sealed class ServerCommandService(
             await realtimeNotifier.ServerChangedAsync(server.Id, cancellationToken);
             throw;
         }
-
-        var executablePath = ResolveExecutable(server, provider);
-        server.InstalledBuildId = await steamCmdService.TryReadInstalledBuildIdAsync(server.InstallationDirectory, server.GameDefinition.SteamServerAppId, cancellationToken);
-        if (File.Exists(executablePath))
+        finally
         {
-            server.ExecutablePath = executablePath;
-            server.WorkingDirectory = server.InstallationDirectory;
+            updateCoordinator.Complete(serverId);
+        }
+    }
+
+    public async Task<bool> CancelUpdateAsync(Guid serverId, string? userId, CancellationToken cancellationToken)
+    {
+        var server = await LoadServerAsync(serverId, cancellationToken);
+        var cancelled = updateCoordinator.Cancel(serverId);
+        if (!cancelled)
+        {
+            return false;
         }
 
-        var installation = await dbContext.ServerInstallations.FirstOrDefaultAsync(x => x.GameServerId == server.Id, cancellationToken);
-        if (installation is null)
-        {
-            dbContext.ServerInstallations.Add(new ServerInstallation
-            {
-                GameServerId = server.Id,
-                RootPath = server.InstallationDirectory,
-                ExecutablePath = executablePath,
-                SteamLibraryPath = Path.Combine(server.InstallationDirectory, "steamapps"),
-                InstalledBuildId = server.InstalledBuildId,
-                LastValidatedAt = DateTimeOffset.UtcNow
-            });
-        }
-        else
-        {
-            installation.RootPath = server.InstallationDirectory;
-            installation.ExecutablePath = executablePath;
-            installation.SteamLibraryPath = Path.Combine(server.InstallationDirectory, "steamapps");
-            installation.InstalledBuildId = server.InstalledBuildId;
-            installation.LastValidatedAt = DateTimeOffset.UtcNow;
-        }
-
-        server.UpdateStatus = failed ? ServerUpdateStatus.Failed : ServerUpdateStatus.Current;
-        server.RuntimeState = ServerRuntimeState.Stopped;
-        execution.State = failed ? TaskExecutionState.Failed : TaskExecutionState.Succeeded;
-        execution.FinishedAt = DateTimeOffset.UtcNow;
-        execution.ResultMessage = failed ? "SteamCMD update failed." : "SteamCMD update completed.";
         dbContext.ServerEvents.Add(new ServerEvent
         {
             GameServerId = server.Id,
-            EventType = failed ? "UpdateFailed" : "UpdateCompleted",
-            Severity = failed ? "Error" : "Information",
-            Message = execution.ResultMessage
+            EventType = "UpdateCancelRequested",
+            Severity = "Warning",
+            Message = "Update cancellation was requested."
         });
-        await auditWriter.WriteAsync(userId, "UpdateServer", server.Name, failed ? "Failed" : "Succeeded", cancellationToken);
+        await auditWriter.WriteAsync(userId, "CancelUpdate", server.Name, "Requested", cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
-
-        if (wasRunning && !failed)
-        {
-            await StartAsync(server.Id, userId, cancellationToken);
-        }
-
         await realtimeNotifier.ServerChangedAsync(server.Id, cancellationToken);
+        return true;
     }
 
     public async Task DeleteAsync(Guid serverId, string? userId, bool deleteFiles, CancellationToken cancellationToken)
@@ -334,6 +410,10 @@ public sealed class ServerCommandService(
         await dbContext.GameServers
             .Include(x => x.GameDefinition)
             .Include(x => x.LaunchParameters)
+            .Include(x => x.ModAssignments)
+                .ThenInclude(x => x.ModPreset)
+                    .ThenInclude(x => x!.Entries)
+                        .ThenInclude(x => x.WorkshopMod)
             .FirstOrDefaultAsync(x => x.Id == serverId, cancellationToken)
         ?? throw new InvalidOperationException("Server was not found.");
 
@@ -367,4 +447,9 @@ public sealed class ServerCommandService(
 
         return null;
     }
+
+    private static bool IsSteamGuardRequired(string line) =>
+        line.Contains("steam guard code required", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("two-factor code required", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("2fa code required", StringComparison.OrdinalIgnoreCase);
 }

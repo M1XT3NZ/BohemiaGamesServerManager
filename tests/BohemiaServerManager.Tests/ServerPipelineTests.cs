@@ -259,6 +259,56 @@ public sealed class ServerPipelineTests
     }
 
     [Fact]
+    public async Task UpdateAsync_records_steam_guard_required_event_when_prompt_is_seen()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var server = await db.GameServers.SingleAsync(x => x.Id == serverId);
+            Directory.CreateDirectory(server.InstallationDirectory);
+            await File.WriteAllTextAsync(server.ExecutablePath, "");
+
+            var commands = CreateCommandService(
+                db,
+                new RecordingProcessManager(),
+                new RecordingSteamCmdService("build-123") { EmitSteamGuardPrompt = true },
+                new FixedSteamCredentialStore("steam-user", "steam-password", null));
+
+            await commands.UpdateAsync(serverId, "test-user", CancellationToken.None);
+
+            (await db.ServerEvents.AnyAsync(x => x.GameServerId == serverId && x.EventType == "SteamGuardRequired")).Should().BeTrue();
+            var execution = await db.TaskExecutions.SingleAsync(x => x.GameServerId == serverId && x.ActionKind == ScheduledActionKind.UpdateServer);
+            execution.State.Should().Be(TaskExecutionState.Succeeded);
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public void UpdateOperationCoordinator_tracks_and_cancels_running_update()
+    {
+        var coordinator = new UpdateOperationCoordinator();
+        var serverId = Guid.NewGuid();
+
+        var token = coordinator.Begin(serverId, CancellationToken.None);
+
+        coordinator.IsRunning(serverId).Should().BeTrue();
+        coordinator.Cancel(serverId).Should().BeTrue();
+        token.IsCancellationRequested.Should().BeTrue();
+
+        coordinator.Complete(serverId);
+        coordinator.IsRunning(serverId).Should().BeFalse();
+        coordinator.Cancel(serverId).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task DeleteAsync_removes_managed_server_and_leaves_files_by_default()
     {
         var root = CreateTempRoot();
@@ -465,6 +515,90 @@ public sealed class ServerPipelineTests
         }
     }
 
+    [Fact]
+    public async Task ServerModService_adds_orders_toggles_and_removes_mods()
+    {
+        var root = CreateTempRoot();
+        var modOne = Path.Combine(root, "mods", "@one");
+        var modTwo = Path.Combine(root, "mods", "@two");
+        Directory.CreateDirectory(modOne);
+        Directory.CreateDirectory(modTwo);
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var service = new ServerModService(db);
+
+            await service.AddAsync(serverId, "123", "One", modOne, isServerSide: false, isClientSide: true, CancellationToken.None);
+            await service.AddAsync(serverId, "456", "Two", modTwo, isServerSide: true, isClientSide: false, CancellationToken.None);
+            var preset = await service.GetAsync(serverId, CancellationToken.None);
+
+            preset.Entries.Should().HaveCount(2);
+            preset.Entries.Select(x => x.WorkshopId).Should().Equal("123", "456");
+            preset.Entries.Should().OnlyContain(x => x.LocalPathExists);
+
+            await service.MoveAsync(preset.Entries[1].EntryId, -1, CancellationToken.None);
+            preset = await service.GetAsync(serverId, CancellationToken.None);
+            preset.Entries.Select(x => x.WorkshopId).Should().Equal("456", "123");
+
+            await service.ToggleAsync(preset.Entries[0].EntryId, false, CancellationToken.None);
+            preset = await service.GetAsync(serverId, CancellationToken.None);
+            preset.Entries[0].IsEnabled.Should().BeFalse();
+
+            await service.RemoveAsync(preset.Entries[0].EntryId, CancellationToken.None);
+            preset = await service.GetAsync(serverId, CancellationToken.None);
+            preset.Entries.Should().ContainSingle(x => x.WorkshopId == "123");
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task Assigned_mod_preset_contributes_to_arma_launch_arguments_and_readiness()
+    {
+        var root = CreateTempRoot();
+        var clientMod = Path.Combine(root, "mods", "@client");
+        var serverMod = Path.Combine(root, "mods", "@server");
+        Directory.CreateDirectory(clientMod);
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var service = new ServerModService(db);
+            await service.AddAsync(serverId, "123", "Client", clientMod, isServerSide: false, isClientSide: true, CancellationToken.None);
+            await service.AddAsync(serverId, "456", "Server", serverMod, isServerSide: true, isClientSide: false, CancellationToken.None);
+
+            var server = await db.GameServers
+                .Include(x => x.GameDefinition)
+                .Include(x => x.ModAssignments)
+                    .ThenInclude(x => x.ModPreset)
+                        .ThenInclude(x => x!.Entries)
+                            .ThenInclude(x => x.WorkshopMod)
+                .SingleAsync(x => x.Id == serverId);
+            var provider = new Arma3ServerProvider(new LaunchParameterBuilder());
+
+            var args = provider.BuildArguments(server, []);
+
+            args.Should().Contain("-mod=" + clientMod);
+            args.Should().Contain("-serverMod=" + serverMod);
+
+            var readiness = await new ServerReadinessService(db, new ServerConfigurationService(db)).GetAsync(serverId, CancellationToken.None);
+            readiness.Should().Contain(x => x.Name == "Enabled mod paths" && !x.IsReady && x.Message.Contains("Server", StringComparison.Ordinal));
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
     private static async Task<ApplicationDbContext> CreateDbAsync(SqliteConnection connection)
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
@@ -514,7 +648,8 @@ public sealed class ServerPipelineTests
         ISteamCmdService? steamCmd = null,
         ISteamCredentialStore? credentials = null,
         IServerConsoleBuffer? consoleBuffer = null,
-        IRealtimeNotifier? realtimeNotifier = null)
+        IRealtimeNotifier? realtimeNotifier = null,
+        UpdateOperationCoordinator? updateCoordinator = null)
     {
         var builder = new LaunchParameterBuilder();
         var providers = new IGameServerProvider[]
@@ -534,7 +669,8 @@ public sealed class ServerPipelineTests
             new OperationLockManager(),
             new AuditWriter(db),
             consoleBuffer ?? new ServerConsoleBuffer(),
-            realtimeNotifier ?? new NoopRealtimeNotifier());
+            realtimeNotifier ?? new NoopRealtimeNotifier(),
+            updateCoordinator ?? new UpdateOperationCoordinator());
     }
 
     private static string CreateTempRoot() =>
@@ -567,11 +703,17 @@ public sealed class ServerPipelineTests
     {
         public SteamCmdOperationRequest? LastRequest { get; private set; }
         public bool EmitFailure { get; init; }
+        public bool EmitSteamGuardPrompt { get; init; }
 
         public async IAsyncEnumerable<SteamCmdOutput> InstallOrUpdateAsync(SteamCmdOperationRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
             LastRequest = request;
             await Task.Yield();
+            if (EmitSteamGuardPrompt)
+            {
+                yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "Steam Guard code required.", true);
+            }
+
             yield return EmitFailure
                 ? new SteamCmdOutput(DateTimeOffset.UtcNow, "Error: update failed", true)
                 : new SteamCmdOutput(DateTimeOffset.UtcNow, "Success", false);

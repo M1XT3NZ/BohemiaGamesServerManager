@@ -56,6 +56,7 @@ public interface IServerCommandService
     Task StopAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
     Task RestartAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
     Task UpdateAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
+    Task<bool> CancelUpdateAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
     Task DeleteAsync(Guid serverId, string? userId, bool deleteFiles, CancellationToken cancellationToken);
 }
 

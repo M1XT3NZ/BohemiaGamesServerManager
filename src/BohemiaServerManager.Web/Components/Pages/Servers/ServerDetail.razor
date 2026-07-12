@@ -8,6 +8,8 @@
 @inject ServerConfigurationService ConfigurationService
 @inject ServerReadinessService ReadinessService
 @inject ServerSettingsService SettingsService
+@inject ServerModService ModService
+@inject ISteamCredentialStore SteamCredentialStore
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -154,6 +156,62 @@ else
                     }
                 </MudStack>
             </MudTabPanel>
+            <MudTabPanel Text="Update">
+                <MudGrid Class="mt-3">
+                    <MudItem xs="12" md="5">
+                        <MudPaper Class="pa-4">
+                            <MudStack Spacing="2">
+                                <MudText Typo="Typo.h6">Update</MudText>
+                                <MudStack Row AlignItems="AlignItems.Center">
+                                    <MudChip T="string" Color="@GetUpdateColor(_server.UpdateStatus)">@_server.UpdateStatus</MudChip>
+                                    <MudChip T="string" Color="@(_server.RuntimeState == ServerRuntimeState.Updating ? Color.Info : Color.Default)">@_server.RuntimeState</MudChip>
+                                </MudStack>
+                                <MudText Typo="Typo.body2">Installed build: @(_server.InstalledBuildId ?? "unknown")</MudText>
+                                <MudText Typo="Typo.caption">Last result: @(_latestUpdate?.ResultMessage ?? "No update recorded.")</MudText>
+                                <MudTextField T="string" Label="SteamCMD directory" Value="@_server.SteamCmdDirectory" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                <MudTextField T="string" Label="Install directory" Value="@_server.InstallationDirectory" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                <MudAlert Severity="Severity.Info" Dense="true">SteamCMD login: @_steamLoginDisplay</MudAlert>
+                                <MudTextField @bind-Value="_steamGuardCode" Label="Steam Guard code for next update" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                <MudStack Row>
+                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveSteamGuardCodeAsync">Save Code</MudButton>
+                                    <MudSpacer />
+                                    <MudButton Color="Color.Info" Disabled="@(!CanUpdate)" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Replay" OnClick="@(() => Run(() => Commands.UpdateAsync(Id, null, CancellationToken.None)))">Retry Update</MudButton>
+                                    <MudButton Color="Color.Warning" Disabled="@(_server.RuntimeState != ServerRuntimeState.Updating)" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Cancel" OnClick="CancelUpdateAsync">Cancel</MudButton>
+                                </MudStack>
+                            </MudStack>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" md="7">
+                        <MudPaper Class="pa-4">
+                            <MudStack Spacing="2">
+                                <MudStack Row AlignItems="AlignItems.Center">
+                                    <MudText Typo="Typo.h6">SteamCMD Output</MudText>
+                                    <MudSpacer />
+                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadConsole">Refresh</MudButton>
+                                </MudStack>
+                                <MudPaper Class="pa-3" Style="height:360px;overflow:auto;font-family:Consolas,monospace">
+                                    <Virtualize TItem="SteamCmdOutput" Items="@_console.TakeLast(300).ToList()" Context="line">
+                                        <div class="@(line.IsError ? "mud-error-text" : "")">[@line.Timestamp.ToLocalTime().ToString("HH:mm:ss")] @line.Line</div>
+                                    </Virtualize>
+                                </MudPaper>
+                                <MudTable Items="_taskExecutions.Where(x => x.ActionKind == ScheduledActionKind.UpdateServer).Take(8)" Dense="true" Hover="true" Elevation="0">
+                                    <HeaderContent>
+                                        <MudTh>State</MudTh>
+                                        <MudTh>Started</MudTh>
+                                        <MudTh>Result</MudTh>
+                                    </HeaderContent>
+                                    <RowTemplate>
+                                        <MudTd><MudChip T="string" Size="Size.Small" Color="@GetTaskColor(context.State)">@context.State</MudChip></MudTd>
+                                        <MudTd>@context.StartedAt.ToLocalTime().ToString("g")</MudTd>
+                                        <MudTd>@context.ResultMessage</MudTd>
+                                    </RowTemplate>
+                                    <NoRecordsContent><MudText Typo="Typo.body2">No update history.</MudText></NoRecordsContent>
+                                </MudTable>
+                            </MudStack>
+                        </MudPaper>
+                    </MudItem>
+                </MudGrid>
+            </MudTabPanel>
             <MudTabPanel Text="Configuration">
                 <MudPaper Class="pa-4 mt-3" Elevation="1">
                     <MudStack Spacing="3">
@@ -255,7 +313,69 @@ else
                     </MudStack>
                 </MudPaper>
             </MudTabPanel>
-            <MudTabPanel Text="Mods"><MudAlert Severity="Severity.Info" Class="mt-3">Workshop management is scheduled for Phase 2.</MudAlert></MudTabPanel>
+            <MudTabPanel Text="Mods">
+                <MudGrid Class="mt-3">
+                    <MudItem xs="12" md="4">
+                        <MudPaper Class="pa-4">
+                            <MudStack Spacing="3">
+                                <MudText Typo="Typo.h6">Add Workshop Mod</MudText>
+                                <MudTextField @bind-Value="_newWorkshopId" Label="Workshop ID" Required="true" Variant="Variant.Outlined" />
+                                <MudTextField @bind-Value="_newModTitle" Label="Title" Variant="Variant.Outlined" />
+                                <MudTextField @bind-Value="_newModLocalPath" Label="Local path" Variant="Variant.Outlined" />
+                                <MudCheckBox @bind-Value="_newModServerSide" Color="Color.Primary" Label="Server-side mod" />
+                                <MudCheckBox @bind-Value="_newModClientSide" Color="Color.Primary" Label="Client-side mod" />
+                                <MudAlert Severity="Severity.Info" Dense="true">This adds the mod to the preset and launch arguments. Downloads are handled in a later Workshop update step.</MudAlert>
+                                <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" OnClick="AddModAsync">Add Mod</MudButton>
+                            </MudStack>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" md="8">
+                        <MudPaper Class="pa-4">
+                            <MudStack Spacing="2">
+                                <MudStack Row AlignItems="AlignItems.Center">
+                                    <MudText Typo="Typo.h6">@(_modPreset?.PresetName ?? "Mods")</MudText>
+                                    <MudSpacer />
+                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadModsAsync">Refresh</MudButton>
+                                </MudStack>
+                                <MudTable Items="@(_modPreset?.Entries ?? [])" Dense="true" Hover="true" Elevation="0">
+                                    <HeaderContent>
+                                        <MudTh>Enabled</MudTh>
+                                        <MudTh>Order</MudTh>
+                                        <MudTh>Mod</MudTh>
+                                        <MudTh>Type</MudTh>
+                                        <MudTh>Path</MudTh>
+                                        <MudTh></MudTh>
+                                    </HeaderContent>
+                                    <RowTemplate>
+                                        <MudTd><MudSwitch Value="@context.IsEnabled" ValueChanged="@((bool value) => ToggleModAsync(context.EntryId, value))" Color="Color.Primary" /></MudTd>
+                                        <MudTd>
+                                            <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowUp" Size="Size.Small" OnClick="@(() => MoveModAsync(context.EntryId, -1))" />
+                                            <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small" OnClick="@(() => MoveModAsync(context.EntryId, 1))" />
+                                        </MudTd>
+                                        <MudTd>
+                                            <MudStack Spacing="0">
+                                                <MudText Typo="Typo.body2">@context.Title</MudText>
+                                                <MudText Typo="Typo.caption">@context.WorkshopId</MudText>
+                                            </MudStack>
+                                        </MudTd>
+                                        <MudTd>
+                                            <MudChip T="string" Size="Size.Small" Color="@(context.IsServerSide ? Color.Warning : Color.Primary)">@(context.IsServerSide ? "Server" : "Client")</MudChip>
+                                        </MudTd>
+                                        <MudTd>
+                                            <MudStack Spacing="0">
+                                                <MudText Typo="Typo.caption">@context.LocalPath</MudText>
+                                                <MudChip T="string" Size="Size.Small" Color="@(context.LocalPathExists ? Color.Success : Color.Error)">@(context.LocalPathExists ? "Found" : "Missing")</MudChip>
+                                            </MudStack>
+                                        </MudTd>
+                                        <MudTd><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => RemoveModAsync(context.EntryId))" /></MudTd>
+                                    </RowTemplate>
+                                    <NoRecordsContent><MudText Typo="Typo.body2">No mods assigned.</MudText></NoRecordsContent>
+                                </MudTable>
+                            </MudStack>
+                        </MudPaper>
+                    </MudItem>
+                </MudGrid>
+            </MudTabPanel>
             <MudTabPanel Text="Launch Parameters"><MudAlert Severity="Severity.Info" Class="mt-3">@_launchPreview</MudAlert></MudTabPanel>
             <MudTabPanel Text="Files"><MudAlert Severity="Severity.Info" Class="mt-3">Restricted file management is scheduled for Phase 3.</MudAlert></MudTabPanel>
             <MudTabPanel Text="Monitoring">
@@ -336,6 +456,14 @@ else
     private List<ConfigurationRevisionModel> _configurationRevisions = [];
     private SettingsEditModel _settings = new();
     private string? _settingsError;
+    private string _steamLoginDisplay = "anonymous";
+    private string? _steamGuardCode;
+    private ServerModPresetModel? _modPreset;
+    private string _newWorkshopId = "";
+    private string _newModTitle = "";
+    private string _newModLocalPath = "";
+    private bool _newModServerSide;
+    private bool _newModClientSide = true;
 
     private string ConfigurationPath => _server is null ? "" : Path.Combine(_server.ConfigurationDirectory, _server.ConfigurationFileName);
     private bool IsBusy => _server?.RuntimeState is ServerRuntimeState.Starting or ServerRuntimeState.Stopping or ServerRuntimeState.Updating;
@@ -358,7 +486,14 @@ else
 
     private async Task LoadAsync()
     {
-        _server = await DbContext.GameServers.Include(x => x.GameDefinition).Include(x => x.LaunchParameters).FirstOrDefaultAsync(x => x.Id == Id);
+        _server = await DbContext.GameServers
+            .Include(x => x.GameDefinition)
+            .Include(x => x.LaunchParameters)
+            .Include(x => x.ModAssignments)
+                .ThenInclude(x => x.ModPreset)
+                    .ThenInclude(x => x!.Entries)
+                        .ThenInclude(x => x.WorkshopMod)
+            .FirstOrDefaultAsync(x => x.Id == Id);
         if (_server is null)
         {
             return;
@@ -370,10 +505,20 @@ else
         await LoadHistoryAsync();
         await LoadConfigurationAsync();
         await LoadReadinessAsync();
+        await LoadSteamCredentialStatusAsync();
+        await LoadModsAsync();
         LoadSettingsModel();
     }
 
     private void LoadConsole() => _console = ConsoleBuffer.GetRecent(Id, 1000).ToList();
+
+    private async Task LoadSteamCredentialStatusAsync()
+    {
+        var credentials = await SteamCredentialStore.GetAsync(CancellationToken.None);
+        _steamLoginDisplay = string.Equals(credentials.LoginName, "anonymous", StringComparison.OrdinalIgnoreCase)
+            ? "anonymous"
+            : $"{credentials.LoginName} ({(string.IsNullOrWhiteSpace(credentials.Password) ? "password not stored" : "password stored")})";
+    }
 
     private async Task LoadReadinessAsync()
     {
@@ -557,6 +702,83 @@ else
         {
             Snackbar.Add(ex.Message, Severity.Error);
         }
+    }
+
+    private async Task SaveSteamGuardCodeAsync()
+    {
+        try
+        {
+            await SteamCredentialStore.SetSteamGuardCodeAsync(_steamGuardCode, CancellationToken.None);
+            _steamGuardCode = null;
+            Snackbar.Add("Steam Guard code saved for the next update.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task CancelUpdateAsync()
+    {
+        try
+        {
+            var cancelled = await Commands.CancelUpdateAsync(Id, null, CancellationToken.None);
+            Snackbar.Add(cancelled ? "Update cancellation requested." : "No running update was found.", cancelled ? Severity.Warning : Severity.Info);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task LoadModsAsync()
+    {
+        try
+        {
+            _modPreset = await ModService.GetAsync(Id, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task AddModAsync()
+    {
+        try
+        {
+            await ModService.AddAsync(Id, _newWorkshopId, _newModTitle, _newModLocalPath, _newModServerSide, _newModClientSide, CancellationToken.None);
+            _newWorkshopId = "";
+            _newModTitle = "";
+            _newModLocalPath = "";
+            _newModServerSide = false;
+            _newModClientSide = true;
+            Snackbar.Add("Mod added.", Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task ToggleModAsync(Guid entryId, bool enabled)
+    {
+        await ModService.ToggleAsync(entryId, enabled, CancellationToken.None);
+        await LoadAsync();
+    }
+
+    private async Task MoveModAsync(Guid entryId, int direction)
+    {
+        await ModService.MoveAsync(entryId, direction, CancellationToken.None);
+        await LoadAsync();
+    }
+
+    private async Task RemoveModAsync(Guid entryId)
+    {
+        await ModService.RemoveAsync(entryId, CancellationToken.None);
+        await LoadAsync();
     }
 
     private async Task DeleteAsync()

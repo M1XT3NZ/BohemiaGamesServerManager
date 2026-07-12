@@ -46,6 +46,7 @@ public static class DependencyInjection
         services.AddSingleton<IServerConsoleBuffer, ServerConsoleBuffer>();
         services.AddSingleton<IOperationLockManager, OperationLockManager>();
         services.AddSingleton<IPathSecurityService, PathSecurityService>();
+        services.AddSingleton<UpdateOperationCoordinator>();
         services.AddSingleton<IProcessManager, LocalProcessManager>();
         services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddScoped<ISteamCredentialStore, SteamCredentialStore>();
@@ -55,6 +56,7 @@ public static class DependencyInjection
         services.AddScoped<ServerConfigurationService>();
         services.AddScoped<ServerReadinessService>();
         services.AddScoped<ServerSettingsService>();
+        services.AddScoped<ServerModService>();
         services.AddScoped<ISteamCmdService, SteamCmdService>();
         services.AddHostedService<ServerMonitoringService>();
         return services;

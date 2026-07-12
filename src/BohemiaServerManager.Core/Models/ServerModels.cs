@@ -116,3 +116,20 @@ public sealed record ConfigurationRevisionModel(
     string ChangeSummary);
 
 public sealed record ConfigurationValidationResult(bool IsValid, IReadOnlyList<string> Errors);
+
+public sealed record ServerModPresetModel(
+    Guid PresetId,
+    string PresetName,
+    IReadOnlyList<ServerModEntryModel> Entries);
+
+public sealed record ServerModEntryModel(
+    Guid EntryId,
+    Guid WorkshopModId,
+    string WorkshopId,
+    string Title,
+    string LocalPath,
+    int SortOrder,
+    bool IsEnabled,
+    bool IsServerSide,
+    bool IsClientSide,
+    bool LocalPathExists);

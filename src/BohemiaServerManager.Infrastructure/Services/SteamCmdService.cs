@@ -76,20 +76,30 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
 
         var stdout = ReadLinesAsync(process.StandardOutput, false, cancellationToken);
         var stderr = ReadLinesAsync(process.StandardError, true, cancellationToken);
-        await foreach (var line in MergeAsync(stdout, stderr, cancellationToken))
+        try
         {
-            if (!string.IsNullOrWhiteSpace(request.SteamGuardCode) && RequestsSteamGuardCode(line.Line))
+            await foreach (var line in MergeAsync(stdout, stderr, cancellationToken))
             {
-                await process.StandardInput.WriteLineAsync(request.SteamGuardCode.AsMemory(), cancellationToken);
+                if (!string.IsNullOrWhiteSpace(request.SteamGuardCode) && RequestsSteamGuardCode(line.Line))
+                {
+                    await process.StandardInput.WriteLineAsync(request.SteamGuardCode.AsMemory(), cancellationToken);
+                }
+
+                yield return line;
             }
 
-            yield return line;
+            await process.WaitForExitAsync(cancellationToken);
+            yield return new SteamCmdOutput(DateTimeOffset.UtcNow,
+                process.ExitCode == 0 ? "SteamCMD operation completed." : $"SteamCMD exited with code {process.ExitCode}.",
+                process.ExitCode != 0);
         }
-
-        await process.WaitForExitAsync(cancellationToken);
-        yield return new SteamCmdOutput(DateTimeOffset.UtcNow,
-            process.ExitCode == 0 ? "SteamCMD operation completed." : $"SteamCMD exited with code {process.ExitCode}.",
-            process.ExitCode != 0);
+        finally
+        {
+            if (cancellationToken.IsCancellationRequested && !process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
     }
 
     public async Task EnsureInstalledAsync(string steamCmdDirectory, CancellationToken cancellationToken)
@@ -186,13 +196,22 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
         }
     }
 
-    private static string Sanitize(string line) =>
-        line.Contains("password", StringComparison.OrdinalIgnoreCase)
-        || line.Contains("token", StringComparison.OrdinalIgnoreCase)
-        || line.Contains("steam guard", StringComparison.OrdinalIgnoreCase)
-        || line.Contains("two-factor", StringComparison.OrdinalIgnoreCase)
-            ? "[redacted]"
-            : line;
+    private static string Sanitize(string line)
+    {
+        if (RequestsSteamGuardCode(line))
+        {
+            return line.Contains("2fa", StringComparison.OrdinalIgnoreCase)
+                ? "2FA code required."
+                : line.Contains("two-factor", StringComparison.OrdinalIgnoreCase)
+                    ? "Two-factor code required."
+                    : "Steam Guard code required.";
+        }
+
+        return line.Contains("password", StringComparison.OrdinalIgnoreCase)
+            || line.Contains("token", StringComparison.OrdinalIgnoreCase)
+                ? "[redacted]"
+                : line;
+    }
 
     private static bool RequestsSteamGuardCode(string line) =>
         line.Contains("steam guard", StringComparison.OrdinalIgnoreCase)

@@ -39,6 +39,7 @@ public sealed class GameServer : BaseEntity
     public DateTimeOffset? LastCleanShutdownAt { get; set; }
     public DateTimeOffset? LastSuccessfulStartAt { get; set; }
     public ICollection<LaunchParameter> LaunchParameters { get; set; } = [];
+    public ICollection<ServerModAssignment> ModAssignments { get; set; } = [];
     public ICollection<ServerMetric> Metrics { get; set; } = [];
     public ICollection<ServerEvent> Events { get; set; } = [];
 }
