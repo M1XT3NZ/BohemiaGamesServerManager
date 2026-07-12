@@ -13,8 +13,11 @@
 <MudSnackbarProvider />
 
 <MudStack Spacing="3">
-    <MudStack Row AlignItems="AlignItems.Center">
-        <MudText Typo="Typo.h4">Dashboard</MudText>
+    <MudStack Row AlignItems="AlignItems.Center" Class="bsm-page-header">
+        <MudStack Spacing="0">
+            <MudText Typo="Typo.h4">Dashboard</MudText>
+            <MudText Typo="Typo.body2" Class="bsm-muted">Live server state, host load, and recent activity.</MudText>
+        </MudStack>
         <MudSpacer />
         <MudButton Href="servers/create" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">Create Server</MudButton>
     </MudStack>
@@ -39,21 +42,21 @@
 
         <MudGrid>
             <MudItem xs="12" md="4">
-                <MudPaper Class="pa-4" Elevation="1">
+                <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                     <MudText Typo="Typo.subtitle2">CPU usage</MudText>
                     <MudProgressLinear Value="@_snapshot.CpuPercent" Color="Color.Primary" Class="my-2" />
                     <MudText Typo="Typo.body2">@_snapshot.CpuPercent.ToString("0.0")%</MudText>
                 </MudPaper>
             </MudItem>
             <MudItem xs="12" md="4">
-                <MudPaper Class="pa-4" Elevation="1">
+                <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                     <MudText Typo="Typo.subtitle2">Memory usage</MudText>
                     <MudProgressLinear Value="@_snapshot.MemoryPercent" Color="Color.Secondary" Class="my-2" />
                     <MudText Typo="Typo.body2">@_snapshot.MemoryPercent.ToString("0.0")%</MudText>
                 </MudPaper>
             </MudItem>
             <MudItem xs="12" md="4">
-                <MudPaper Class="pa-4" Elevation="1">
+                <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                     <MudText Typo="Typo.subtitle2">Disk usage</MudText>
                     <MudProgressLinear Value="@_snapshot.DiskPercent" Color="Color.Warning" Class="my-2" />
                     <MudText Typo="Typo.body2">@_snapshot.DiskPercent.ToString("0.0")%</MudText>
@@ -74,7 +77,7 @@
         }
         else
         {
-            <MudPaper Class="pa-6" Elevation="1">
+            <MudPaper Class="pa-6 bsm-metric-card" Elevation="0">
                 <MudStack AlignItems="AlignItems.Center">
                     <MudIcon Icon="@Icons.Material.Filled.Dns" Size="Size.Large" />
                     <MudText Typo="Typo.h6">No servers configured</MudText>

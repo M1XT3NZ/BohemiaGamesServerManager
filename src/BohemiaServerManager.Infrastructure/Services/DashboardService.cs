@@ -41,7 +41,9 @@ public sealed class DashboardService(ApplicationDbContext dbContext) : IDashboar
                 server.LastKnownProcessId,
                 metric?.CpuPercent ?? 0,
                 metric?.MemoryBytes ?? 0,
-                server.StartedAt is null ? null : DateTimeOffset.UtcNow - server.StartedAt.Value,
+                server.RuntimeState == ServerRuntimeState.Running && server.StartedAt is not null
+                    ? DateTimeOffset.UtcNow - server.StartedAt.Value
+                    : null,
                 server.InstalledBuildId,
                 server.AvailableBuildId,
                 0,

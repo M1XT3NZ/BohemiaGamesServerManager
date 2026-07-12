@@ -66,4 +66,55 @@ public sealed class DashboardServiceTests
         snapshot.Servers.Single().CpuPercent.Should().Be(25);
         snapshot.RecentEvents.First().Should().Be("new");
     }
+
+    [Fact]
+    public async Task GetSnapshotAsync_only_reports_uptime_for_running_servers()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        await using var db = new ApplicationDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        db.ManagedHosts.Add(new ManagedHost
+        {
+            Id = KnownIds.LocalHost,
+            Name = "Local",
+            MachineName = "test",
+            OperatingSystem = "test",
+            Architecture = "x64",
+            IsLocal = true
+        });
+
+        db.GameServers.AddRange(
+            CreateServer("Running", ServerRuntimeState.Running, DateTimeOffset.UtcNow.AddMinutes(-15)),
+            CreateServer("Stopped", ServerRuntimeState.Stopped, DateTimeOffset.UtcNow.AddHours(-3)));
+        await db.SaveChangesAsync();
+
+        var snapshot = await new DashboardService(db).GetSnapshotAsync(CancellationToken.None);
+
+        snapshot.Servers.Single(x => x.Name == "Running").Uptime.Should().NotBeNull();
+        snapshot.Servers.Single(x => x.Name == "Stopped").Uptime.Should().BeNull();
+    }
+
+    private static GameServer CreateServer(string name, ServerRuntimeState state, DateTimeOffset? startedAt) =>
+        new()
+        {
+            ManagedHostId = KnownIds.LocalHost,
+            GameDefinitionId = KnownIds.Arma3Definition,
+            Name = name,
+            InstallationDirectory = Path.GetFullPath(Path.Combine("server", name)),
+            SteamCmdDirectory = Path.GetFullPath("steamcmd"),
+            ProfileDirectory = Path.GetFullPath("profile"),
+            ConfigurationDirectory = Path.GetFullPath("config"),
+            WorkingDirectory = Path.GetFullPath(Path.Combine("server", name)),
+            Port = name == "Running" ? 2302 : 2402,
+            QueryPort = name == "Running" ? 2303 : 2403,
+            RconPort = name == "Running" ? 2304 : 2404,
+            RuntimeState = state,
+            StartedAt = startedAt
+        };
 }

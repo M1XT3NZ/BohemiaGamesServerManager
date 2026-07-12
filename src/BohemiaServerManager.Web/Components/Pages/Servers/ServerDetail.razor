@@ -134,6 +134,20 @@ else
                             </MudStack>
                         </MudPaper>
                     </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudPaper Class="pa-4">
+                            <MudStack Spacing="2">
+                                <MudText Typo="Typo.subtitle2">Monitoring</MudText>
+                                <MudGrid>
+                                    <MudItem xs="6"><MudText Typo="Typo.caption">CPU</MudText><MudText>@((_latestMetric?.CpuPercent ?? 0).ToString("0.0"))%</MudText></MudItem>
+                                    <MudItem xs="6"><MudText Typo="Typo.caption">Memory</MudText><MudText>@FormatBytes(_latestMetric?.MemoryBytes ?? 0)</MudText></MudItem>
+                                    <MudItem xs="6"><MudText Typo="Typo.caption">Threads</MudText><MudText>@(_latestMetric?.ThreadCount.ToString() ?? "-")</MudText></MudItem>
+                                    <MudItem xs="6"><MudText Typo="Typo.caption">Last sample</MudText><MudText>@(_latestMetric?.ObservedAt.ToLocalTime().ToString("g") ?? "-")</MudText></MudItem>
+                                </MudGrid>
+                                <MudProgressLinear Value="@(_latestMetric?.CpuPercent ?? 0)" Color="Color.Primary" Rounded="true" />
+                            </MudStack>
+                        </MudPaper>
+                    </MudItem>
                 </MudGrid>
             </MudTabPanel>
             <MudTabPanel Text="Console">
@@ -324,7 +338,7 @@ else
                                 <MudTextField @bind-Value="_newModLocalPath" Label="Local path" Variant="Variant.Outlined" />
                                 <MudCheckBox @bind-Value="_newModServerSide" Color="Color.Primary" Label="Server-side mod" />
                                 <MudCheckBox @bind-Value="_newModClientSide" Color="Color.Primary" Label="Client-side mod" />
-                                <MudAlert Severity="Severity.Info" Dense="true">This adds the mod to the preset and launch arguments. Downloads are handled in a later Workshop update step.</MudAlert>
+                                <MudAlert Severity="Severity.Info" Dense="true">This adds the mod to the preset and launch arguments. Use update actions to download Workshop content.</MudAlert>
                                 <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" OnClick="AddModAsync">Add Mod</MudButton>
                             </MudStack>
                         </MudPaper>
@@ -381,16 +395,27 @@ else
                     </MudItem>
                 </MudGrid>
             </MudTabPanel>
-            <MudTabPanel Text="Launch Parameters"><MudAlert Severity="Severity.Info" Class="mt-3">@_launchPreview</MudAlert></MudTabPanel>
             <MudTabPanel Text="Files"><MudAlert Severity="Severity.Info" Class="mt-3">Restricted file management is scheduled for Phase 3.</MudAlert></MudTabPanel>
-            <MudTabPanel Text="Monitoring">
-                <MudStack Class="mt-3">
-                    <MudChart T="double" ChartType="ChartType.Donut" ChartSeries="@_chartSeries" Width="320px" Height="320px" />
-                    <MudProgressLinear Value="@(_server.Metrics.OrderByDescending(x => x.ObservedAt).FirstOrDefault()?.CpuPercent ?? 0)" Color="Color.Primary" />
-                </MudStack>
+            <MudTabPanel Text="Automation">
+                <MudGrid Class="mt-3">
+                    <MudItem xs="12" md="6">
+                        <MudPaper Class="pa-4">
+                            <MudStack Spacing="2">
+                                <MudText Typo="Typo.h6">Scheduler</MudText>
+                                <MudAlert Severity="Severity.Info">Scheduler actions are scheduled for Phase 2.</MudAlert>
+                            </MudStack>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudPaper Class="pa-4">
+                            <MudStack Spacing="2">
+                                <MudText Typo="Typo.h6">Backups</MudText>
+                                <MudAlert Severity="Severity.Info">Backups are scheduled for Phase 2.</MudAlert>
+                            </MudStack>
+                        </MudPaper>
+                    </MudItem>
+                </MudGrid>
             </MudTabPanel>
-            <MudTabPanel Text="Scheduler"><MudAlert Severity="Severity.Info" Class="mt-3">Scheduler actions are scheduled for Phase 2.</MudAlert></MudTabPanel>
-            <MudTabPanel Text="Backups"><MudAlert Severity="Severity.Info" Class="mt-3">Backups are scheduled for Phase 2.</MudAlert></MudTabPanel>
             <MudTabPanel Text="History">
                 <MudGrid Class="mt-3">
                     <MudItem xs="12" md="6">
@@ -446,7 +471,6 @@ else
     private string? _filter;
     private List<SteamCmdOutput> _console = [];
     private List<BreadcrumbItem> _breadcrumbs = [];
-    private readonly List<ChartSeries<double>> _chartSeries = [new() { Name = "Server share" }];
     private string _configurationPath = "";
     private string _configurationText = "";
     private string? _configurationError;
@@ -469,6 +493,7 @@ else
     private string _newModLocalPath = "";
     private bool _newModServerSide;
     private bool _newModClientSide = true;
+    private ServerMetric? _latestMetric;
 
     private string ConfigurationPath => _server is null ? "" : Path.Combine(_server.ConfigurationDirectory, _server.ConfigurationFileName);
     private bool IsBusy => _server?.RuntimeState is ServerRuntimeState.Starting or ServerRuntimeState.Stopping or ServerRuntimeState.Updating;
@@ -494,6 +519,7 @@ else
         _server = await DbContext.GameServers
             .Include(x => x.GameDefinition)
             .Include(x => x.LaunchParameters)
+            .Include(x => x.Metrics)
             .Include(x => x.ModAssignments)
                 .ThenInclude(x => x.ModPreset)
                     .ThenInclude(x => x!.Entries)
@@ -505,6 +531,7 @@ else
         }
 
         _breadcrumbs = [new("Servers", "servers"), new(_server.Name, null, disabled: true)];
+        _latestMetric = _server.Metrics.OrderByDescending(x => x.ObservedAt).FirstOrDefault();
         var provider = Providers.GetProvider(_server.GameDefinition!.Kind);
         _launchPreview = provider.BuildCommandPreview(_server, _server.LaunchParameters.OrderBy(x => x.SortOrder).ToArray(), OperatingSystem.IsWindows());
         await LoadHistoryAsync();
@@ -888,6 +915,8 @@ else
         TaskExecutionState.Cancelled => Color.Warning,
         _ => Color.Default
     };
+
+    private static string FormatBytes(long bytes) => bytes <= 0 ? "-" : $"{bytes / 1024d / 1024d:0} MB";
 
     private sealed class SettingsEditModel
     {

@@ -1,10 +1,10 @@
-<MudPaper Class="pa-4" Elevation="1">
-    <MudStack Row AlignItems="AlignItems.Center">
-        <MudAvatar Color="@Color" Variant="Variant.Filled">
+<MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
+    <MudStack Row AlignItems="AlignItems.Center" Spacing="2">
+        <MudAvatar Color="@Color" Variant="Variant.Filled" Size="Size.Medium">
             <MudIcon Icon="@Icon" />
         </MudAvatar>
         <MudStack Spacing="0">
-            <MudText Typo="Typo.caption">@Title</MudText>
+            <MudText Typo="Typo.caption" Class="bsm-muted">@Title</MudText>
             <MudText Typo="Typo.h5">@Value</MudText>
         </MudStack>
     </MudStack>

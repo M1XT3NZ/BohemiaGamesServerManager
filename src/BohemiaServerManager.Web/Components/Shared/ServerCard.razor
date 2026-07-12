@@ -1,23 +1,23 @@
-<MudCard Elevation="1">
+<MudCard Class="bsm-server-card" Elevation="0">
     <MudCardContent>
         <MudStack Spacing="2">
             <MudStack Row AlignItems="AlignItems.Center">
                 <MudStack Spacing="0">
                     <MudText Typo="Typo.h6">@Server.Name</MudText>
-                    <MudText Typo="Typo.caption">@Server.Game - @Server.Branch</MudText>
+                    <MudText Typo="Typo.caption" Class="bsm-muted">@Server.Game - @Server.Branch</MudText>
                 </MudStack>
                 <MudSpacer />
                 <MudChip T="string" Color="@StatusColor" Variant="Variant.Filled" Size="Size.Small">@Server.RuntimeState</MudChip>
             </MudStack>
-            <MudGrid>
-                <MudItem xs="6"><MudText Typo="Typo.caption">Players</MudText><MudText>@Server.PlayerCount</MudText></MudItem>
-                <MudItem xs="6"><MudText Typo="Typo.caption">Process</MudText><MudText>@(Server.ProcessId?.ToString() ?? "-")</MudText></MudItem>
-                <MudItem xs="6"><MudText Typo="Typo.caption">CPU</MudText><MudText>@Server.CpuPercent.ToString("0.0")%</MudText></MudItem>
-                <MudItem xs="6"><MudText Typo="Typo.caption">Memory</MudText><MudText>@FormatBytes(Server.MemoryBytes)</MudText></MudItem>
-                <MudItem xs="6"><MudText Typo="Typo.caption">Uptime</MudText><MudText>@FormatUptime(Server.Uptime)</MudText></MudItem>
-                <MudItem xs="6"><MudText Typo="Typo.caption">Build</MudText><MudText>@(Server.InstalledBuild ?? "Unknown")</MudText></MudItem>
+            <MudGrid Spacing="1">
+                <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">Players</MudText><MudText>@Server.PlayerCount</MudText></MudItem>
+                <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">Process</MudText><MudText>@(Server.ProcessId?.ToString() ?? "-")</MudText></MudItem>
+                <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">CPU</MudText><MudText>@Server.CpuPercent.ToString("0.0")%</MudText></MudItem>
+                <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">Memory</MudText><MudText>@FormatBytes(Server.MemoryBytes)</MudText></MudItem>
+                <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">Uptime</MudText><MudText>@FormatUptime(Server.Uptime)</MudText></MudItem>
+                <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">Build</MudText><MudText>@(Server.InstalledBuild ?? "Unknown")</MudText></MudItem>
             </MudGrid>
-            <MudProgressLinear Value="@Server.CpuPercent" Color="Color.Primary" />
+            <MudProgressLinear Value="@Server.CpuPercent" Color="@CpuColor" Rounded="true" />
         </MudStack>
     </MudCardContent>
     <MudCardActions>
@@ -44,6 +44,13 @@
         ServerRuntimeState.Crashed => Color.Error,
         ServerRuntimeState.Starting or ServerRuntimeState.Stopping => Color.Warning,
         _ => Color.Default
+    };
+
+    private Color CpuColor => Server.CpuPercent switch
+    {
+        >= 90 => Color.Error,
+        >= 70 => Color.Warning,
+        _ => Color.Primary
     };
 
     private static string FormatUptime(TimeSpan? uptime) => uptime is null ? "-" : $"{(int)uptime.Value.TotalHours:00}:{uptime.Value.Minutes:00}:{uptime.Value.Seconds:00}";

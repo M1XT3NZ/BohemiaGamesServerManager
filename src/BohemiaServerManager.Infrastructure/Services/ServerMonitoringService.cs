@@ -51,6 +51,8 @@ public sealed class ServerMonitoringService(
                 {
                     server.RuntimeState = ServerRuntimeState.Crashed;
                     server.LastCrashAt = DateTimeOffset.UtcNow;
+                    server.StartedAt = null;
+                    server.LastKnownProcessId = null;
                     dbContext.ServerEvents.Add(new ServerEvent
                     {
                         GameServerId = server.Id,

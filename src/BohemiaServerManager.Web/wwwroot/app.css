@@ -1,0 +1,51 @@
+html,
+body {
+    min-height: 100%;
+}
+
+.bsm-shell .mud-main-content {
+    min-height: 100vh;
+}
+
+.bsm-app-title {
+    font-weight: 700;
+    letter-spacing: 0;
+}
+
+.bsm-content {
+    padding-top: 64px;
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-bottom: 24px;
+}
+
+.bsm-compact .bsm-content {
+    padding-top: 56px;
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-bottom: 16px;
+}
+
+.bsm-page-header {
+    gap: 12px;
+}
+
+.bsm-metric-card,
+.bsm-server-card {
+    border: 1px solid var(--mud-palette-lines-default);
+}
+
+.bsm-server-card .mud-card-actions {
+    border-top: 1px solid var(--mud-palette-lines-default);
+}
+
+.bsm-muted {
+    color: var(--mud-palette-text-secondary);
+}
+
+@media (max-width: 600px) {
+    .bsm-content {
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+}

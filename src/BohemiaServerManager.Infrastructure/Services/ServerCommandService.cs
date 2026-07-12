@@ -121,6 +121,7 @@ public sealed class ServerCommandService(
         await processManager.StopAsync(server.Id, TimeSpan.FromSeconds(20), cancellationToken);
         server.RuntimeState = ServerRuntimeState.Stopped;
         server.LastKnownProcessId = null;
+        server.StartedAt = null;
         server.LastCleanShutdownAt = DateTimeOffset.UtcNow;
         await auditWriter.WriteAsync(userId, "StopServer", server.Name, "Succeeded", cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -239,6 +240,8 @@ public sealed class ServerCommandService(
 
             server.UpdateStatus = failed ? ServerUpdateStatus.Failed : ServerUpdateStatus.Current;
             server.RuntimeState = ServerRuntimeState.Stopped;
+            server.StartedAt = null;
+            server.LastKnownProcessId = null;
             execution.State = failed ? TaskExecutionState.Failed : TaskExecutionState.Succeeded;
             execution.FinishedAt = DateTimeOffset.UtcNow;
             execution.ResultMessage = failed ? "SteamCMD update failed." : "SteamCMD update completed.";
@@ -263,6 +266,8 @@ public sealed class ServerCommandService(
         {
             server.UpdateStatus = ServerUpdateStatus.Failed;
             server.RuntimeState = ServerRuntimeState.Stopped;
+            server.StartedAt = null;
+            server.LastKnownProcessId = null;
             var execution = await dbContext.TaskExecutions
                 .Where(x => x.GameServerId == server.Id && x.ActionKind == ScheduledActionKind.UpdateServer && x.State == TaskExecutionState.Running)
                 .OrderByDescending(x => x.StartedAt)
@@ -289,6 +294,8 @@ public sealed class ServerCommandService(
         {
             server.UpdateStatus = ServerUpdateStatus.Failed;
             server.RuntimeState = ServerRuntimeState.Stopped;
+            server.StartedAt = null;
+            server.LastKnownProcessId = null;
             var execution = await dbContext.TaskExecutions
                 .Where(x => x.GameServerId == server.Id && x.ActionKind == ScheduledActionKind.UpdateServer && x.State == TaskExecutionState.Running)
                 .OrderByDescending(x => x.StartedAt)

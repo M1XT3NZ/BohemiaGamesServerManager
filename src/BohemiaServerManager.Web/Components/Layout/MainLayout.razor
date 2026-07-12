@@ -1,15 +1,18 @@
 @inherits LayoutComponentBase
 
-<MudThemeProvider Theme="@AppTheme.Theme" />
-<MudLayout>
+<MudThemeProvider Theme="@AppTheme.Theme" IsDarkMode="true" />
+<MudLayout Class="bsm-shell bsm-compact">
     <MudAppBar Elevation="1" Dense="true">
         <MudStaticNavDrawerToggle DrawerId="nav-drawer" @bind-Open="_drawerOpen" Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" />
-        <MudText Typo="Typo.h6" Class="ml-3">Bohemia Server Manager</MudText>
+        <MudText Typo="Typo.h6" Class="ml-3 bsm-app-title">Bohemia Server Manager</MudText>
+        <MudHidden Breakpoint="Breakpoint.SmAndDown">
+            <MudChip T="string" Class="ml-4" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">Local host</MudChip>
+        </MudHidden>
     </MudAppBar>
     <MudDrawer id="nav-drawer" @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="2">
         <NavMenu />
     </MudDrawer>
-    <MudMainContent Class="pt-14 pa-3">
+    <MudMainContent Class="bsm-content">
         <MudContainer MaxWidth="MaxWidth.False">
             @Body
         </MudContainer>

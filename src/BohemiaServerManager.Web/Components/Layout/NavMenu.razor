@@ -2,19 +2,25 @@
 
 @inject NavigationManager NavigationManager
 
-<MudNavMenu>
+<MudNavMenu Class="py-2">
+    <MudText Typo="Typo.overline" Class="px-4 bsm-muted">Operations</MudText>
     <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">Dashboard</MudNavLink>
     <MudNavLink Href="servers" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Dns">Servers</MudNavLink>
     <MudNavLink Href="servers/create" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.AddCircle">Create Server</MudNavLink>
     <MudNavLink Href="workshop" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Extension">Workshop</MudNavLink>
     <MudNavLink Href="profiles" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Tune">Profiles</MudNavLink>
+    <MudDivider Class="my-2" />
+    <MudText Typo="Typo.overline" Class="px-4 bsm-muted">Automation</MudText>
     <MudNavLink Href="scheduler" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Event">Scheduler</MudNavLink>
     <MudNavLink Href="backups" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Backup">Backups</MudNavLink>
     <MudNavLink Href="logs" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Article">Logs</MudNavLink>
+    <MudDivider Class="my-2" />
+    <MudText Typo="Typo.overline" Class="px-4 bsm-muted">Administration</MudText>
     <MudNavLink Href="settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Settings">Settings</MudNavLink>
     <MudNavLink Href="audit" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.ManageSearch">Audit Log</MudNavLink>
     <AuthorizeView>
         <Authorized>
+            <MudDivider Class="my-2" />
             <MudNavLink Href="Account/Manage" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Person">@context.User.Identity?.Name</MudNavLink>
             <form action="Account/Logout" method="post">
                 <AntiforgeryToken />
