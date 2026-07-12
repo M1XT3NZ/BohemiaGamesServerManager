@@ -6,15 +6,15 @@ public sealed class UpdateOperationCoordinator
 {
     private readonly ConcurrentDictionary<Guid, CancellationTokenSource> _updates = new();
 
-    public CancellationToken Begin(Guid serverId, CancellationToken cancellationToken)
+    public CancellationToken Begin(Guid serverId)
     {
-        var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        if (_updates.TryAdd(serverId, linked))
+        var source = new CancellationTokenSource();
+        if (_updates.TryAdd(serverId, source))
         {
-            return linked.Token;
+            return source.Token;
         }
 
-        linked.Dispose();
+        source.Dispose();
         throw new InvalidOperationException("An update is already running for this server.");
     }
 

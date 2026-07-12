@@ -297,7 +297,7 @@ public sealed class ServerPipelineTests
         var coordinator = new UpdateOperationCoordinator();
         var serverId = Guid.NewGuid();
 
-        var token = coordinator.Begin(serverId, CancellationToken.None);
+        var token = coordinator.Begin(serverId);
 
         coordinator.IsRunning(serverId).Should().BeTrue();
         coordinator.Cancel(serverId).Should().BeTrue();
@@ -306,6 +306,39 @@ public sealed class ServerPipelineTests
         coordinator.Complete(serverId);
         coordinator.IsRunning(serverId).Should().BeFalse();
         coordinator.Cancel(serverId).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_is_not_cancelled_by_caller_token_after_start()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var server = await db.GameServers.SingleAsync(x => x.Id == serverId);
+            Directory.CreateDirectory(server.InstallationDirectory);
+            await File.WriteAllTextAsync(server.ExecutablePath, "");
+            using var caller = new CancellationTokenSource();
+            var steamCmd = new RecordingSteamCmdService("build-123")
+            {
+                OnInstallStarted = () => caller.Cancel()
+            };
+            var commands = CreateCommandService(db, new RecordingProcessManager(), steamCmd);
+
+            await commands.UpdateAsync(serverId, "test-user", caller.Token);
+
+            var execution = await db.TaskExecutions.SingleAsync(x => x.GameServerId == serverId && x.ActionKind == ScheduledActionKind.UpdateServer);
+            execution.State.Should().Be(TaskExecutionState.Succeeded);
+            (await db.GameServers.Where(x => x.Id == serverId).Select(x => x.UpdateStatus).SingleAsync()).Should().Be(ServerUpdateStatus.Current);
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
     }
 
     [Fact]
@@ -976,10 +1009,12 @@ public sealed class ServerPipelineTests
         public SteamCmdOperationRequest? LastRequest { get; private set; }
         public bool EmitFailure { get; init; }
         public bool EmitSteamGuardPrompt { get; init; }
+        public Action? OnInstallStarted { get; init; }
 
         public async IAsyncEnumerable<SteamCmdOutput> InstallOrUpdateAsync(SteamCmdOperationRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
             LastRequest = request;
+            OnInstallStarted?.Invoke();
             await Task.Yield();
             if (EmitSteamGuardPrompt)
             {

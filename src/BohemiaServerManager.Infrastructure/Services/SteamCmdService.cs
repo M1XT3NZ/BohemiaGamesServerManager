@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
+using System.Collections.Concurrent;
 using BohemiaServerManager.Core.Abstractions;
 using BohemiaServerManager.Core.Models;
 using Microsoft.Extensions.Logging;
@@ -11,6 +12,7 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
 {
     private static readonly Uri WindowsDownload = new("https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip");
     private static readonly Uri LinuxDownload = new("https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz");
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> DirectoryLocks = new(StringComparer.OrdinalIgnoreCase);
 
     public async IAsyncEnumerable<SteamCmdOutput> InstallOrUpdateAsync(
         SteamCmdOperationRequest request,
@@ -19,86 +21,96 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
         await EnsureInstalledAsync(request.SteamCmdDirectory, cancellationToken);
 
         Directory.CreateDirectory(request.InstallationDirectory);
+        var directoryLock = GetDirectoryLock(request.SteamCmdDirectory);
+        await directoryLock.WaitAsync(cancellationToken);
+        yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "SteamCMD session acquired.", false);
 
-        var executable = GetSteamCmdExecutable(request.SteamCmdDirectory);
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = executable,
-            WorkingDirectory = request.SteamCmdDirectory,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true,
-            CreateNoWindow = true
-        };
-
-        startInfo.ArgumentList.Add("+force_install_dir");
-        startInfo.ArgumentList.Add(request.InstallationDirectory);
-        startInfo.ArgumentList.Add("+login");
-        startInfo.ArgumentList.Add(string.IsNullOrWhiteSpace(request.LoginName) ? "anonymous" : request.LoginName);
-        if (!string.IsNullOrWhiteSpace(request.Password))
-        {
-            startInfo.ArgumentList.Add(request.Password);
-            if (!string.IsNullOrWhiteSpace(request.SteamGuardCode))
-            {
-                startInfo.ArgumentList.Add(request.SteamGuardCode);
-            }
-        }
-
-        startInfo.ArgumentList.Add("+app_update");
-        startInfo.ArgumentList.Add(request.AppId.ToString());
-        if (!string.IsNullOrWhiteSpace(request.BetaBranch))
-        {
-            startInfo.ArgumentList.Add("-beta");
-            startInfo.ArgumentList.Add(request.BetaBranch);
-        }
-
-        if (request.ValidateFiles)
-        {
-            startInfo.ArgumentList.Add("validate");
-        }
-
-        foreach (var argument in request.AdditionalArguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        startInfo.ArgumentList.Add("+quit");
-
-        using var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-        logger.LogInformation("Starting SteamCMD update for app {AppId} into {InstallationDirectory}", request.AppId, request.InstallationDirectory);
-
-        if (!process.Start())
-        {
-            yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "SteamCMD failed to start.", true);
-            yield break;
-        }
-
-        var stdout = ReadLinesAsync(process.StandardOutput, false, cancellationToken);
-        var stderr = ReadLinesAsync(process.StandardError, true, cancellationToken);
         try
         {
-            await foreach (var line in MergeAsync(stdout, stderr, cancellationToken))
+            var executable = GetSteamCmdExecutable(request.SteamCmdDirectory);
+            var startInfo = new ProcessStartInfo
             {
-                if (!string.IsNullOrWhiteSpace(request.SteamGuardCode) && RequestsSteamGuardCode(line.Line))
-                {
-                    await process.StandardInput.WriteLineAsync(request.SteamGuardCode.AsMemory(), cancellationToken);
-                }
+                FileName = executable,
+                WorkingDirectory = request.SteamCmdDirectory,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                RedirectStandardInput = true,
+                CreateNoWindow = true
+            };
 
-                yield return line;
+            startInfo.ArgumentList.Add("+force_install_dir");
+            startInfo.ArgumentList.Add(request.InstallationDirectory);
+            startInfo.ArgumentList.Add("+login");
+            startInfo.ArgumentList.Add(string.IsNullOrWhiteSpace(request.LoginName) ? "anonymous" : request.LoginName);
+            if (!string.IsNullOrWhiteSpace(request.Password))
+            {
+                startInfo.ArgumentList.Add(request.Password);
+                if (!string.IsNullOrWhiteSpace(request.SteamGuardCode))
+                {
+                    startInfo.ArgumentList.Add(request.SteamGuardCode);
+                }
             }
 
-            await process.WaitForExitAsync(cancellationToken);
-            yield return new SteamCmdOutput(DateTimeOffset.UtcNow,
-                process.ExitCode == 0 ? "SteamCMD operation completed." : $"SteamCMD exited with code {process.ExitCode}.",
-                process.ExitCode != 0);
+            startInfo.ArgumentList.Add("+app_update");
+            startInfo.ArgumentList.Add(request.AppId.ToString());
+            if (!string.IsNullOrWhiteSpace(request.BetaBranch))
+            {
+                startInfo.ArgumentList.Add("-beta");
+                startInfo.ArgumentList.Add(request.BetaBranch);
+            }
+
+            if (request.ValidateFiles)
+            {
+                startInfo.ArgumentList.Add("validate");
+            }
+
+            foreach (var argument in request.AdditionalArguments)
+            {
+                startInfo.ArgumentList.Add(argument);
+            }
+
+            startInfo.ArgumentList.Add("+quit");
+
+            using var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
+            logger.LogInformation("Starting SteamCMD update for app {AppId} into {InstallationDirectory}", request.AppId, request.InstallationDirectory);
+
+            if (!process.Start())
+            {
+                yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "SteamCMD failed to start.", true);
+                yield break;
+            }
+
+            var stdout = ReadLinesAsync(process.StandardOutput, false, cancellationToken);
+            var stderr = ReadLinesAsync(process.StandardError, true, cancellationToken);
+            try
+            {
+                await foreach (var line in MergeAsync(stdout, stderr, cancellationToken))
+                {
+                    if (!string.IsNullOrWhiteSpace(request.SteamGuardCode) && RequestsSteamGuardCode(line.Line))
+                    {
+                        await process.StandardInput.WriteLineAsync(request.SteamGuardCode.AsMemory(), cancellationToken);
+                    }
+
+                    yield return line;
+                }
+
+                await process.WaitForExitAsync(cancellationToken);
+                yield return new SteamCmdOutput(DateTimeOffset.UtcNow,
+                    process.ExitCode == 0 ? "SteamCMD operation completed." : $"SteamCMD exited with code {process.ExitCode}.",
+                    process.ExitCode != 0);
+            }
+            finally
+            {
+                if (cancellationToken.IsCancellationRequested && !process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
         }
         finally
         {
-            if (cancellationToken.IsCancellationRequested && !process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-            }
+            directoryLock.Release();
         }
     }
 
@@ -108,77 +120,87 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
     {
         await EnsureInstalledAsync(request.SteamCmdDirectory, cancellationToken);
         Directory.CreateDirectory(request.DownloadDirectory);
-
-        var executable = GetSteamCmdExecutable(request.SteamCmdDirectory);
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = executable,
-            WorkingDirectory = request.SteamCmdDirectory,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true,
-            CreateNoWindow = true
-        };
-
-        startInfo.ArgumentList.Add("+force_install_dir");
-        startInfo.ArgumentList.Add(request.DownloadDirectory);
-        startInfo.ArgumentList.Add("+login");
-        startInfo.ArgumentList.Add(string.IsNullOrWhiteSpace(request.LoginName) ? "anonymous" : request.LoginName);
-        if (!string.IsNullOrWhiteSpace(request.Password))
-        {
-            startInfo.ArgumentList.Add(request.Password);
-            if (!string.IsNullOrWhiteSpace(request.SteamGuardCode))
-            {
-                startInfo.ArgumentList.Add(request.SteamGuardCode);
-            }
-        }
-
-        startInfo.ArgumentList.Add("+workshop_download_item");
-        startInfo.ArgumentList.Add(request.WorkshopAppId.ToString());
-        startInfo.ArgumentList.Add(request.WorkshopId);
-        startInfo.ArgumentList.Add("validate");
-        foreach (var argument in request.AdditionalArguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        startInfo.ArgumentList.Add("+quit");
-
-        using var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-        logger.LogInformation("Starting SteamCMD workshop download for app {WorkshopAppId} item {WorkshopId}", request.WorkshopAppId, request.WorkshopId);
-
-        if (!process.Start())
-        {
-            yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "SteamCMD failed to start.", true);
-            yield break;
-        }
+        var directoryLock = GetDirectoryLock(request.SteamCmdDirectory);
+        await directoryLock.WaitAsync(cancellationToken);
+        yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "SteamCMD session acquired.", false);
 
         try
         {
-            var stdout = ReadLinesAsync(process.StandardOutput, false, cancellationToken);
-            var stderr = ReadLinesAsync(process.StandardError, true, cancellationToken);
-            await foreach (var line in MergeAsync(stdout, stderr, cancellationToken))
+            var executable = GetSteamCmdExecutable(request.SteamCmdDirectory);
+            var startInfo = new ProcessStartInfo
             {
-                if (!string.IsNullOrWhiteSpace(request.SteamGuardCode) && RequestsSteamGuardCode(line.Line))
-                {
-                    await process.StandardInput.WriteLineAsync(request.SteamGuardCode.AsMemory(), cancellationToken);
-                }
+                FileName = executable,
+                WorkingDirectory = request.SteamCmdDirectory,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                RedirectStandardInput = true,
+                CreateNoWindow = true
+            };
 
-                yield return line;
+            startInfo.ArgumentList.Add("+force_install_dir");
+            startInfo.ArgumentList.Add(request.DownloadDirectory);
+            startInfo.ArgumentList.Add("+login");
+            startInfo.ArgumentList.Add(string.IsNullOrWhiteSpace(request.LoginName) ? "anonymous" : request.LoginName);
+            if (!string.IsNullOrWhiteSpace(request.Password))
+            {
+                startInfo.ArgumentList.Add(request.Password);
+                if (!string.IsNullOrWhiteSpace(request.SteamGuardCode))
+                {
+                    startInfo.ArgumentList.Add(request.SteamGuardCode);
+                }
             }
 
-            await process.WaitForExitAsync(cancellationToken);
-            yield return new SteamCmdOutput(DateTimeOffset.UtcNow,
-                process.ExitCode == 0 ? "SteamCMD workshop operation completed." : $"SteamCMD exited with code {process.ExitCode}.",
-                process.ExitCode != 0);
+            startInfo.ArgumentList.Add("+workshop_download_item");
+            startInfo.ArgumentList.Add(request.WorkshopAppId.ToString());
+            startInfo.ArgumentList.Add(request.WorkshopId);
+            startInfo.ArgumentList.Add("validate");
+            foreach (var argument in request.AdditionalArguments)
+            {
+                startInfo.ArgumentList.Add(argument);
+            }
+
+            startInfo.ArgumentList.Add("+quit");
+
+            using var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
+            logger.LogInformation("Starting SteamCMD workshop download for app {WorkshopAppId} item {WorkshopId}", request.WorkshopAppId, request.WorkshopId);
+
+            if (!process.Start())
+            {
+                yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "SteamCMD failed to start.", true);
+                yield break;
+            }
+
+            try
+            {
+                var stdout = ReadLinesAsync(process.StandardOutput, false, cancellationToken);
+                var stderr = ReadLinesAsync(process.StandardError, true, cancellationToken);
+                await foreach (var line in MergeAsync(stdout, stderr, cancellationToken))
+                {
+                    if (!string.IsNullOrWhiteSpace(request.SteamGuardCode) && RequestsSteamGuardCode(line.Line))
+                    {
+                        await process.StandardInput.WriteLineAsync(request.SteamGuardCode.AsMemory(), cancellationToken);
+                    }
+
+                    yield return line;
+                }
+
+                await process.WaitForExitAsync(cancellationToken);
+                yield return new SteamCmdOutput(DateTimeOffset.UtcNow,
+                    process.ExitCode == 0 ? "SteamCMD workshop operation completed." : $"SteamCMD exited with code {process.ExitCode}.",
+                    process.ExitCode != 0);
+            }
+            finally
+            {
+                if (cancellationToken.IsCancellationRequested && !process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
         }
         finally
         {
-            if (cancellationToken.IsCancellationRequested && !process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-            }
+            directoryLock.Release();
         }
     }
 
@@ -242,6 +264,9 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
 
     private static string GetSteamCmdExecutable(string directory) =>
         Path.Combine(directory, OperatingSystem.IsWindows() ? "steamcmd.exe" : "steamcmd.sh");
+
+    private static SemaphoreSlim GetDirectoryLock(string directory) =>
+        DirectoryLocks.GetOrAdd(Path.GetFullPath(directory), _ => new SemaphoreSlim(1, 1));
 
     private static async IAsyncEnumerable<SteamCmdOutput> ReadLinesAsync(
         StreamReader reader,

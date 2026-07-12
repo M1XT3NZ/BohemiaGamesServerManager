@@ -119,7 +119,7 @@
     private async Task StartServer(Guid id) => await RunCommand(() => Commands.StartAsync(id, null, _cts.Token), "Start requested.");
     private async Task StopServer(Guid id) => await RunCommand(() => Commands.StopAsync(id, null, _cts.Token), "Stop requested.");
     private async Task RestartServer(Guid id) => await RunCommand(() => Commands.RestartAsync(id, null, _cts.Token), "Restart requested.");
-    private async Task UpdateServer(Guid id) => await RunCommand(() => Commands.UpdateAsync(id, null, _cts.Token), "Update requested.");
+    private async Task UpdateServer(Guid id) => await RunCommand(() => Commands.UpdateAsync(id, null, CancellationToken.None), "Update requested.");
 
     private async Task RunCommand(Func<Task> action, string message)
     {
