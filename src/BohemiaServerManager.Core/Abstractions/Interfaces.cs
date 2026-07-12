@@ -36,6 +36,7 @@ public interface IProcessManager
 public interface ISteamCmdService
 {
     IAsyncEnumerable<SteamCmdOutput> InstallOrUpdateAsync(SteamCmdOperationRequest request, CancellationToken cancellationToken);
+    IAsyncEnumerable<SteamCmdOutput> DownloadWorkshopItemAsync(SteamCmdWorkshopRequest request, CancellationToken cancellationToken);
     Task EnsureInstalledAsync(string steamCmdDirectory, CancellationToken cancellationToken);
     Task<string?> TryReadInstalledBuildIdAsync(string installationDirectory, int appId, CancellationToken cancellationToken);
 }

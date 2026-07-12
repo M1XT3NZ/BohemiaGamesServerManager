@@ -530,7 +530,7 @@ public sealed class ServerPipelineTests
             await using var db = await CreateDbAsync(connection);
             var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
             var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
-            var service = new ServerModService(db);
+            var service = CreateModService(db);
 
             await service.AddAsync(serverId, "123", "One", modOne, isServerSide: false, isClientSide: true, CancellationToken.None);
             await service.AddAsync(serverId, "456", "Two", modTwo, isServerSide: true, isClientSide: false, CancellationToken.None);
@@ -572,7 +572,7 @@ public sealed class ServerPipelineTests
             await using var db = await CreateDbAsync(connection);
             var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
             var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
-            var service = new ServerModService(db);
+            var service = CreateModService(db);
             await service.AddAsync(serverId, "123", "Client", clientMod, isServerSide: false, isClientSide: true, CancellationToken.None);
             await service.AddAsync(serverId, "456", "Server", serverMod, isServerSide: true, isClientSide: false, CancellationToken.None);
 
@@ -592,6 +592,85 @@ public sealed class ServerPipelineTests
 
             var readiness = await new ServerReadinessService(db, new ServerConfigurationService(db)).GetAsync(serverId, CancellationToken.None);
             readiness.Should().Contain(x => x.Name == "Enabled mod paths" && !x.IsReady && x.Message.Contains("Server", StringComparison.Ordinal));
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task ServerModService_updates_workshop_mod_with_global_credentials_and_streams_output()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var server = await db.GameServers.Include(x => x.GameDefinition).SingleAsync(x => x.Id == serverId);
+            var steamCmd = new RecordingSteamCmdService(null);
+            var consoleBuffer = new ServerConsoleBuffer();
+            var notifier = new RecordingRealtimeNotifier();
+            var service = CreateModService(
+                db,
+                steamCmd,
+                new FixedSteamCredentialStore("steam-user", "steam-password", "654321"),
+                consoleBuffer,
+                notifier);
+
+            await service.AddAsync(serverId, "123", "Mod One", null, isServerSide: false, isClientSide: true, CancellationToken.None);
+            var entryId = (await service.GetAsync(serverId, CancellationToken.None)).Entries.Single().EntryId;
+
+            await service.UpdateModAsync(serverId, entryId, CancellationToken.None);
+
+            steamCmd.LastWorkshopRequest.Should().NotBeNull();
+            steamCmd.LastWorkshopRequest!.WorkshopAppId.Should().Be(server.GameDefinition!.SteamWorkshopAppId);
+            steamCmd.LastWorkshopRequest.WorkshopId.Should().Be("123");
+            steamCmd.LastWorkshopRequest.DownloadDirectory.Should().Be(Path.Combine(server.InstallationDirectory, "workshop"));
+            steamCmd.LastWorkshopRequest.LoginName.Should().Be("steam-user");
+            steamCmd.LastWorkshopRequest.Password.Should().Be("steam-password");
+            steamCmd.LastWorkshopRequest.SteamGuardCode.Should().Be("654321");
+
+            var mod = await db.WorkshopMods.SingleAsync(x => x.WorkshopId == "123");
+            mod.LocalPath.Should().Be(Path.Combine(server.InstallationDirectory, "workshop", "steamapps", "workshop", "content", server.GameDefinition.SteamWorkshopAppId!.Value.ToString(), "123"));
+            mod.LastUpdatedAt.Should().NotBeNull();
+            consoleBuffer.GetRecent(serverId, 10).Should().Contain(x => x.Line == "Workshop success");
+            notifier.ConsoleLines.Should().ContainSingle(x => x.Line == "Workshop success");
+            (await db.ServerEvents.AnyAsync(x => x.GameServerId == serverId && x.EventType == "ModUpdated")).Should().BeTrue();
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task ServerModService_syncs_enabled_bikey_files_into_server_keys_folder()
+    {
+        var root = CreateTempRoot();
+        var modPath = Path.Combine(root, "mods", "@keys");
+        Directory.CreateDirectory(Path.Combine(modPath, "keys"));
+        await File.WriteAllTextAsync(Path.Combine(modPath, "keys", "test.bikey"), "key-data");
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.DayZ, ReleaseBranch.Stable, "DayZ local"), CancellationToken.None);
+            var server = await db.GameServers.SingleAsync(x => x.Id == serverId);
+            var service = CreateModService(db);
+
+            await service.AddAsync(serverId, "456", "Key Mod", modPath, isServerSide: false, isClientSide: true, CancellationToken.None);
+
+            var copied = await service.SyncKeysAsync(serverId, CancellationToken.None);
+
+            copied.Should().Be(1);
+            File.Exists(Path.Combine(server.InstallationDirectory, "keys", "test.bikey")).Should().BeTrue();
+            (await db.ServerEvents.AnyAsync(x => x.GameServerId == serverId && x.EventType == "ModKeysSynced")).Should().BeTrue();
         }
         finally
         {
@@ -673,6 +752,21 @@ public sealed class ServerPipelineTests
             updateCoordinator ?? new UpdateOperationCoordinator());
     }
 
+    private static ServerModService CreateModService(
+        ApplicationDbContext db,
+        ISteamCmdService? steamCmd = null,
+        ISteamCredentialStore? credentials = null,
+        IServerConsoleBuffer? consoleBuffer = null,
+        IRealtimeNotifier? realtimeNotifier = null,
+        IOperationLockManager? locks = null) =>
+        new(
+            db,
+            steamCmd ?? new RecordingSteamCmdService(null),
+            credentials ?? new FixedSteamCredentialStore("anonymous", null, null),
+            consoleBuffer ?? new ServerConsoleBuffer(),
+            realtimeNotifier ?? new NoopRealtimeNotifier(),
+            locks ?? new OperationLockManager());
+
     private static string CreateTempRoot() =>
         Path.Combine(Path.GetTempPath(), "bsm-tests", Guid.NewGuid().ToString("N"));
 
@@ -717,6 +811,17 @@ public sealed class ServerPipelineTests
             yield return EmitFailure
                 ? new SteamCmdOutput(DateTimeOffset.UtcNow, "Error: update failed", true)
                 : new SteamCmdOutput(DateTimeOffset.UtcNow, "Success", false);
+        }
+
+        public SteamCmdWorkshopRequest? LastWorkshopRequest { get; private set; }
+        public int WorkshopDownloadCount { get; private set; }
+
+        public async IAsyncEnumerable<SteamCmdOutput> DownloadWorkshopItemAsync(SteamCmdWorkshopRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            LastWorkshopRequest = request;
+            WorkshopDownloadCount++;
+            await Task.Yield();
+            yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "Workshop success", false);
         }
 
         public Task EnsureInstalledAsync(string steamCmdDirectory, CancellationToken cancellationToken) => Task.CompletedTask;

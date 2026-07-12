@@ -103,6 +103,17 @@ public sealed record SteamCmdOperationRequest(
     string? SteamGuardCode,
     IReadOnlyList<string> AdditionalArguments);
 
+public sealed record SteamCmdWorkshopRequest(
+    Guid ServerId,
+    string SteamCmdDirectory,
+    int WorkshopAppId,
+    string WorkshopId,
+    string DownloadDirectory,
+    string LoginName,
+    string? Password,
+    string? SteamGuardCode,
+    IReadOnlyList<string> AdditionalArguments);
+
 public sealed record SteamCmdOutput(DateTimeOffset Timestamp, string Line, bool IsError);
 
 public sealed record SteamCmdResult(bool Succeeded, int ExitCode, string Summary, string? BuildId);

@@ -1,11 +1,19 @@
 using BohemiaServerManager.Core.Entities;
+using BohemiaServerManager.Core.Enums;
+using BohemiaServerManager.Core.Abstractions;
 using BohemiaServerManager.Core.Models;
 using BohemiaServerManager.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace BohemiaServerManager.Infrastructure.Services;
 
-public sealed class ServerModService(ApplicationDbContext dbContext)
+public sealed class ServerModService(
+    ApplicationDbContext dbContext,
+    ISteamCmdService steamCmdService,
+    ISteamCredentialStore steamCredentialStore,
+    IServerConsoleBuffer consoleBuffer,
+    IRealtimeNotifier realtimeNotifier,
+    IOperationLockManager locks)
 {
     public async Task<ServerModPresetModel> GetAsync(Guid serverId, CancellationToken cancellationToken)
     {
@@ -136,6 +144,128 @@ public sealed class ServerModService(ApplicationDbContext dbContext)
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task UpdateModAsync(Guid serverId, Guid entryId, CancellationToken cancellationToken)
+    {
+        using var serverLock = await locks.AcquireServerLockAsync(serverId, "update-mod", cancellationToken);
+        var server = await LoadServerWithDefinitionAsync(serverId, cancellationToken);
+        var entry = await dbContext.ModPresetEntries
+            .Include(x => x.WorkshopMod)
+            .FirstOrDefaultAsync(x => x.Id == entryId, cancellationToken)
+            ?? throw new InvalidOperationException("Mod entry was not found.");
+
+        await DownloadAndUpdateEntryAsync(server, entry, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task UpdateEnabledModsAsync(Guid serverId, CancellationToken cancellationToken)
+    {
+        using var serverLock = await locks.AcquireServerLockAsync(serverId, "update-mods", cancellationToken);
+        var server = await LoadServerWithDefinitionAsync(serverId, cancellationToken);
+        var preset = await EnsurePresetAsync(serverId, cancellationToken);
+        var entries = await dbContext.ModPresetEntries
+            .Include(x => x.WorkshopMod)
+            .Where(x => x.ModPresetId == preset.Id && x.IsEnabled)
+            .OrderBy(x => x.SortOrder)
+            .ToListAsync(cancellationToken);
+
+        foreach (var entry in entries)
+        {
+            await DownloadAndUpdateEntryAsync(server, entry, cancellationToken);
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<int> SyncKeysAsync(Guid serverId, CancellationToken cancellationToken)
+    {
+        var server = await LoadServerWithModsAsync(serverId, cancellationToken);
+        if (server.GameDefinition?.Kind is not (GameKind.Arma3 or GameKind.DayZ or GameKind.DayZExperimental))
+        {
+            return 0;
+        }
+
+        var keysDirectory = Path.Combine(server.InstallationDirectory, "keys");
+        Directory.CreateDirectory(keysDirectory);
+        var copied = 0;
+        foreach (var path in server.ModAssignments
+                     .SelectMany(x => x.ModPreset?.Entries ?? [])
+                     .Where(x => x.IsEnabled)
+                     .Select(x => x.WorkshopMod?.LocalPath)
+                     .Where(x => !string.IsNullOrWhiteSpace(x) && Directory.Exists(x)))
+        {
+            foreach (var key in Directory.EnumerateFiles(path!, "*.bikey", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(keysDirectory, Path.GetFileName(key));
+                File.Copy(key, target, overwrite: true);
+                copied++;
+            }
+        }
+
+        dbContext.ServerEvents.Add(new ServerEvent
+        {
+            GameServerId = server.Id,
+            EventType = "ModKeysSynced",
+            Severity = "Information",
+            Message = $"Synchronized {copied} key file(s)."
+        });
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return copied;
+    }
+
+    private async Task DownloadAndUpdateEntryAsync(GameServer server, ModPresetEntry entry, CancellationToken cancellationToken)
+    {
+        if (server.GameDefinition?.SteamWorkshopAppId is null)
+        {
+            throw new InvalidOperationException("This game does not have a Steam Workshop application ID configured.");
+        }
+
+        var mod = entry.WorkshopMod ?? throw new InvalidOperationException("Mod entry is missing Workshop data.");
+        var credentials = await steamCredentialStore.GetAsync(cancellationToken);
+        var steamGuardCode = await steamCredentialStore.ConsumeSteamGuardCodeAsync(cancellationToken);
+        var request = new SteamCmdWorkshopRequest(
+            server.Id,
+            server.SteamCmdDirectory,
+            server.GameDefinition.SteamWorkshopAppId.Value,
+            mod.WorkshopId,
+            GetWorkshopDownloadRoot(server),
+            credentials.LoginName,
+            credentials.Password,
+            steamGuardCode,
+            []);
+
+        var failed = false;
+        await foreach (var output in steamCmdService.DownloadWorkshopItemAsync(request, cancellationToken))
+        {
+            consoleBuffer.Append(server.Id, output.Line, output.IsError);
+            await realtimeNotifier.ConsoleLineAsync(server.Id, output, cancellationToken);
+            failed |= output.IsError
+                && (output.Line.Contains("failed", StringComparison.OrdinalIgnoreCase)
+                    || output.Line.Contains("exited with code", StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (failed)
+        {
+            dbContext.ServerEvents.Add(new ServerEvent
+            {
+                GameServerId = server.Id,
+                EventType = "ModUpdateFailed",
+                Severity = "Error",
+                Message = $"Workshop item {mod.WorkshopId} failed to update."
+            });
+            return;
+        }
+
+        mod.LocalPath = GetWorkshopItemPath(server, mod.WorkshopId);
+        mod.LastUpdatedAt = DateTimeOffset.UtcNow;
+        dbContext.ServerEvents.Add(new ServerEvent
+        {
+            GameServerId = server.Id,
+            EventType = "ModUpdated",
+            Severity = "Information",
+            Message = $"Workshop item {mod.WorkshopId} was updated."
+        });
+    }
+
     private async Task<ModPreset> EnsurePresetAsync(Guid serverId, CancellationToken cancellationToken)
     {
         var server = await LoadServerAsync(serverId, cancellationToken);
@@ -165,4 +295,24 @@ public sealed class ServerModService(ApplicationDbContext dbContext)
     private async Task<GameServer> LoadServerAsync(Guid serverId, CancellationToken cancellationToken) =>
         await dbContext.GameServers.FirstOrDefaultAsync(x => x.Id == serverId, cancellationToken)
         ?? throw new InvalidOperationException("Server was not found.");
+
+    private async Task<GameServer> LoadServerWithDefinitionAsync(Guid serverId, CancellationToken cancellationToken) =>
+        await dbContext.GameServers.Include(x => x.GameDefinition).FirstOrDefaultAsync(x => x.Id == serverId, cancellationToken)
+        ?? throw new InvalidOperationException("Server was not found.");
+
+    private async Task<GameServer> LoadServerWithModsAsync(Guid serverId, CancellationToken cancellationToken) =>
+        await dbContext.GameServers
+            .Include(x => x.GameDefinition)
+            .Include(x => x.ModAssignments)
+                .ThenInclude(x => x.ModPreset)
+                    .ThenInclude(x => x!.Entries)
+                        .ThenInclude(x => x.WorkshopMod)
+            .FirstOrDefaultAsync(x => x.Id == serverId, cancellationToken)
+        ?? throw new InvalidOperationException("Server was not found.");
+
+    private static string GetWorkshopDownloadRoot(GameServer server) =>
+        Path.Combine(server.InstallationDirectory, "workshop");
+
+    private static string GetWorkshopItemPath(GameServer server, string workshopId) =>
+        Path.Combine(GetWorkshopDownloadRoot(server), "steamapps", "workshop", "content", server.GameDefinition!.SteamWorkshopAppId!.Value.ToString(), workshopId);
 }
