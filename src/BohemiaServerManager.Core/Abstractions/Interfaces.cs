@@ -44,8 +44,10 @@ public sealed record SteamCredentials(string LoginName, string? Password);
 
 public interface ISteamCredentialStore
 {
-    Task<SteamCredentials> GetAsync(Guid serverId, CancellationToken cancellationToken);
-    Task SetAsync(Guid serverId, string loginName, string? password, CancellationToken cancellationToken);
+    Task<SteamCredentials> GetAsync(CancellationToken cancellationToken);
+    Task SetAsync(string loginName, string? password, CancellationToken cancellationToken);
+    Task SetSteamGuardCodeAsync(string? code, CancellationToken cancellationToken);
+    Task<string?> ConsumeSteamGuardCodeAsync(CancellationToken cancellationToken);
 }
 
 public interface IServerCommandService
@@ -54,6 +56,7 @@ public interface IServerCommandService
     Task StopAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
     Task RestartAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
     Task UpdateAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
+    Task DeleteAsync(Guid serverId, string? userId, bool deleteFiles, CancellationToken cancellationToken);
 }
 
 public interface IDashboardService

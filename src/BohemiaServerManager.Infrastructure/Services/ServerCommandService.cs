@@ -5,7 +5,6 @@ using BohemiaServerManager.Core.Enums;
 using BohemiaServerManager.Core.Models;
 using BohemiaServerManager.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace BohemiaServerManager.Infrastructure.Services;
 
@@ -17,8 +16,8 @@ public sealed class ServerCommandService(
     IGameServerProviderRegistry providerRegistry,
     IOperationLockManager locks,
     IAuditWriter auditWriter,
-    IRealtimeNotifier realtimeNotifier,
-    ILogger<ServerCommandService> logger) : IServerCommandService
+    IServerConsoleBuffer consoleBuffer,
+    IRealtimeNotifier realtimeNotifier) : IServerCommandService
 {
     public async Task StartAsync(Guid serverId, string? userId, CancellationToken cancellationToken)
     {
@@ -29,37 +28,78 @@ public sealed class ServerCommandService(
             return;
         }
 
+        var provider = providerRegistry.GetProvider(server.GameDefinition!.Kind);
+        var executablePath = ResolveExecutable(server, provider);
+        var workingDirectory = string.IsNullOrWhiteSpace(server.WorkingDirectory) ? server.InstallationDirectory : server.WorkingDirectory;
+        var configurationPath = Path.Combine(server.ConfigurationDirectory, server.ConfigurationFileName);
+        var validationError = ValidateStartInputs(executablePath, workingDirectory, configurationPath);
+        if (validationError is not null)
+        {
+            server.RuntimeState = ServerRuntimeState.Stopped;
+            dbContext.ServerEvents.Add(new ServerEvent
+            {
+                GameServerId = server.Id,
+                EventType = "StartRejected",
+                Severity = "Warning",
+                Message = validationError
+            });
+            await auditWriter.WriteAsync(userId, "StartServer", server.Name, "Failed", cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await realtimeNotifier.ServerChangedAsync(server.Id, cancellationToken);
+            throw new InvalidOperationException(validationError);
+        }
+
         server.RuntimeState = ServerRuntimeState.Starting;
         await dbContext.SaveChangesAsync(cancellationToken);
         await realtimeNotifier.ServerChangedAsync(server.Id, cancellationToken);
 
-        var provider = providerRegistry.GetProvider(server.GameDefinition!.Kind);
         var arguments = provider.BuildArguments(server, server.LaunchParameters.OrderBy(x => x.SortOrder).ToArray());
         var env = JsonSerializer.Deserialize<Dictionary<string, string>>(server.EnvironmentVariablesJson) ?? [];
 
-        var snapshot = await processManager.StartAsync(new ProcessStartRequest(
-            server.Id,
-            ResolveExecutable(server, provider),
-            string.IsNullOrWhiteSpace(server.WorkingDirectory) ? server.InstallationDirectory : server.WorkingDirectory,
-            arguments,
-            env,
-            server.CpuAffinity,
-            server.ProcessPriority), cancellationToken);
-
-        server.RuntimeState = ServerRuntimeState.Running;
-        server.LastKnownProcessId = snapshot.ProcessId;
-        server.StartedAt = DateTimeOffset.UtcNow;
-        server.LastSuccessfulStartAt = DateTimeOffset.UtcNow;
-        dbContext.ServerProcessRecords.Add(new ServerProcessRecord
+        try
         {
-            GameServerId = server.Id,
-            ProcessId = snapshot.ProcessId,
-            ExecutablePath = server.ExecutablePath,
-            WorkingDirectory = server.WorkingDirectory,
-            CommandLineSignature = string.Join(' ', arguments),
-            StartedAt = DateTimeOffset.UtcNow
-        });
-        await auditWriter.WriteAsync(userId, "StartServer", server.Name, "Succeeded", cancellationToken);
+            var snapshot = await processManager.StartAsync(new ProcessStartRequest(
+                server.Id,
+                executablePath,
+                workingDirectory,
+                arguments,
+                env,
+                server.CpuAffinity,
+                server.ProcessPriority), cancellationToken);
+
+            server.RuntimeState = ServerRuntimeState.Running;
+            server.ExecutablePath = executablePath;
+            server.WorkingDirectory = workingDirectory;
+            server.LastKnownProcessId = snapshot.ProcessId;
+            server.StartedAt = DateTimeOffset.UtcNow;
+            server.LastSuccessfulStartAt = DateTimeOffset.UtcNow;
+            dbContext.ServerProcessRecords.Add(new ServerProcessRecord
+            {
+                GameServerId = server.Id,
+                ProcessId = snapshot.ProcessId,
+                ExecutablePath = executablePath,
+                WorkingDirectory = workingDirectory,
+                CommandLineSignature = string.Join(' ', arguments),
+                StartedAt = DateTimeOffset.UtcNow
+            });
+            await auditWriter.WriteAsync(userId, "StartServer", server.Name, "Succeeded", cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            server.RuntimeState = ServerRuntimeState.Stopped;
+            dbContext.ServerEvents.Add(new ServerEvent
+            {
+                GameServerId = server.Id,
+                EventType = "StartFailed",
+                Severity = "Error",
+                Message = ex.Message
+            });
+            await auditWriter.WriteAsync(userId, "StartServer", server.Name, "Failed", cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await realtimeNotifier.ServerChangedAsync(server.Id, cancellationToken);
+            throw;
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
         await realtimeNotifier.ServerChangedAsync(server.Id, cancellationToken);
     }
@@ -94,6 +134,7 @@ public sealed class ServerCommandService(
 
     public async Task UpdateAsync(Guid serverId, string? userId, CancellationToken cancellationToken)
     {
+        using var serverLock = await locks.AcquireServerLockAsync(serverId, "update", cancellationToken);
         var server = await LoadServerAsync(serverId, cancellationToken);
         var provider = providerRegistry.GetProvider(server.GameDefinition!.Kind);
         var wasRunning = server.RuntimeState == ServerRuntimeState.Running;
@@ -105,10 +146,27 @@ public sealed class ServerCommandService(
 
         server.RuntimeState = ServerRuntimeState.Updating;
         server.UpdateStatus = ServerUpdateStatus.Updating;
+        var execution = new TaskExecution
+        {
+            GameServerId = server.Id,
+            ActionKind = ScheduledActionKind.UpdateServer,
+            State = TaskExecutionState.Running,
+            StartedAt = DateTimeOffset.UtcNow,
+            ResultMessage = "Update started."
+        };
+        dbContext.TaskExecutions.Add(execution);
+        dbContext.ServerEvents.Add(new ServerEvent
+        {
+            GameServerId = server.Id,
+            EventType = "UpdateStarted",
+            Severity = "Information",
+            Message = "Server update started."
+        });
         await dbContext.SaveChangesAsync(cancellationToken);
         await realtimeNotifier.ServerChangedAsync(server.Id, cancellationToken);
 
-        var steamCredentials = await steamCredentialStore.GetAsync(server.Id, cancellationToken);
+        var steamCredentials = await steamCredentialStore.GetAsync(cancellationToken);
+        var steamGuardCode = await steamCredentialStore.ConsumeSteamGuardCodeAsync(cancellationToken);
         var request = new SteamCmdOperationRequest(
             server.Id,
             server.SteamCmdDirectory,
@@ -118,17 +176,83 @@ public sealed class ServerCommandService(
             ValidateFiles: true,
             LoginName: steamCredentials.LoginName,
             Password: steamCredentials.Password,
+            SteamGuardCode: steamGuardCode,
             AdditionalArguments: []);
 
         var failed = false;
-        await foreach (var output in steamCmdService.InstallOrUpdateAsync(request, cancellationToken))
+        try
         {
-            failed |= output.IsError && output.Line.Contains("failed", StringComparison.OrdinalIgnoreCase);
+            await foreach (var output in steamCmdService.InstallOrUpdateAsync(request, cancellationToken))
+            {
+                consoleBuffer.Append(server.Id, output.Line, output.IsError);
+                await realtimeNotifier.ConsoleLineAsync(server.Id, output, cancellationToken);
+                failed |= output.IsError
+                    && (output.Line.Contains("failed", StringComparison.OrdinalIgnoreCase)
+                        || output.Line.Contains("exited with code", StringComparison.OrdinalIgnoreCase));
+            }
+        }
+        catch (Exception ex)
+        {
+            server.UpdateStatus = ServerUpdateStatus.Failed;
+            server.RuntimeState = ServerRuntimeState.Stopped;
+            execution.State = TaskExecutionState.Failed;
+            execution.FinishedAt = DateTimeOffset.UtcNow;
+            execution.ResultMessage = ex.Message;
+            dbContext.ServerEvents.Add(new ServerEvent
+            {
+                GameServerId = server.Id,
+                EventType = "UpdateFailed",
+                Severity = "Error",
+                Message = ex.Message
+            });
+            await auditWriter.WriteAsync(userId, "UpdateServer", server.Name, "Failed", cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await realtimeNotifier.ServerChangedAsync(server.Id, cancellationToken);
+            throw;
         }
 
+        var executablePath = ResolveExecutable(server, provider);
         server.InstalledBuildId = await steamCmdService.TryReadInstalledBuildIdAsync(server.InstallationDirectory, server.GameDefinition.SteamServerAppId, cancellationToken);
+        if (File.Exists(executablePath))
+        {
+            server.ExecutablePath = executablePath;
+            server.WorkingDirectory = server.InstallationDirectory;
+        }
+
+        var installation = await dbContext.ServerInstallations.FirstOrDefaultAsync(x => x.GameServerId == server.Id, cancellationToken);
+        if (installation is null)
+        {
+            dbContext.ServerInstallations.Add(new ServerInstallation
+            {
+                GameServerId = server.Id,
+                RootPath = server.InstallationDirectory,
+                ExecutablePath = executablePath,
+                SteamLibraryPath = Path.Combine(server.InstallationDirectory, "steamapps"),
+                InstalledBuildId = server.InstalledBuildId,
+                LastValidatedAt = DateTimeOffset.UtcNow
+            });
+        }
+        else
+        {
+            installation.RootPath = server.InstallationDirectory;
+            installation.ExecutablePath = executablePath;
+            installation.SteamLibraryPath = Path.Combine(server.InstallationDirectory, "steamapps");
+            installation.InstalledBuildId = server.InstalledBuildId;
+            installation.LastValidatedAt = DateTimeOffset.UtcNow;
+        }
+
         server.UpdateStatus = failed ? ServerUpdateStatus.Failed : ServerUpdateStatus.Current;
         server.RuntimeState = ServerRuntimeState.Stopped;
+        execution.State = failed ? TaskExecutionState.Failed : TaskExecutionState.Succeeded;
+        execution.FinishedAt = DateTimeOffset.UtcNow;
+        execution.ResultMessage = failed ? "SteamCMD update failed." : "SteamCMD update completed.";
+        dbContext.ServerEvents.Add(new ServerEvent
+        {
+            GameServerId = server.Id,
+            EventType = failed ? "UpdateFailed" : "UpdateCompleted",
+            Severity = failed ? "Error" : "Information",
+            Message = execution.ResultMessage
+        });
         await auditWriter.WriteAsync(userId, "UpdateServer", server.Name, failed ? "Failed" : "Succeeded", cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -138,6 +262,54 @@ public sealed class ServerCommandService(
         }
 
         await realtimeNotifier.ServerChangedAsync(server.Id, cancellationToken);
+    }
+
+    public async Task DeleteAsync(Guid serverId, string? userId, bool deleteFiles, CancellationToken cancellationToken)
+    {
+        using var serverLock = await locks.AcquireServerLockAsync(serverId, "delete", cancellationToken);
+        var server = await LoadServerAsync(serverId, cancellationToken);
+        if (server.RuntimeState is ServerRuntimeState.Running or ServerRuntimeState.Starting or ServerRuntimeState.Updating)
+        {
+            await processManager.StopAsync(server.Id, TimeSpan.FromSeconds(30), cancellationToken);
+        }
+
+        var pathsToDelete = deleteFiles
+            ? new[] { server.ConfigurationDirectory, server.ProfileDirectory, server.InstallationDirectory }
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(Path.GetFullPath)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray()
+            : [];
+
+        var backupDefinitionIds = await dbContext.BackupDefinitions
+            .Where(x => x.GameServerId == server.Id)
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+
+        dbContext.BackupRecords.RemoveRange(dbContext.BackupRecords.Where(x => backupDefinitionIds.Contains(x.BackupDefinitionId)));
+        dbContext.BackupDefinitions.RemoveRange(dbContext.BackupDefinitions.Where(x => x.GameServerId == server.Id));
+        dbContext.ServerInstallations.RemoveRange(dbContext.ServerInstallations.Where(x => x.GameServerId == server.Id));
+        dbContext.LaunchParameters.RemoveRange(dbContext.LaunchParameters.Where(x => x.GameServerId == server.Id));
+        dbContext.ServerModAssignments.RemoveRange(dbContext.ServerModAssignments.Where(x => x.GameServerId == server.Id));
+        dbContext.ServerMetrics.RemoveRange(dbContext.ServerMetrics.Where(x => x.GameServerId == server.Id));
+        dbContext.ServerProcessRecords.RemoveRange(dbContext.ServerProcessRecords.Where(x => x.GameServerId == server.Id));
+        dbContext.ScheduledTasks.RemoveRange(dbContext.ScheduledTasks.Where(x => x.GameServerId == server.Id));
+        dbContext.TaskExecutions.RemoveRange(dbContext.TaskExecutions.Where(x => x.GameServerId == server.Id));
+        dbContext.ServerEvents.RemoveRange(dbContext.ServerEvents.Where(x => x.GameServerId == server.Id));
+        dbContext.GameServers.Remove(server);
+
+        await auditWriter.WriteAsync(userId, "DeleteServer", server.Name, "Succeeded", cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        foreach (var path in pathsToDelete)
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
+
+        await realtimeNotifier.DashboardChangedAsync(cancellationToken);
     }
 
     private async Task<GameServer> LoadServerAsync(Guid serverId, CancellationToken cancellationToken) =>
@@ -156,5 +328,25 @@ public sealed class ServerCommandService(
 
         var executable = provider.GetExecutableName(server.GameDefinition!, OperatingSystem.IsWindows());
         return Path.Combine(server.InstallationDirectory, executable);
+    }
+
+    private static string? ValidateStartInputs(string executablePath, string workingDirectory, string configurationPath)
+    {
+        if (!Directory.Exists(workingDirectory))
+        {
+            return $"Working directory does not exist: {workingDirectory}";
+        }
+
+        if (!File.Exists(configurationPath))
+        {
+            return $"Configuration file does not exist: {configurationPath}";
+        }
+
+        if (!File.Exists(executablePath))
+        {
+            return $"Server executable was not found. Run Update first or correct the installation path. Expected: {executablePath}";
+        }
+
+        return null;
     }
 }

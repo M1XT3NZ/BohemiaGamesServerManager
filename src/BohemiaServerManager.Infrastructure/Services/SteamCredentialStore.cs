@@ -11,34 +11,62 @@ public sealed class SteamCredentialStore(ApplicationDbContext dbContext, IDataPr
 {
     private readonly IDataProtector _protector = dataProtectionProvider.CreateProtector("BohemiaServerManager.SteamCredentials.v1");
 
-    public async Task<SteamCredentials> GetAsync(Guid serverId, CancellationToken cancellationToken)
+    public async Task<SteamCredentials> GetAsync(CancellationToken cancellationToken)
     {
-        var loginName = await GetValueAsync(LoginKey(serverId), cancellationToken);
+        var loginName = await GetValueAsync(LoginKey, cancellationToken);
         if (string.IsNullOrWhiteSpace(loginName))
         {
             return new SteamCredentials("anonymous", null);
         }
 
-        var protectedPassword = await GetValueAsync(PasswordKey(serverId), cancellationToken);
+        var protectedPassword = await GetValueAsync(PasswordKey, cancellationToken);
         var password = string.IsNullOrWhiteSpace(protectedPassword) ? null : _protector.Unprotect(protectedPassword);
         return new SteamCredentials(loginName, password);
     }
 
-    public async Task SetAsync(Guid serverId, string loginName, string? password, CancellationToken cancellationToken)
+    public async Task SetAsync(string loginName, string? password, CancellationToken cancellationToken)
     {
         var normalizedLogin = string.IsNullOrWhiteSpace(loginName) ? "anonymous" : loginName.Trim();
-        await UpsertAsync(LoginKey(serverId), normalizedLogin, isSecret: false, cancellationToken);
+        await UpsertAsync(LoginKey, normalizedLogin, isSecret: false, cancellationToken);
 
         if (string.Equals(normalizedLogin, "anonymous", StringComparison.OrdinalIgnoreCase))
         {
-            await DeleteAsync(PasswordKey(serverId), cancellationToken);
+            await DeleteAsync(PasswordKey, cancellationToken);
         }
         else if (!string.IsNullOrWhiteSpace(password))
         {
-            await UpsertAsync(PasswordKey(serverId), _protector.Protect(password), isSecret: true, cancellationToken);
+            await UpsertAsync(PasswordKey, _protector.Protect(password), isSecret: true, cancellationToken);
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task SetSteamGuardCodeAsync(string? code, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            await DeleteAsync(SteamGuardCodeKey, cancellationToken);
+        }
+        else
+        {
+            await UpsertAsync(SteamGuardCodeKey, _protector.Protect(code.Trim()), isSecret: true, cancellationToken);
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<string?> ConsumeSteamGuardCodeAsync(CancellationToken cancellationToken)
+    {
+        var protectedCode = await GetValueAsync(SteamGuardCodeKey, cancellationToken);
+        if (string.IsNullOrWhiteSpace(protectedCode))
+        {
+            return null;
+        }
+
+        var code = _protector.Unprotect(protectedCode);
+        await DeleteAsync(SteamGuardCodeKey, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return code;
     }
 
     private async Task<string?> GetValueAsync(string key, CancellationToken cancellationToken) =>
@@ -69,6 +97,7 @@ public sealed class SteamCredentialStore(ApplicationDbContext dbContext, IDataPr
         }
     }
 
-    private static string LoginKey(Guid serverId) => $"server:{serverId}:steamcmd:login";
-    private static string PasswordKey(Guid serverId) => $"server:{serverId}:steamcmd:password";
+    private const string LoginKey = "steamcmd:login";
+    private const string PasswordKey = "steamcmd:password";
+    private const string SteamGuardCodeKey = "steamcmd:steamguard-code";
 }

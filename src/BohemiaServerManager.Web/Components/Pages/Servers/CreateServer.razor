@@ -1,0 +1,401 @@
+@page "/servers/create"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "ManageServers")]
+@inject ApplicationDbContext DbContext
+@inject ServerProvisioningService Provisioning
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+
+<PageTitle>Create Server</PageTitle>
+
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudStack Spacing="3">
+    <MudBreadcrumbs Items="_breadcrumbs" />
+    <MudStack Row AlignItems="AlignItems.Center">
+        <MudText Typo="Typo.h4">Create Server</MudText>
+        <MudSpacer />
+        <MudButton Href="servers" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">Back</MudButton>
+    </MudStack>
+
+    @if (!string.IsNullOrWhiteSpace(_loadError))
+    {
+        <MudAlert Severity="Severity.Error">@_loadError</MudAlert>
+    }
+    else if (_loading)
+    {
+        <MudSkeleton Height="420px" />
+    }
+    else if (_definitions.Count == 0)
+    {
+        <MudAlert Severity="Severity.Error">No game definitions are available. Check database initialization and restart the application.</MudAlert>
+    }
+    else
+    {
+        <MudForm @ref="_form">
+            <MudGrid>
+                <MudItem xs="12" lg="8">
+                    <MudPaper Class="pa-4" Elevation="1">
+                        <MudTabs Rounded="true" Elevation="0">
+                            <MudTabPanel Text="Game">
+                                <MudGrid Class="mt-3">
+                                    <MudItem xs="12" md="6">
+                                        <MudSelect T="Guid" Label="Game" Value="_definitionId" ValueChanged="OnDefinitionChanged" Required="true" Variant="Variant.Outlined">
+                                            @foreach (var definition in _definitions)
+                                            {
+                                                <MudSelectItem T="Guid" Value="@definition.Id">@definition.Name (@definition.Branch)</MudSelectItem>
+                                            }
+                                        </MudSelect>
+                                    </MudItem>
+                                    <MudItem xs="12" md="6">
+                                        <MudSwitch @bind-Value="_model.AutoUpdate" Color="Color.Primary" Label="Automatic updates" />
+                                        <MudSwitch @bind-Value="_model.AutoRestart" Color="Color.Primary" Label="Automatic restart" />
+                                    </MudItem>
+                                    <MudItem xs="12" md="6">
+                                        <MudTextField T="string" Value="_model.Name" ValueChanged="OnNameChanged" Label="Server name" Required="true" Variant="Variant.Outlined" />
+                                    </MudItem>
+                                    <MudItem xs="12" md="6">
+                                        <MudTextField @bind-Value="_model.ProfileName" Label="Profile name" Required="true" Variant="Variant.Outlined" />
+                                    </MudItem>
+                                </MudGrid>
+                            </MudTabPanel>
+                            <MudTabPanel Text="Paths">
+                                <MudStack Class="mt-3" Spacing="2">
+                                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Folders are generated from the server name and can be changed before creation. Existing folders are reused.</MudAlert>
+                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.AutoFixHigh" OnClick="RegeneratePaths">Regenerate paths</MudButton>
+                                    <MudGrid>
+                                        <MudItem xs="12" md="6"><PathField Label="Installation directory" Value="@_model.InstallationDirectory" ValueChanged="@(value => OnPathChanged(value, path => _model.InstallationDirectory = path))" /></MudItem>
+                                        <MudItem xs="12" md="6"><PathField Label="SteamCMD directory" Value="@_model.SteamCmdDirectory" ValueChanged="@(value => OnPathChanged(value, path => _model.SteamCmdDirectory = path))" /></MudItem>
+                                        <MudItem xs="12" md="6"><PathField Label="Profile directory" Value="@_model.ProfileDirectory" ValueChanged="@(value => OnPathChanged(value, path => _model.ProfileDirectory = path))" /></MudItem>
+                                        <MudItem xs="12" md="6"><PathField Label="Configuration directory" Value="@_model.ConfigurationDirectory" ValueChanged="@(value => OnPathChanged(value, path => _model.ConfigurationDirectory = path))" /></MudItem>
+                                    </MudGrid>
+                                </MudStack>
+                            </MudTabPanel>
+                            <MudTabPanel Text="Network">
+                                <MudGrid Class="mt-3">
+                                    <MudItem xs="12" md="3"><MudNumericField @bind-Value="_model.Port" Label="Port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
+                                    <MudItem xs="12" md="3"><MudNumericField @bind-Value="_model.QueryPort" Label="Query port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
+                                    <MudItem xs="12" md="3"><MudNumericField @bind-Value="_model.RconPort" Label="RCON port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
+                                    <MudItem xs="12" md="3"><MudNumericField @bind-Value="_model.MaxPlayers" Label="Maximum players" Min="1" Max="256" Variant="Variant.Outlined" /></MudItem>
+                                    <MudItem xs="12" md="6"><MudTextField @bind-Value="_model.Password" Label="Server password" Variant="Variant.Outlined" InputType="InputType.Password" /></MudItem>
+                                    <MudItem xs="12" md="6"><MudTextField @bind-Value="_model.AdminPassword" Label="Admin password" Variant="Variant.Outlined" InputType="InputType.Password" /></MudItem>
+                                </MudGrid>
+                            </MudTabPanel>
+                            <MudTabPanel Text="Launch">
+                                <MudGrid Class="mt-3">
+                                    <MudItem xs="12" md="6"><MudTextField @bind-Value="_model.CpuAffinity" Label="CPU affinity" Variant="Variant.Outlined" /></MudItem>
+                                    <MudItem xs="12" md="6"><MudTextField @bind-Value="_model.ProcessPriority" Label="Process priority" Variant="Variant.Outlined" /></MudItem>
+                                    <MudItem xs="12"><MudTextField @bind-Value="_model.StartupParameters" Label="Additional startup parameters" Lines="4" Variant="Variant.Outlined" /></MudItem>
+                                </MudGrid>
+                            </MudTabPanel>
+                            <MudTabPanel Text="Review">
+                                <MudStack Class="mt-3" Spacing="3">
+                                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">SteamCMD login is configured in Settings and is shared by all servers.</MudAlert>
+                                    <MudText Typo="Typo.subtitle2">Generated configuration file</MudText>
+                                    <MudTextField T="string" Value="@ConfigurationFilePath" Label="File" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                    <MudTextField T="string" Value="@ConfigurationPreview" ReadOnly="true" Lines="20" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" />
+                                </MudStack>
+                            </MudTabPanel>
+                        </MudTabs>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" lg="4">
+                    <MudPaper Class="pa-4" Elevation="1">
+                        <MudStack Spacing="2">
+                            <MudText Typo="Typo.h6">Summary</MudText>
+                            @foreach (var warning in ValidationWarnings)
+                            {
+                                <MudAlert Severity="Severity.Warning" Dense="true">@warning</MudAlert>
+                            }
+                            <MudStack Row AlignItems="AlignItems.Center">
+                                <MudChip T="string" Color="Color.Primary">@SelectedDefinition?.Name</MudChip>
+                                <MudChip T="string" Color="Color.Secondary">@SelectedDefinition?.Branch</MudChip>
+                            </MudStack>
+                            <MudTable Items="@SummaryRows" Dense="true" Elevation="0">
+                                <RowTemplate>
+                                    <MudTd>@context.Key</MudTd>
+                                    <MudTd>@context.Value</MudTd>
+                                </RowTemplate>
+                            </MudTable>
+                            <MudDivider />
+                            <MudStack Spacing="1">
+                                @foreach (var path in PathRows)
+                                {
+                                    <MudStack Row AlignItems="AlignItems.Center">
+                                        <MudText Typo="Typo.caption">@path.Key</MudText>
+                                        <MudSpacer />
+                                        <MudChip T="string" Size="Size.Small" Color="@GetPathColor(path.Value)">@GetPathState(path.Value)</MudChip>
+                                    </MudStack>
+                                }
+                            </MudStack>
+                            <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Save" OnClick="CreateAsync" FullWidth="true">Create Server</MudButton>
+                        </MudStack>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    }
+</MudStack>
+
+@code {
+    private MudForm? _form;
+    private bool _loading = true;
+    private string? _loadError;
+    private Guid _definitionId;
+    private List<GameDefinition> _definitions = [];
+    private List<GameServer> _existingServers = [];
+    private bool _pathsCustomized;
+    private readonly List<BreadcrumbItem> _breadcrumbs = [new("Servers", "servers"), new("Create", null, disabled: true)];
+    private CreateModel _model = new()
+    {
+        Name = "New Server",
+        ProfileName = "default",
+        InstallationDirectory = DefaultPath("servers", "new-server"),
+        SteamCmdDirectory = DefaultPath("steamcmd"),
+        ProfileDirectory = DefaultPath("servers", "new-server", "profile"),
+        ConfigurationDirectory = DefaultPath("servers", "new-server", "config"),
+        Port = 2302,
+        QueryPort = 2303,
+        RconPort = 2304,
+        MaxPlayers = 32
+    };
+
+    private GameDefinition? SelectedDefinition => _definitions.FirstOrDefault(x => x.Id == _definitionId);
+
+    private string ConfigurationFilePath => SelectedDefinition is null
+        ? ""
+        : Path.Combine(_model.ConfigurationDirectory, SelectedDefinition.DefaultConfigurationFile);
+
+    private string ConfigurationPreview => SelectedDefinition is null
+        ? ""
+        : DefaultConfigurationTemplateBuilder.Build(CreatePreviewServer(SelectedDefinition), _model.Password, _model.AdminPassword);
+
+    private IEnumerable<KeyValuePair<string, string>> SummaryRows =>
+    [
+        new("Executable", GetExecutableName()),
+        new("Config file", SelectedDefinition?.DefaultConfigurationFile ?? ""),
+        new("Ports", $"{_model.Port} / {_model.QueryPort} / {_model.RconPort}"),
+        new("Max players", _model.MaxPlayers.ToString()),
+        new("Launch parameters", string.IsNullOrWhiteSpace(_model.StartupParameters) ? "-" : _model.StartupParameters)
+    ];
+
+    private IEnumerable<KeyValuePair<string, string>> PathRows =>
+    [
+        new("Installation", _model.InstallationDirectory),
+        new("SteamCMD", _model.SteamCmdDirectory),
+        new("Profile", _model.ProfileDirectory),
+        new("Configuration", _model.ConfigurationDirectory)
+    ];
+
+    private IEnumerable<string> ValidationWarnings
+    {
+        get
+        {
+            var requestedPorts = new[] { _model.Port, _model.QueryPort, _model.RconPort };
+            if (_existingServers.Any(x => requestedPorts.Contains(x.Port) || requestedPorts.Contains(x.QueryPort) || requestedPorts.Contains(x.RconPort)))
+            {
+                yield return "One or more selected ports are already used by another managed server.";
+            }
+
+            foreach (var path in PathRows.Where(x => !Path.IsPathRooted(x.Value)))
+            {
+                yield return $"{path.Key} path must be absolute.";
+            }
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _definitions = await DbContext.GameDefinitions.OrderBy(x => x.Name).ThenBy(x => x.Branch).ToListAsync();
+            _existingServers = await DbContext.GameServers.ToListAsync();
+            _definitionId = _definitions.FirstOrDefault()?.Id ?? Guid.Empty;
+            RegeneratePaths();
+        }
+        catch (Exception ex)
+        {
+            _loadError = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void OnDefinitionChanged(Guid definitionId)
+    {
+        _definitionId = definitionId;
+        if (!_pathsCustomized)
+        {
+            RegeneratePaths();
+        }
+    }
+
+    private void OnNameChanged(string value)
+    {
+        _model.Name = value;
+        if (!_pathsCustomized)
+        {
+            RegeneratePaths();
+        }
+    }
+
+    private void OnPathChanged(string value, Action<string> setter)
+    {
+        _pathsCustomized = true;
+        setter(value);
+    }
+
+    private void RegeneratePaths()
+    {
+        var slug = Slugify(_model.Name);
+        var profileFolder = SelectedDefinition?.DefaultProfileDirectory;
+        if (string.IsNullOrWhiteSpace(profileFolder))
+        {
+            profileFolder = "profile";
+        }
+
+        _model.InstallationDirectory = DefaultPath("servers", slug);
+        _model.SteamCmdDirectory = DefaultPath("steamcmd");
+        _model.ProfileDirectory = DefaultPath("servers", slug, profileFolder);
+        _model.ConfigurationDirectory = DefaultPath("servers", slug, "config");
+        _pathsCustomized = false;
+    }
+
+    private async Task CreateAsync()
+    {
+        if (_form is null || _definitionId == Guid.Empty)
+        {
+            Snackbar.Add("The form is not ready.", Severity.Error);
+            return;
+        }
+
+        await _form.ValidateAsync();
+        if (!_form.IsValid)
+        {
+            Snackbar.Add("Fix validation errors before creating the server.", Severity.Warning);
+            return;
+        }
+
+        var definition = _definitions.First(x => x.Id == _definitionId);
+        try
+        {
+            var id = await Provisioning.CreateAsync(new ServerCreateRequest(
+                definition.Kind,
+                definition.Branch,
+                _model.Name,
+                _model.InstallationDirectory,
+                _model.SteamCmdDirectory,
+                _model.ProfileName,
+                _model.ProfileDirectory,
+                _model.ConfigurationDirectory,
+                _model.Port,
+                _model.QueryPort,
+                _model.RconPort,
+                _model.Password,
+                _model.AdminPassword,
+                _model.MaxPlayers,
+                _model.CpuAffinity,
+                _model.ProcessPriority,
+                _model.AutoRestart,
+                _model.AutoUpdate,
+                _model.StartupParameters,
+                new Dictionary<string, string>()), CancellationToken.None);
+            Snackbar.Add("Server created.", Severity.Success);
+            Navigation.NavigateTo($"servers/{id}");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private GameServer CreatePreviewServer(GameDefinition definition) => new()
+    {
+        GameDefinition = definition,
+        GameDefinitionId = definition.Id,
+        Name = _model.Name,
+        ProfileName = _model.ProfileName,
+        InstallationDirectory = _model.InstallationDirectory,
+        SteamCmdDirectory = _model.SteamCmdDirectory,
+        ProfileDirectory = _model.ProfileDirectory,
+        ConfigurationDirectory = _model.ConfigurationDirectory,
+        ConfigurationFileName = definition.DefaultConfigurationFile,
+        WorkingDirectory = _model.InstallationDirectory,
+        ExecutablePath = Path.Combine(_model.InstallationDirectory, GetExecutableName(definition)),
+        Port = _model.Port,
+        QueryPort = _model.QueryPort,
+        RconPort = _model.RconPort,
+        MaxPlayers = _model.MaxPlayers,
+        StartupParameters = _model.StartupParameters
+    };
+
+    private string GetExecutableName() => SelectedDefinition is null ? "" : GetExecutableName(SelectedDefinition);
+
+    private static string GetExecutableName(GameDefinition definition) =>
+        OperatingSystem.IsWindows() ? definition.WindowsExecutable : definition.LinuxExecutable;
+
+    private static string GetPathState(string path)
+    {
+        if (!Path.IsPathRooted(path))
+        {
+            return "Invalid";
+        }
+
+        return Directory.Exists(path) ? "Exists" : "Will be created";
+    }
+
+    private static Color GetPathColor(string path) => GetPathState(path) switch
+    {
+        "Exists" => Color.Info,
+        "Will be created" => Color.Success,
+        _ => Color.Error
+    };
+
+    private static string DefaultPath(params string[] parts)
+    {
+        var basePath = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "BohemiaServerManager")
+            : "/var/lib/bohemia-server-manager";
+
+        return Path.GetFullPath(Path.Combine([basePath, .. parts]));
+    }
+
+    private static string Slugify(string value)
+    {
+        var cleaned = new string(value.Trim().ToLowerInvariant()
+            .Select(c => char.IsLetterOrDigit(c) ? c : '-')
+            .ToArray());
+        while (cleaned.Contains("--", StringComparison.Ordinal))
+        {
+            cleaned = cleaned.Replace("--", "-", StringComparison.Ordinal);
+        }
+
+        cleaned = cleaned.Trim('-');
+        return string.IsNullOrWhiteSpace(cleaned) ? "new-server" : cleaned;
+    }
+
+    private sealed class CreateModel
+    {
+        public string Name { get; set; } = "";
+        public string InstallationDirectory { get; set; } = "";
+        public string SteamCmdDirectory { get; set; } = "";
+        public string ProfileName { get; set; } = "";
+        public string ProfileDirectory { get; set; } = "";
+        public string ConfigurationDirectory { get; set; } = "";
+        public int Port { get; set; }
+        public int QueryPort { get; set; }
+        public int RconPort { get; set; }
+        public int MaxPlayers { get; set; }
+        public string? Password { get; set; }
+        public string? AdminPassword { get; set; }
+        public string? CpuAffinity { get; set; }
+        public string? ProcessPriority { get; set; }
+        public bool AutoRestart { get; set; }
+        public bool AutoUpdate { get; set; }
+        public string StartupParameters { get; set; } = "";
+    }
+}

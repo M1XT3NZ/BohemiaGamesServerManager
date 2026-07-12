@@ -8,8 +8,6 @@ public sealed record ServerCreateRequest(
     string Name,
     string InstallationDirectory,
     string SteamCmdDirectory,
-    string SteamLoginName,
-    string? SteamPassword,
     string ProfileName,
     string ProfileDirectory,
     string ConfigurationDirectory,
@@ -84,6 +82,7 @@ public sealed record SteamCmdOperationRequest(
     bool ValidateFiles,
     string LoginName,
     string? Password,
+    string? SteamGuardCode,
     IReadOnlyList<string> AdditionalArguments);
 
 public sealed record SteamCmdOutput(DateTimeOffset Timestamp, string Line, bool IsError);

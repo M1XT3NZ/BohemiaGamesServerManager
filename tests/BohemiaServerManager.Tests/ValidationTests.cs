@@ -16,8 +16,6 @@ public sealed class ValidationTests
             "Server",
             Path.GetFullPath("server"),
             Path.GetFullPath("steamcmd"),
-            "anonymous",
-            null,
             "default",
             Path.GetFullPath("profiles"),
             Path.GetFullPath("cfg"),

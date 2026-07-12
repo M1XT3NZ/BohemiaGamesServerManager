@@ -1,0 +1,378 @@
+@page "/servers/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "ViewServers")]
+@inject ApplicationDbContext DbContext
+@inject IServerCommandService Commands
+@inject IServerConsoleBuffer ConsoleBuffer
+@inject IGameServerProviderRegistry Providers
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>@(_server?.Name ?? "Server")</PageTitle>
+
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+@if (_server is null)
+{
+    <MudSkeleton Height="240px" />
+}
+else
+{
+    <MudStack Spacing="3">
+        <MudBreadcrumbs Items="_breadcrumbs" />
+        <MudStack Row AlignItems="AlignItems.Center">
+            <MudStack Spacing="0">
+                <MudText Typo="Typo.h4">@_server.Name</MudText>
+                <MudText Typo="Typo.caption">@_server.GameDefinition?.Name - @_server.GameDefinition?.Branch</MudText>
+            </MudStack>
+            <MudSpacer />
+            <MudChip T="string" Color="@GetStatusColor(_server.RuntimeState)">@_server.RuntimeState</MudChip>
+        </MudStack>
+
+        <MudButtonGroup Variant="Variant.Filled">
+            <MudButton Color="Color.Success" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="@(() => Run(() => Commands.StartAsync(Id, null, CancellationToken.None)))">Start</MudButton>
+            <MudButton Color="Color.Error" StartIcon="@Icons.Material.Filled.Stop" OnClick="@(() => Run(() => Commands.StopAsync(Id, null, CancellationToken.None)))">Stop</MudButton>
+            <MudButton Color="Color.Warning" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="@(() => Run(() => Commands.RestartAsync(Id, null, CancellationToken.None)))">Restart</MudButton>
+            <MudButton Color="Color.Info" StartIcon="@Icons.Material.Filled.SystemUpdateAlt" OnClick="@(() => Run(() => Commands.UpdateAsync(Id, null, CancellationToken.None)))">Update</MudButton>
+            <MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => _confirmDelete = true)">Delete</MudButton>
+        </MudButtonGroup>
+
+        @if (_confirmDelete)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+                <MudStack Row AlignItems="AlignItems.Center">
+                    <MudText>Delete this managed server? Game files and configuration folders will stay on disk.</MudText>
+                    <MudSpacer />
+                    <MudButton Color="Color.Error" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">Delete</MudButton>
+                    <MudButton Variant="Variant.Text" OnClick="@(() => _confirmDelete = false)">Cancel</MudButton>
+                </MudStack>
+            </MudAlert>
+        }
+
+        <MudTabs Elevation="1" Rounded="true">
+            <MudTabPanel Text="Overview">
+                <MudGrid Class="mt-3">
+                    <MudItem xs="12" md="6">
+                        <MudPaper Class="pa-4">
+                            <MudStack Spacing="1">
+                                <MudText Typo="Typo.subtitle2">Paths</MudText>
+                                <MudTextField T="string" Label="Installation" Value="@_server.InstallationDirectory" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                <MudTextField T="string" Label="Configuration" Value="@ConfigurationPath" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                <MudTextField T="string" Label="Profile" Value="@_server.ProfileDirectory" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                <MudTextField T="string" Label="SteamCMD" Value="@_server.SteamCmdDirectory" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            </MudStack>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudPaper Class="pa-4">
+                            <MudStack Spacing="2">
+                                <MudText Typo="Typo.subtitle2">Runtime</MudText>
+                                <MudGrid>
+                                    <MudItem xs="6"><MudText Typo="Typo.caption">Game port</MudText><MudText>@_server.Port</MudText></MudItem>
+                                    <MudItem xs="6"><MudText Typo="Typo.caption">Query port</MudText><MudText>@_server.QueryPort</MudText></MudItem>
+                                    <MudItem xs="6"><MudText Typo="Typo.caption">RCON port</MudText><MudText>@_server.RconPort</MudText></MudItem>
+                                    <MudItem xs="6"><MudText Typo="Typo.caption">Max players</MudText><MudText>@_server.MaxPlayers</MudText></MudItem>
+                                </MudGrid>
+                                <MudStack Row AlignItems="AlignItems.Center">
+                                    <MudChip T="string" Color="@GetUpdateColor(_server.UpdateStatus)">@_server.UpdateStatus</MudChip>
+                                    <MudText Typo="Typo.body2">Build: @(_server.InstalledBuildId ?? "unknown")</MudText>
+                                </MudStack>
+                                <MudText Typo="Typo.caption">Last update: @(_latestUpdate?.ResultMessage ?? "No update recorded.")</MudText>
+                            </MudStack>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudPaper Class="pa-4">
+                            <MudStack Spacing="2">
+                                <MudStack Row AlignItems="AlignItems.Center">
+                                    <MudText Typo="Typo.subtitle2">Launch Preview</MudText>
+                                    <MudSpacer />
+                                    <MudTooltip Text="Copy command"><MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" OnClick="@(() => CopyAsync(_launchPreview))" /></MudTooltip>
+                                </MudStack>
+                                <MudTextField T="string" Value="@_launchPreview" ReadOnly="true" Lines="3" Variant="Variant.Outlined" Margin="Margin.Dense" Style="font-family:Consolas,monospace" />
+                            </MudStack>
+                        </MudPaper>
+                    </MudItem>
+                </MudGrid>
+            </MudTabPanel>
+            <MudTabPanel Text="Console">
+                <MudStack Class="mt-3">
+                    <MudStack Row>
+                        <MudTextField @bind-Value="_filter" Placeholder="Filter" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        <MudSpacer />
+                        <MudButton StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadConsole">Refresh</MudButton>
+                    </MudStack>
+                    <MudPaper Class="pa-3" Style="height:480px;overflow:auto;font-family:Consolas,monospace">
+                        <Virtualize TItem="SteamCmdOutput" Items="@FilteredConsole.ToList()" Context="line">
+                            <div class="@(line.IsError ? "mud-error-text" : "")">[@line.Timestamp.ToLocalTime().ToString("HH:mm:ss")] @line.Line</div>
+                        </Virtualize>
+                    </MudPaper>
+                    @if (_latestUpdate is not null)
+                    {
+                        <MudAlert Severity="@(_latestUpdate.State == TaskExecutionState.Failed ? Severity.Error : Severity.Info)">
+                            Last update @_latestUpdate.State.ToString().ToLowerInvariant(): @_latestUpdate.ResultMessage
+                        </MudAlert>
+                    }
+                </MudStack>
+            </MudTabPanel>
+            <MudTabPanel Text="Configuration">
+                <MudPaper Class="pa-4 mt-3" Elevation="1">
+                    <MudStack Spacing="3">
+                        <MudStack Row AlignItems="AlignItems.Center">
+                            <MudStack Spacing="0">
+                                <MudText Typo="Typo.h6">Raw Configuration</MudText>
+                                <MudText Typo="Typo.caption">@_configurationPath</MudText>
+                            </MudStack>
+                            <MudSpacer />
+                            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadConfigurationAsync">Reload</MudButton>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveConfigurationAsync">Save</MudButton>
+                        </MudStack>
+                        @if (!string.IsNullOrWhiteSpace(_configurationError))
+                        {
+                            <MudAlert Severity="Severity.Error">@_configurationError</MudAlert>
+                        }
+                        <MudTextField @bind-Value="_configurationText" Lines="22" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" />
+                    </MudStack>
+                </MudPaper>
+            </MudTabPanel>
+            <MudTabPanel Text="Mods"><MudAlert Severity="Severity.Info" Class="mt-3">Workshop management is scheduled for Phase 2.</MudAlert></MudTabPanel>
+            <MudTabPanel Text="Launch Parameters"><MudAlert Severity="Severity.Info" Class="mt-3">@_launchPreview</MudAlert></MudTabPanel>
+            <MudTabPanel Text="Files"><MudAlert Severity="Severity.Info" Class="mt-3">Restricted file management is scheduled for Phase 3.</MudAlert></MudTabPanel>
+            <MudTabPanel Text="Monitoring">
+                <MudStack Class="mt-3">
+                    <MudChart T="double" ChartType="ChartType.Donut" ChartSeries="@_chartSeries" Width="320px" Height="320px" />
+                    <MudProgressLinear Value="@(_server.Metrics.OrderByDescending(x => x.ObservedAt).FirstOrDefault()?.CpuPercent ?? 0)" Color="Color.Primary" />
+                </MudStack>
+            </MudTabPanel>
+            <MudTabPanel Text="Scheduler"><MudAlert Severity="Severity.Info" Class="mt-3">Scheduler actions are scheduled for Phase 2.</MudAlert></MudTabPanel>
+            <MudTabPanel Text="Backups"><MudAlert Severity="Severity.Info" Class="mt-3">Backups are scheduled for Phase 2.</MudAlert></MudTabPanel>
+            <MudTabPanel Text="History">
+                <MudGrid Class="mt-3">
+                    <MudItem xs="12" md="6">
+                        <MudPaper Class="pa-4">
+                            <MudText Typo="Typo.h6" Class="mb-2">Recent Operations</MudText>
+                            <MudTable Items="_taskExecutions" Dense="true" Hover="true" Elevation="0">
+                                <HeaderContent>
+                                    <MudTh>Action</MudTh>
+                                    <MudTh>State</MudTh>
+                                    <MudTh>Finished</MudTh>
+                                </HeaderContent>
+                                <RowTemplate>
+                                    <MudTd>@context.ActionKind</MudTd>
+                                    <MudTd><MudChip T="string" Size="Size.Small" Color="@GetTaskColor(context.State)">@context.State</MudChip></MudTd>
+                                    <MudTd>@((context.FinishedAt ?? context.StartedAt).ToLocalTime().ToString("g"))</MudTd>
+                                </RowTemplate>
+                                <NoRecordsContent>
+                                    <MudText Typo="Typo.body2">No operations recorded.</MudText>
+                                </NoRecordsContent>
+                            </MudTable>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudPaper Class="pa-4">
+                            <MudText Typo="Typo.h6" Class="mb-2">Recent Events</MudText>
+                            <MudTable Items="_events" Dense="true" Hover="true" Elevation="0">
+                                <HeaderContent>
+                                    <MudTh>Type</MudTh>
+                                    <MudTh>Message</MudTh>
+                                    <MudTh>Time</MudTh>
+                                </HeaderContent>
+                                <RowTemplate>
+                                    <MudTd>@context.EventType</MudTd>
+                                    <MudTd>@context.Message</MudTd>
+                                    <MudTd>@context.CreatedAt.ToLocalTime().ToString("g")</MudTd>
+                                </RowTemplate>
+                                <NoRecordsContent>
+                                    <MudText Typo="Typo.body2">No events recorded.</MudText>
+                                </NoRecordsContent>
+                            </MudTable>
+                        </MudPaper>
+                    </MudItem>
+                </MudGrid>
+            </MudTabPanel>
+        </MudTabs>
+    </MudStack>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private GameServer? _server;
+    private string _launchPreview = "";
+    private string? _filter;
+    private List<SteamCmdOutput> _console = [];
+    private List<BreadcrumbItem> _breadcrumbs = [];
+    private readonly List<ChartSeries<double>> _chartSeries = [new() { Name = "Server share" }];
+    private string _configurationPath = "";
+    private string _configurationText = "";
+    private string? _configurationError;
+    private List<TaskExecution> _taskExecutions = [];
+    private List<ServerEvent> _events = [];
+    private TaskExecution? _latestUpdate;
+    private bool _confirmDelete;
+
+    private string ConfigurationPath => _server is null ? "" : Path.Combine(_server.ConfigurationDirectory, _server.ConfigurationFileName);
+
+    private IEnumerable<SteamCmdOutput> FilteredConsole =>
+        string.IsNullOrWhiteSpace(_filter)
+            ? _console
+            : _console.Where(x => x.Line.Contains(_filter, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+        LoadConsole();
+    }
+
+    private async Task LoadAsync()
+    {
+        _server = await DbContext.GameServers.Include(x => x.GameDefinition).Include(x => x.LaunchParameters).FirstOrDefaultAsync(x => x.Id == Id);
+        if (_server is null)
+        {
+            return;
+        }
+
+        _breadcrumbs = [new("Servers", "servers"), new(_server.Name, null, disabled: true)];
+        var provider = Providers.GetProvider(_server.GameDefinition!.Kind);
+        _launchPreview = provider.BuildCommandPreview(_server, _server.LaunchParameters.OrderBy(x => x.SortOrder).ToArray(), OperatingSystem.IsWindows());
+        await LoadHistoryAsync();
+        await LoadConfigurationAsync();
+    }
+
+    private void LoadConsole() => _console = ConsoleBuffer.GetRecent(Id, 1000).ToList();
+
+    private async Task LoadHistoryAsync()
+    {
+        var taskRows = await DbContext.TaskExecutions.Where(x => x.GameServerId == Id).ToListAsync();
+        _taskExecutions = taskRows
+            .OrderByDescending(x => x.FinishedAt ?? x.StartedAt)
+            .Take(10)
+            .ToList();
+        _latestUpdate = _taskExecutions.FirstOrDefault(x => x.ActionKind == ScheduledActionKind.UpdateServer);
+
+        var eventRows = await DbContext.ServerEvents.Where(x => x.GameServerId == Id).ToListAsync();
+        _events = eventRows
+            .OrderByDescending(x => x.CreatedAt)
+            .Take(10)
+            .ToList();
+    }
+
+    private async Task LoadConfigurationAsync()
+    {
+        if (_server is null)
+        {
+            return;
+        }
+
+        _configurationError = null;
+        _configurationPath = ConfigurationPath;
+        try
+        {
+            _configurationText = File.Exists(_configurationPath)
+                ? await File.ReadAllTextAsync(_configurationPath)
+                : "";
+        }
+        catch (Exception ex)
+        {
+            _configurationError = ex.Message;
+        }
+    }
+
+    private async Task SaveConfigurationAsync()
+    {
+        if (_server is null)
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(_server.ConfigurationDirectory);
+            _configurationPath = Path.Combine(_server.ConfigurationDirectory, _server.ConfigurationFileName);
+            if (File.Exists(_configurationPath))
+            {
+                var backupPath = _configurationPath + "." + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss") + ".bak";
+                File.Copy(_configurationPath, backupPath, overwrite: false);
+            }
+
+            await File.WriteAllTextAsync(_configurationPath, _configurationText);
+            Snackbar.Add("Configuration saved.", Severity.Success);
+            _configurationError = null;
+        }
+        catch (Exception ex)
+        {
+            _configurationError = ex.Message;
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task Run(Func<Task> action)
+    {
+        try
+        {
+            await action();
+            Snackbar.Add("Command completed.", Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        try
+        {
+            await Commands.DeleteAsync(Id, null, deleteFiles: false, CancellationToken.None);
+            Snackbar.Add("Server deleted. Files were left on disk.", Severity.Success);
+            Navigation.NavigateTo("servers");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task CopyAsync(string value)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", value);
+            Snackbar.Add("Copied.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Copy failed: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private static Color GetStatusColor(ServerRuntimeState state) => state switch
+    {
+        ServerRuntimeState.Running => Color.Success,
+        ServerRuntimeState.Updating => Color.Info,
+        ServerRuntimeState.Crashed => Color.Error,
+        ServerRuntimeState.Starting or ServerRuntimeState.Stopping => Color.Warning,
+        _ => Color.Default
+    };
+
+    private static Color GetUpdateColor(ServerUpdateStatus state) => state switch
+    {
+        ServerUpdateStatus.Current => Color.Success,
+        ServerUpdateStatus.Pending => Color.Warning,
+        ServerUpdateStatus.Updating => Color.Info,
+        ServerUpdateStatus.Failed => Color.Error,
+        _ => Color.Default
+    };
+
+    private static Color GetTaskColor(TaskExecutionState state) => state switch
+    {
+        TaskExecutionState.Succeeded => Color.Success,
+        TaskExecutionState.Running or TaskExecutionState.Queued => Color.Info,
+        TaskExecutionState.Failed => Color.Error,
+        TaskExecutionState.Cancelled => Color.Warning,
+        _ => Color.Default
+    };
+}

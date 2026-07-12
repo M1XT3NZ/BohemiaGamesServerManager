@@ -7,9 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace BohemiaServerManager.Infrastructure.Services;
 
-public sealed class SteamCmdService(
-    IOperationLockManager locks,
-    ILogger<SteamCmdService> logger) : ISteamCmdService
+public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmdService
 {
     private static readonly Uri WindowsDownload = new("https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip");
     private static readonly Uri LinuxDownload = new("https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz");
@@ -18,7 +16,6 @@ public sealed class SteamCmdService(
         SteamCmdOperationRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        using var serverLock = await locks.AcquireServerLockAsync(request.ServerId, "steamcmd", cancellationToken);
         await EnsureInstalledAsync(request.SteamCmdDirectory, cancellationToken);
 
         Directory.CreateDirectory(request.InstallationDirectory);
@@ -31,6 +28,7 @@ public sealed class SteamCmdService(
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            RedirectStandardInput = true,
             CreateNoWindow = true
         };
 
@@ -41,6 +39,10 @@ public sealed class SteamCmdService(
         if (!string.IsNullOrWhiteSpace(request.Password))
         {
             startInfo.ArgumentList.Add(request.Password);
+            if (!string.IsNullOrWhiteSpace(request.SteamGuardCode))
+            {
+                startInfo.ArgumentList.Add(request.SteamGuardCode);
+            }
         }
 
         startInfo.ArgumentList.Add("+app_update");
@@ -76,6 +78,11 @@ public sealed class SteamCmdService(
         var stderr = ReadLinesAsync(process.StandardError, true, cancellationToken);
         await foreach (var line in MergeAsync(stdout, stderr, cancellationToken))
         {
+            if (!string.IsNullOrWhiteSpace(request.SteamGuardCode) && RequestsSteamGuardCode(line.Line))
+            {
+                await process.StandardInput.WriteLineAsync(request.SteamGuardCode.AsMemory(), cancellationToken);
+            }
+
             yield return line;
         }
 
@@ -151,13 +158,15 @@ public sealed class SteamCmdService(
         bool isError,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        while (!reader.EndOfStream && !cancellationToken.IsCancellationRequested)
+        while (!cancellationToken.IsCancellationRequested)
         {
             var line = await reader.ReadLineAsync(cancellationToken);
-            if (line is not null)
+            if (line is null)
             {
-                yield return new SteamCmdOutput(DateTimeOffset.UtcNow, Sanitize(line), isError);
+                yield break;
             }
+
+            yield return new SteamCmdOutput(DateTimeOffset.UtcNow, Sanitize(line), isError);
         }
     }
 
@@ -178,7 +187,15 @@ public sealed class SteamCmdService(
     }
 
     private static string Sanitize(string line) =>
-        line.Contains("password", StringComparison.OrdinalIgnoreCase) || line.Contains("token", StringComparison.OrdinalIgnoreCase)
+        line.Contains("password", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("token", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("steam guard", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("two-factor", StringComparison.OrdinalIgnoreCase)
             ? "[redacted]"
             : line;
+
+    private static bool RequestsSteamGuardCode(string line) =>
+        line.Contains("steam guard", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("two-factor", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("2fa", StringComparison.OrdinalIgnoreCase);
 }

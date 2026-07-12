@@ -10,8 +10,7 @@ namespace BohemiaServerManager.Infrastructure.Services;
 
 public sealed class ServerProvisioningService(
     ApplicationDbContext dbContext,
-    IValidator<ServerCreateRequest> validator,
-    BohemiaServerManager.Core.Abstractions.ISteamCredentialStore steamCredentialStore)
+    IValidator<ServerCreateRequest> validator)
 {
     public async Task<Guid> CreateAsync(ServerCreateRequest request, CancellationToken cancellationToken)
     {
@@ -21,9 +20,10 @@ public sealed class ServerProvisioningService(
         var definition = await dbContext.GameDefinitions
             .FirstAsync(x => x.Kind == request.GameKind && x.Branch == request.Branch, cancellationToken);
 
+        var requestedPorts = new[] { request.Port, request.QueryPort, request.RconPort };
         var conflicts = await dbContext.GameServers
             .Where(x => x.ManagedHostId == host.Id)
-            .Where(x => x.Port == request.Port || x.QueryPort == request.QueryPort || x.RconPort == request.RconPort)
+            .Where(x => requestedPorts.Contains(x.Port) || requestedPorts.Contains(x.QueryPort) || requestedPorts.Contains(x.RconPort))
             .AnyAsync(cancellationToken);
 
         if (conflicts)
@@ -31,23 +31,30 @@ public sealed class ServerProvisioningService(
             throw new ValidationException("One or more ports are already assigned to another server.");
         }
 
-        Directory.CreateDirectory(request.InstallationDirectory);
-        Directory.CreateDirectory(request.SteamCmdDirectory);
-        Directory.CreateDirectory(request.ProfileDirectory);
-        Directory.CreateDirectory(request.ConfigurationDirectory);
+        var installationDirectory = Path.GetFullPath(request.InstallationDirectory);
+        var steamCmdDirectory = Path.GetFullPath(request.SteamCmdDirectory);
+        var profileDirectory = Path.GetFullPath(request.ProfileDirectory);
+        var configurationDirectory = Path.GetFullPath(request.ConfigurationDirectory);
+
+        Directory.CreateDirectory(installationDirectory);
+        Directory.CreateDirectory(steamCmdDirectory);
+        Directory.CreateDirectory(profileDirectory);
+        Directory.CreateDirectory(configurationDirectory);
 
         var server = new GameServer
         {
             ManagedHostId = host.Id,
             GameDefinitionId = definition.Id,
+            GameDefinition = definition,
             Name = request.Name.Trim(),
             ProfileName = request.ProfileName.Trim(),
-            InstallationDirectory = request.InstallationDirectory,
-            SteamCmdDirectory = request.SteamCmdDirectory,
-            ProfileDirectory = request.ProfileDirectory,
-            ConfigurationDirectory = request.ConfigurationDirectory,
+            InstallationDirectory = installationDirectory,
+            SteamCmdDirectory = steamCmdDirectory,
+            ProfileDirectory = profileDirectory,
+            ConfigurationDirectory = configurationDirectory,
             ConfigurationFileName = definition.DefaultConfigurationFile,
-            WorkingDirectory = request.InstallationDirectory,
+            WorkingDirectory = installationDirectory,
+            ExecutablePath = Path.Combine(installationDirectory, OperatingSystem.IsWindows() ? definition.WindowsExecutable : definition.LinuxExecutable),
             Port = request.Port,
             QueryPort = request.QueryPort,
             RconPort = request.RconPort,
@@ -63,20 +70,34 @@ public sealed class ServerProvisioningService(
         };
 
         dbContext.GameServers.Add(server);
+        dbContext.ServerInstallations.Add(new ServerInstallation
+        {
+            GameServerId = server.Id,
+            RootPath = installationDirectory,
+            ExecutablePath = server.ExecutablePath,
+            SteamLibraryPath = Path.Combine(installationDirectory, "steamapps")
+        });
+        dbContext.ServerEvents.Add(new ServerEvent
+        {
+            GameServerId = server.Id,
+            EventType = "ServerCreated",
+            Severity = "Information",
+            Message = $"{server.Name} was created."
+        });
+        await WriteDefaultConfigurationAsync(server, request.Password, request.AdminPassword, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
-        await steamCredentialStore.SetAsync(server.Id, request.SteamLoginName, request.SteamPassword, cancellationToken);
         return server.Id;
     }
 
-    public async Task UpdateSteamCredentialsAsync(Guid serverId, string loginName, string? password, CancellationToken cancellationToken)
+    private static async Task WriteDefaultConfigurationAsync(GameServer server, string? password, string? adminPassword, CancellationToken cancellationToken)
     {
-        var exists = await dbContext.GameServers.AnyAsync(x => x.Id == serverId, cancellationToken);
-        if (!exists)
+        var configPath = Path.Combine(server.ConfigurationDirectory, server.ConfigurationFileName);
+        if (File.Exists(configPath))
         {
-            throw new InvalidOperationException("Server was not found.");
+            return;
         }
 
-        await steamCredentialStore.SetAsync(serverId, loginName, password, cancellationToken);
+        await File.WriteAllTextAsync(configPath, DefaultConfigurationTemplateBuilder.Build(server, password, adminPassword), cancellationToken);
     }
 
     private async Task<ManagedHost> EnsureLocalHostAsync(CancellationToken cancellationToken)

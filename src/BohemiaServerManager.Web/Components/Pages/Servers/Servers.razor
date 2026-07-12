@@ -1,0 +1,115 @@
+@page "/servers"
+@rendermode InteractiveServer
+@using Microsoft.EntityFrameworkCore
+@attribute [Authorize(Policy = "ViewServers")]
+@inject ApplicationDbContext DbContext
+@inject IServerCommandService Commands
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+
+<PageTitle>Servers</PageTitle>
+
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudStack Spacing="3">
+    <MudStack Row AlignItems="AlignItems.Center">
+        <MudText Typo="Typo.h4">Servers</MudText>
+        <MudSpacer />
+        <MudButton Href="servers/create" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">Create Server</MudButton>
+    </MudStack>
+
+    @if (_pendingDelete is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+            <MudStack Row AlignItems="AlignItems.Center">
+                <MudText>Delete managed server "@_pendingDelete.Name"? Game files and configuration folders will stay on disk.</MudText>
+                <MudSpacer />
+                <MudButton Color="Color.Error" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Delete" OnClick="ConfirmDeleteAsync">Delete</MudButton>
+                <MudButton Variant="Variant.Text" OnClick="@(() => _pendingDelete = null)">Cancel</MudButton>
+            </MudStack>
+        </MudAlert>
+    }
+
+    <MudTextField @bind-Value="_search" Placeholder="Search servers" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+
+    <MudDataGrid T="GameServer" Items="@FilteredServers" Dense="true" Hover="true" Filterable="true" SortMode="SortMode.Multiple">
+        <Columns>
+            <PropertyColumn Property="x => x.Name" Title="Name" />
+            <TemplateColumn Title="Game">
+                <CellTemplate>@context.Item.GameDefinition?.Name</CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn Title="State">
+                <CellTemplate><MudChip T="string" Size="Size.Small" Color="@GetStatusColor(context.Item.RuntimeState)">@context.Item.RuntimeState</MudChip></CellTemplate>
+            </TemplateColumn>
+            <PropertyColumn Property="x => x.Port" Title="Port" />
+            <PropertyColumn Property="x => x.QueryPort" Title="Query" />
+            <PropertyColumn Property="x => x.RconPort" Title="RCON" />
+            <TemplateColumn Title="Actions">
+                <CellTemplate>
+                    <MudTooltip Text="Open"><MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" OnClick="@(() => Navigation.NavigateTo($"servers/{context.Item.Id}"))" /></MudTooltip>
+                    <MudTooltip Text="Delete"><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => _pendingDelete = context.Item)" /></MudTooltip>
+                </CellTemplate>
+            </TemplateColumn>
+        </Columns>
+        <NoRecordsContent>
+            <MudText Typo="Typo.body2">No servers found.</MudText>
+        </NoRecordsContent>
+        <PagerContent>
+            <MudDataGridPager T="GameServer" />
+        </PagerContent>
+    </MudDataGrid>
+</MudStack>
+
+@code {
+    private List<GameServer> _servers = [];
+    private GameServer? _pendingDelete;
+    private string? _search;
+
+    private IEnumerable<GameServer> FilteredServers =>
+        string.IsNullOrWhiteSpace(_search)
+            ? _servers
+            : _servers.Where(x =>
+                x.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                || (x.GameDefinition?.Name.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _servers = await DbContext.GameServers.Include(x => x.GameDefinition).OrderBy(x => x.Name).ToListAsync();
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_pendingDelete is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await Commands.DeleteAsync(_pendingDelete.Id, null, deleteFiles: false, CancellationToken.None);
+            Snackbar.Add("Server deleted. Files were left on disk.", Severity.Success);
+            _pendingDelete = null;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private static Color GetStatusColor(ServerRuntimeState state) => state switch
+    {
+        ServerRuntimeState.Running => Color.Success,
+        ServerRuntimeState.Updating => Color.Info,
+        ServerRuntimeState.Crashed => Color.Error,
+        ServerRuntimeState.Starting or ServerRuntimeState.Stopping => Color.Warning,
+        _ => Color.Default
+    };
+}

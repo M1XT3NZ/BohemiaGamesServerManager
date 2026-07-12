@@ -1,0 +1,432 @@
+using BohemiaServerManager.Core.Abstractions;
+using BohemiaServerManager.Core.Entities;
+using BohemiaServerManager.Core.Enums;
+using BohemiaServerManager.Core.Models;
+using BohemiaServerManager.Core.Providers;
+using BohemiaServerManager.Core.Services;
+using BohemiaServerManager.Core.Validation;
+using BohemiaServerManager.Infrastructure.Data;
+using BohemiaServerManager.Infrastructure.Services;
+using FluentAssertions;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+namespace BohemiaServerManager.Tests;
+
+public sealed class ServerPipelineTests
+{
+    [Fact]
+    public async Task CreateAsync_creates_directories_default_config_and_installation_record()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var service = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+
+            var request = CreateRequest(root, GameKind.DayZ, ReleaseBranch.Stable, "DayZ local");
+            var serverId = await service.CreateAsync(request, CancellationToken.None);
+
+            var server = await db.GameServers.Include(x => x.GameDefinition).SingleAsync(x => x.Id == serverId);
+            var installation = await db.ServerInstallations.SingleAsync(x => x.GameServerId == serverId);
+            var configPath = Path.Combine(request.ConfigurationDirectory, "serverDZ.cfg");
+
+            Directory.Exists(request.InstallationDirectory).Should().BeTrue();
+            Directory.Exists(request.SteamCmdDirectory).Should().BeTrue();
+            Directory.Exists(request.ProfileDirectory).Should().BeTrue();
+            Directory.Exists(request.ConfigurationDirectory).Should().BeTrue();
+            File.Exists(configPath).Should().BeTrue();
+            File.ReadAllText(configPath).Should().Contain("hostname = \"DayZ local\";");
+            server.WorkingDirectory.Should().Be(Path.GetFullPath(request.InstallationDirectory));
+            server.ExecutablePath.Should().Be(Path.Combine(server.InstallationDirectory, OperatingSystem.IsWindows() ? "DayZServer_x64.exe" : "DayZServer"));
+            installation.RootPath.Should().Be(server.InstallationDirectory);
+            installation.ExecutablePath.Should().Be(server.ExecutablePath);
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task CreateAsync_writes_reforger_json_config_without_arma_style_defaults()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var service = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+
+            var request = CreateRequest(root, GameKind.ArmaReforger, ReleaseBranch.Stable, "Reforger local");
+            var serverId = await service.CreateAsync(request, CancellationToken.None);
+
+            var server = await db.GameServers.Include(x => x.GameDefinition).SingleAsync(x => x.Id == serverId);
+            var provider = new ArmaReforgerServerProvider(new LaunchParameterBuilder());
+            var arguments = provider.BuildArguments(server, []);
+
+            File.ReadAllText(Path.Combine(request.ConfigurationDirectory, "server.json")).Should().Contain("\"bindPort\": 2302");
+            arguments.Should().StartWith("-config", Path.Combine(request.ConfigurationDirectory, "server.json"));
+            arguments.Should().NotContain(x => x.StartsWith("-config=", StringComparison.OrdinalIgnoreCase));
+            arguments.Should().NotContain("-port=2302");
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Theory]
+    [InlineData(GameKind.Arma3, ReleaseBranch.Stable, "server.cfg", "BattlEye = 1;")]
+    [InlineData(GameKind.ArmaReforger, ReleaseBranch.Stable, "server.json", "\"scenarioId\": \"{59AD59368755F41A}Missions/21_GM_Eden.conf\"")]
+    [InlineData(GameKind.DayZ, ReleaseBranch.Stable, "serverDZ.cfg", "steamQueryPort = 2303;")]
+    [InlineData(GameKind.DayZExperimental, ReleaseBranch.Experimental, "serverDZ.cfg", "steamQueryPort = 2303;")]
+    public async Task CreateAsync_writes_game_specific_default_config(GameKind gameKind, ReleaseBranch branch, string fileName, string expectedContent)
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var service = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+
+            var request = CreateRequest(root, gameKind, branch, $"{gameKind} local", password: "join-pass", adminPassword: "admin-pass");
+            await service.CreateAsync(request, CancellationToken.None);
+
+            var configPath = Path.Combine(request.ConfigurationDirectory, fileName);
+            File.Exists(configPath).Should().BeTrue();
+            var content = await File.ReadAllTextAsync(configPath);
+            content.Should().Contain(expectedContent);
+            content.Should().Contain("join-pass");
+            content.Should().Contain("admin-pass");
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task CreateAsync_rejects_cross_column_port_conflicts()
+    {
+        var root = CreateTempRoot();
+        var secondRoot = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var service = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+
+            await service.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "First server"), CancellationToken.None);
+            var conflicting = CreateRequest(secondRoot, GameKind.DayZ, ReleaseBranch.Stable, "Second server", port: 2303, queryPort: 2403, rconPort: 2404);
+
+            var act = () => service.CreateAsync(conflicting, CancellationToken.None);
+
+            await act.Should().ThrowAsync<FluentValidation.ValidationException>()
+                .WithMessage("*ports are already assigned*");
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+            DeleteTempRoot(secondRoot);
+        }
+    }
+
+    [Fact]
+    public async Task StartAsync_rejects_missing_executable_and_keeps_server_stopped()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var processManager = new RecordingProcessManager();
+            var commands = CreateCommandService(db, processManager);
+
+            var act = () => commands.StartAsync(serverId, "test-user", CancellationToken.None);
+
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*Server executable was not found*");
+            processManager.StartCalled.Should().BeFalse();
+            (await db.GameServers.Where(x => x.Id == serverId).Select(x => x.RuntimeState).SingleAsync()).Should().Be(ServerRuntimeState.Stopped);
+            (await db.ServerEvents.AnyAsync(x => x.GameServerId == serverId && x.EventType == "StartRejected")).Should().BeTrue();
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateAsync_uses_global_steam_credentials_and_refreshes_installation()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var server = await db.GameServers.SingleAsync(x => x.Id == serverId);
+            Directory.CreateDirectory(server.InstallationDirectory);
+            await File.WriteAllTextAsync(server.ExecutablePath, "");
+
+            var steamCmd = new RecordingSteamCmdService("build-123");
+            var consoleBuffer = new ServerConsoleBuffer();
+            var notifier = new RecordingRealtimeNotifier();
+            var commands = CreateCommandService(
+                db,
+                new RecordingProcessManager(),
+                steamCmd,
+                new FixedSteamCredentialStore("steam-user", "steam-password", "12345"),
+                consoleBuffer,
+                notifier);
+
+            await commands.UpdateAsync(serverId, "test-user", CancellationToken.None);
+
+            steamCmd.LastRequest.Should().NotBeNull();
+            steamCmd.LastRequest!.LoginName.Should().Be("steam-user");
+            steamCmd.LastRequest.Password.Should().Be("steam-password");
+            steamCmd.LastRequest.SteamGuardCode.Should().Be("12345");
+
+            var refreshed = await db.GameServers.SingleAsync(x => x.Id == serverId);
+            var installation = await db.ServerInstallations.SingleAsync(x => x.GameServerId == serverId);
+            refreshed.UpdateStatus.Should().Be(ServerUpdateStatus.Current);
+            refreshed.InstalledBuildId.Should().Be("build-123");
+            installation.InstalledBuildId.Should().Be("build-123");
+            installation.ExecutablePath.Should().Be(server.ExecutablePath);
+            consoleBuffer.GetRecent(serverId, 10).Should().Contain(x => x.Line == "Success");
+            notifier.ConsoleLines.Should().ContainSingle(x => x.Line == "Success");
+
+            var execution = await db.TaskExecutions.SingleAsync(x => x.GameServerId == serverId && x.ActionKind == ScheduledActionKind.UpdateServer);
+            execution.State.Should().Be(TaskExecutionState.Succeeded);
+            execution.ResultMessage.Should().Be("SteamCMD update completed.");
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateAsync_records_failed_execution_when_steamcmd_reports_failure()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var server = await db.GameServers.SingleAsync(x => x.Id == serverId);
+            Directory.CreateDirectory(server.InstallationDirectory);
+            await File.WriteAllTextAsync(server.ExecutablePath, "");
+            var consoleBuffer = new ServerConsoleBuffer();
+
+            var commands = CreateCommandService(
+                db,
+                new RecordingProcessManager(),
+                new RecordingSteamCmdService(null) { EmitFailure = true },
+                new FixedSteamCredentialStore("anonymous", null, null),
+                consoleBuffer);
+
+            await commands.UpdateAsync(serverId, "test-user", CancellationToken.None);
+
+            var refreshed = await db.GameServers.SingleAsync(x => x.Id == serverId);
+            refreshed.UpdateStatus.Should().Be(ServerUpdateStatus.Failed);
+            refreshed.RuntimeState.Should().Be(ServerRuntimeState.Stopped);
+            consoleBuffer.GetRecent(serverId, 10).Should().Contain(x => x.IsError && x.Line.Contains("failed", StringComparison.OrdinalIgnoreCase));
+
+            var execution = await db.TaskExecutions.SingleAsync(x => x.GameServerId == serverId && x.ActionKind == ScheduledActionKind.UpdateServer);
+            execution.State.Should().Be(TaskExecutionState.Failed);
+            execution.ResultMessage.Should().Be("SteamCMD update failed.");
+            (await db.ServerEvents.AnyAsync(x => x.GameServerId == serverId && x.EventType == "UpdateFailed")).Should().BeTrue();
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task DeleteAsync_removes_managed_server_and_leaves_files_by_default()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var commands = CreateCommandService(db, new RecordingProcessManager());
+
+            await commands.DeleteAsync(serverId, "test-user", deleteFiles: false, CancellationToken.None);
+
+            (await db.GameServers.AnyAsync(x => x.Id == serverId)).Should().BeFalse();
+            (await db.ServerInstallations.AnyAsync(x => x.GameServerId == serverId)).Should().BeFalse();
+            Directory.Exists(Path.Combine(root, "server")).Should().BeTrue();
+            Directory.Exists(Path.Combine(root, "config")).Should().BeTrue();
+            (await db.AuditLogEntries.AnyAsync(x => x.Action == "DeleteServer" && x.Result == "Succeeded")).Should().BeTrue();
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    private static async Task<ApplicationDbContext> CreateDbAsync(SqliteConnection connection)
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        var db = new ApplicationDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        return db;
+    }
+
+    private static ServerCreateRequest CreateRequest(
+        string root,
+        GameKind gameKind,
+        ReleaseBranch branch,
+        string name,
+        string? password = null,
+        string? adminPassword = null,
+        int port = 2302,
+        int queryPort = 2303,
+        int rconPort = 2304) =>
+        new(
+            gameKind,
+            branch,
+            name,
+            Path.Combine(root, "server"),
+            Path.Combine(root, "steamcmd"),
+            "default",
+            Path.Combine(root, "profile"),
+            Path.Combine(root, "config"),
+            port,
+            queryPort,
+            rconPort,
+            password,
+            adminPassword,
+            32,
+            null,
+            null,
+            true,
+            true,
+            "",
+            new Dictionary<string, string>());
+
+    private static ServerCommandService CreateCommandService(
+        ApplicationDbContext db,
+        IProcessManager processManager,
+        ISteamCmdService? steamCmd = null,
+        ISteamCredentialStore? credentials = null,
+        IServerConsoleBuffer? consoleBuffer = null,
+        IRealtimeNotifier? realtimeNotifier = null)
+    {
+        var builder = new LaunchParameterBuilder();
+        var providers = new IGameServerProvider[]
+        {
+            new Arma3ServerProvider(builder),
+            new ArmaReforgerServerProvider(builder),
+            new DayZServerProvider(builder),
+            new DayZExperimentalServerProvider(builder)
+        };
+
+        return new ServerCommandService(
+            db,
+            processManager,
+            steamCmd ?? new RecordingSteamCmdService(null),
+            credentials ?? new FixedSteamCredentialStore("anonymous", null, null),
+            new GameServerProviderRegistry(providers),
+            new OperationLockManager(),
+            new AuditWriter(db),
+            consoleBuffer ?? new ServerConsoleBuffer(),
+            realtimeNotifier ?? new NoopRealtimeNotifier());
+    }
+
+    private static string CreateTempRoot() =>
+        Path.Combine(Path.GetTempPath(), "bsm-tests", Guid.NewGuid().ToString("N"));
+
+    private static void DeleteTempRoot(string root)
+    {
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private sealed class RecordingProcessManager : IProcessManager
+    {
+        public bool StartCalled { get; private set; }
+
+        public Task<ProcessSnapshot> StartAsync(ProcessStartRequest request, CancellationToken cancellationToken)
+        {
+            StartCalled = true;
+            return Task.FromResult(new ProcessSnapshot(4321, true, 0, 0, 1, DateTimeOffset.UtcNow, null));
+        }
+
+        public Task StopAsync(Guid serverId, TimeSpan gracefulTimeout, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task KillAsync(Guid serverId, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<ProcessSnapshot?> GetSnapshotAsync(GameServer server, CancellationToken cancellationToken) => Task.FromResult<ProcessSnapshot?>(null);
+    }
+
+    private sealed class RecordingSteamCmdService(string? buildId) : ISteamCmdService
+    {
+        public SteamCmdOperationRequest? LastRequest { get; private set; }
+        public bool EmitFailure { get; init; }
+
+        public async IAsyncEnumerable<SteamCmdOutput> InstallOrUpdateAsync(SteamCmdOperationRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            LastRequest = request;
+            await Task.Yield();
+            yield return EmitFailure
+                ? new SteamCmdOutput(DateTimeOffset.UtcNow, "Error: update failed", true)
+                : new SteamCmdOutput(DateTimeOffset.UtcNow, "Success", false);
+        }
+
+        public Task EnsureInstalledAsync(string steamCmdDirectory, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<string?> TryReadInstalledBuildIdAsync(string installationDirectory, int appId, CancellationToken cancellationToken) => Task.FromResult(buildId);
+    }
+
+    private sealed class FixedSteamCredentialStore(string loginName, string? password, string? steamGuardCode) : ISteamCredentialStore
+    {
+        public Task<SteamCredentials> GetAsync(CancellationToken cancellationToken) => Task.FromResult(new SteamCredentials(loginName, password));
+        public Task SetAsync(string loginName, string? password, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task SetSteamGuardCodeAsync(string? code, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<string?> ConsumeSteamGuardCodeAsync(CancellationToken cancellationToken) => Task.FromResult(steamGuardCode);
+    }
+
+    private sealed class NoopRealtimeNotifier : IRealtimeNotifier
+    {
+        public Task ServerChangedAsync(Guid serverId, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task DashboardChangedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task ConsoleLineAsync(Guid serverId, SteamCmdOutput output, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class RecordingRealtimeNotifier : IRealtimeNotifier
+    {
+        public List<SteamCmdOutput> ConsoleLines { get; } = [];
+
+        public Task ServerChangedAsync(Guid serverId, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task DashboardChangedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task ConsoleLineAsync(Guid serverId, SteamCmdOutput output, CancellationToken cancellationToken)
+        {
+            ConsoleLines.Add(output);
+            return Task.CompletedTask;
+        }
+    }
+}

@@ -21,7 +21,7 @@ Phase 1 is implemented as a working foundation:
 - Guided server creation
 - Start, stop, restart, and update command services
 - Safe process execution through `ProcessStartInfo.ArgumentList`
-- SteamCMD download/update runner with output sanitization and operation locking
+- SteamCMD download/update runner with output sanitization, operation locking, and global authenticated login settings
 - Live console buffering and SignalR hub
 - Background process monitoring and dashboard refresh
 - Structured Serilog logging

@@ -13,3 +13,5 @@ steamcmd/
 **/steamcmd/
 servers/
 **/servers/
+!src/BohemiaServerManager.Web/Components/Pages/Servers/
+!src/BohemiaServerManager.Web/Components/Pages/Servers/*.razor

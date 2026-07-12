@@ -1,0 +1,38 @@
+<MudStack Spacing="1">
+    <MudTextField T="string"
+                  Label="@Label"
+                  Value="@Value"
+                  ValueChanged="@ValueChanged"
+                  Required="true"
+                  Variant="Variant.Outlined"
+                  Margin="Margin.Dense"
+                  Adornment="Adornment.End"
+                  AdornmentIcon="@Icons.Material.Filled.Folder" />
+    <MudChip T="string" Size="Size.Small" Color="@StateColor">@StateText</MudChip>
+</MudStack>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    private string StateText
+    {
+        get
+        {
+            if (!Path.IsPathRooted(Value))
+            {
+                return "Invalid path";
+            }
+
+            return Directory.Exists(Value) ? "Existing folder" : "Will be created";
+        }
+    }
+
+    private Color StateColor => StateText switch
+    {
+        "Existing folder" => Color.Info,
+        "Will be created" => Color.Success,
+        _ => Color.Error
+    };
+}

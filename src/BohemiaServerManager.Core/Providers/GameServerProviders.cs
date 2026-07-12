@@ -4,8 +4,15 @@ using BohemiaServerManager.Core.Enums;
 
 namespace BohemiaServerManager.Core.Providers;
 
-public abstract class GameServerProviderBase(ILaunchParameterBuilder launchParameterBuilder) : IGameServerProvider
+public abstract class GameServerProviderBase : IGameServerProvider
 {
+    protected GameServerProviderBase(ILaunchParameterBuilder launchParameterBuilder)
+    {
+        LaunchParameterBuilder = launchParameterBuilder;
+    }
+
+    protected ILaunchParameterBuilder LaunchParameterBuilder { get; }
+
     public abstract GameKind GameKind { get; }
 
     public virtual bool Supports(GameDefinition definition) => definition.Kind == GameKind;
@@ -30,7 +37,7 @@ public abstract class GameServerProviderBase(ILaunchParameterBuilder launchParam
             args.Add("-profiles=" + server.ProfileDirectory);
         }
 
-        args.AddRange(launchParameterBuilder.BuildArguments(server, parameters));
+        args.AddRange(LaunchParameterBuilder.BuildArguments(server, parameters));
         return args;
     }
 
@@ -39,7 +46,7 @@ public abstract class GameServerProviderBase(ILaunchParameterBuilder launchParam
         var executable = string.IsNullOrWhiteSpace(server.ExecutablePath)
             ? GetExecutableName(server.GameDefinition ?? new GameDefinition(), windows)
             : server.ExecutablePath;
-        return launchParameterBuilder.BuildPreview(executable, BuildArguments(server, parameters), windows);
+        return LaunchParameterBuilder.BuildPreview(executable, BuildArguments(server, parameters), windows);
     }
 
     public virtual string? GetBetaBranch(GameDefinition definition) =>
@@ -74,7 +81,7 @@ public sealed class ArmaReforgerServerProvider(ILaunchParameterBuilder builder) 
             args.Add(Path.Combine(server.ConfigurationDirectory, server.ConfigurationFileName));
         }
 
-        args.AddRange(base.BuildArguments(server, parameters).Where(x => !x.StartsWith("-profiles=", StringComparison.OrdinalIgnoreCase)));
+        args.AddRange(LaunchParameterBuilder.BuildArguments(server, parameters));
         return args.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 }

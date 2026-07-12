@@ -16,9 +16,9 @@ Before restoring, stop affected game servers and keep a copy of the current data
 
 ## SteamCMD Authentication
 
-Anonymous login is used where supported. Authenticated Steam login and Steam Guard handling are represented in the SteamCMD service model, and secrets must be supplied through protected configuration or future encrypted secret storage.
+Anonymous login is used by default. Configure authenticated Steam login in the Settings page when a dedicated server app requires a Steam account. If Steam requires Steam Guard, enter the current Steam Guard code in Settings before running the next update. The code is cleared after one SteamCMD operation consumes it.
 
-Steam passwords and tokens are never written to normal logs by the SteamCMD runner.
+Steam passwords, Steam Guard codes, and tokens are never written to normal logs by the SteamCMD runner.
 
 ## Troubleshooting
 

@@ -22,7 +22,7 @@ public sealed class SteamCmdServiceTests
 
         try
         {
-            var service = new SteamCmdService(new OperationLockManager(), NullLogger<SteamCmdService>.Instance);
+            var service = new SteamCmdService(NullLogger<SteamCmdService>.Instance);
 
             var buildId = await service.TryReadInstalledBuildIdAsync(root, 233780, CancellationToken.None);
 

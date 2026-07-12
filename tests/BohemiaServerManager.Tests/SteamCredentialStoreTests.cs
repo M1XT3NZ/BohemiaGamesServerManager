@@ -1,0 +1,82 @@
+using System.Text;
+using BohemiaServerManager.Infrastructure.Data;
+using BohemiaServerManager.Infrastructure.Services;
+using FluentAssertions;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+namespace BohemiaServerManager.Tests;
+
+public sealed class SteamCredentialStoreTests
+{
+    [Fact]
+    public async Task SetAsync_stores_login_and_protected_password_per_server()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        await using var db = new ApplicationDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var store = new SteamCredentialStore(db, new PrefixDataProtectionProvider());
+
+        await store.SetAsync("steam-user", "secret-password", CancellationToken.None);
+        var credentials = await store.GetAsync(CancellationToken.None);
+
+        credentials.LoginName.Should().Be("steam-user");
+        credentials.Password.Should().Be("secret-password");
+        db.ApplicationSettings.Single(x => x.Key.EndsWith(":password")).Value.Should().NotBe("secret-password");
+    }
+
+    [Fact]
+    public async Task ConsumeSteamGuardCodeAsync_returns_code_once_and_removes_it()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        await using var db = new ApplicationDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var store = new SteamCredentialStore(db, new PrefixDataProtectionProvider());
+
+        await store.SetSteamGuardCodeAsync("A1B2C", CancellationToken.None);
+
+        var first = await store.ConsumeSteamGuardCodeAsync(CancellationToken.None);
+        var second = await store.ConsumeSteamGuardCodeAsync(CancellationToken.None);
+
+        first.Should().Be("A1B2C");
+        second.Should().BeNull();
+        db.ApplicationSettings.Should().NotContain(x => x.Key.Contains("steamguard", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private sealed class PrefixDataProtectionProvider : IDataProtectionProvider
+    {
+        public IDataProtector CreateProtector(string purpose) => new PrefixDataProtector();
+    }
+
+    private sealed class PrefixDataProtector : IDataProtector
+    {
+        public IDataProtector CreateProtector(string purpose) => this;
+
+        public byte[] Protect(byte[] plaintext)
+        {
+            var protectedText = "protected:" + Encoding.UTF8.GetString(plaintext);
+            return Encoding.UTF8.GetBytes(protectedText);
+        }
+
+        public byte[] Unprotect(byte[] protectedData)
+        {
+            var protectedText = Encoding.UTF8.GetString(protectedData);
+            return Encoding.UTF8.GetBytes(protectedText["protected:".Length..]);
+        }
+    }
+}
