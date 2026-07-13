@@ -1,0 +1,212 @@
+@page "/operations"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "ViewServers")]
+@inject ApplicationDbContext DbContext
+@inject IServerCommandService Commands
+@inject ServerModService ModService
+@inject ISnackbar Snackbar
+
+<PageTitle>Operations</PageTitle>
+
+<MudStack Spacing="3">
+    <MudStack Row AlignItems="AlignItems.Center">
+        <MudStack Spacing="0">
+            <MudText Typo="Typo.h4">Operations</MudText>
+            <MudText Typo="Typo.caption">Persistent update timelines and retry actions.</MudText>
+        </MudStack>
+        <MudSpacer />
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadAsync">Refresh</MudButton>
+    </MudStack>
+
+    @if (_operations.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info">No operations recorded.</MudAlert>
+    }
+    else
+    {
+        <MudExpansionPanels MultiExpansion="true">
+            @foreach (var operation in _operations)
+            {
+                var currentStage = GetCurrentStage(operation);
+                var failure = GetFailure(operation);
+                <MudExpansionPanel>
+                    <TitleContent>
+                        <MudGrid>
+                            <MudItem xs="12" md="3">
+                                <MudStack Spacing="0">
+                                    <MudText Typo="Typo.subtitle2">@operation.ActionKind</MudText>
+                                    <MudText Typo="Typo.caption">@(operation.GameServer?.Name ?? "Server deleted")</MudText>
+                                </MudStack>
+                            </MudItem>
+                            <MudItem xs="6" md="2">
+                                <MudChip T="string" Size="Size.Small" Color="@GetTaskColor(operation.State)">@operation.State</MudChip>
+                            </MudItem>
+                            <MudItem xs="6" md="2">
+                                <MudText Typo="Typo.caption">Current stage</MudText>
+                                <MudText Typo="Typo.body2">@(currentStage is null ? "-" : GetStageName(currentStage.StageKind))</MudText>
+                            </MudItem>
+                            <MudItem xs="6" md="2">
+                                <MudText Typo="Typo.caption">Duration</MudText>
+                                <MudText Typo="Typo.body2">@FormatDuration(operation.StartedAt, operation.FinishedAt)</MudText>
+                            </MudItem>
+                            <MudItem xs="6" md="3">
+                                <MudStack Row AlignItems="AlignItems.Center" Justify="Justify.FlexEnd">
+                                    @if (operation.State is TaskExecutionState.Running or TaskExecutionState.Queued)
+                                    {
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Cancel" OnClick="@(() => CancelAsync(operation))">Cancel</MudButton>
+                                    }
+                                    else if (CanRetry(operation))
+                                    {
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info" StartIcon="@Icons.Material.Filled.Replay" OnClick="@(() => RetryAsync(operation))">Retry</MudButton>
+                                    }
+                                </MudStack>
+                            </MudItem>
+                        </MudGrid>
+                    </TitleContent>
+                    <ChildContent>
+                        <MudStack Spacing="2">
+                            @if (!string.IsNullOrWhiteSpace(failure))
+                            {
+                                <MudAlert Severity="Severity.Error" Dense="true">@failure</MudAlert>
+                            }
+                            <MudText Typo="Typo.body2">@operation.ResultMessage</MudText>
+                            <MudTable Items="@operation.Stages.OrderBy(x => x.SortOrder)" Dense="true" Hover="true" Elevation="0">
+                                <HeaderContent>
+                                    <MudTh>Stage</MudTh>
+                                    <MudTh>State</MudTh>
+                                    <MudTh>Started</MudTh>
+                                    <MudTh>Duration</MudTh>
+                                    <MudTh>Message</MudTh>
+                                </HeaderContent>
+                                <RowTemplate>
+                                    <MudTd>@GetStageName(context.StageKind)</MudTd>
+                                    <MudTd><MudChip T="string" Size="Size.Small" Color="@GetTaskColor(context.State)">@context.State</MudChip></MudTd>
+                                    <MudTd>@(context.StartedAt?.ToLocalTime().ToString("g") ?? "-")</MudTd>
+                                    <MudTd>@FormatDuration(context.StartedAt, context.FinishedAt)</MudTd>
+                                    <MudTd>@(string.IsNullOrWhiteSpace(context.FailureMessage) ? context.Message : context.FailureMessage)</MudTd>
+                                </RowTemplate>
+                            </MudTable>
+                        </MudStack>
+                    </ChildContent>
+                </MudExpansionPanel>
+            }
+        </MudExpansionPanels>
+    }
+</MudStack>
+
+@code {
+    private List<TaskExecution> _operations = [];
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _operations = await DbContext.TaskExecutions
+            .Include(x => x.GameServer)
+            .Include(x => x.Stages)
+            .Where(x => x.ActionKind == ScheduledActionKind.UpdateServer || x.ActionKind == ScheduledActionKind.UpdateMods)
+            .OrderByDescending(x => x.FinishedAt ?? x.StartedAt)
+            .Take(30)
+            .ToListAsync();
+    }
+
+    private async Task RetryAsync(TaskExecution operation)
+    {
+        if (operation.GameServerId is not { } serverId)
+        {
+            return;
+        }
+
+        try
+        {
+            if (operation.ActionKind == ScheduledActionKind.UpdateMods)
+            {
+                await ModService.StartUpdateEnabledModsAsync(serverId, null, CancellationToken.None);
+                Snackbar.Add("Workshop mod update started.", Severity.Info);
+            }
+            else if (operation.ActionKind == ScheduledActionKind.UpdateServer)
+            {
+                await Commands.UpdateAsync(serverId, null, CancellationToken.None);
+                Snackbar.Add("Server update completed.", Severity.Success);
+            }
+
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task CancelAsync(TaskExecution operation)
+    {
+        if (operation.GameServerId is not { } serverId)
+        {
+            return;
+        }
+
+        try
+        {
+            var cancelled = await Commands.CancelUpdateAsync(serverId, null, CancellationToken.None);
+            Snackbar.Add(cancelled ? "Cancellation requested." : "No running operation was found.", cancelled ? Severity.Warning : Severity.Info);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private static bool CanRetry(TaskExecution operation) =>
+        operation.GameServerId is not null
+        && operation.ActionKind is ScheduledActionKind.UpdateServer or ScheduledActionKind.UpdateMods
+        && operation.State is TaskExecutionState.Failed or TaskExecutionState.Cancelled;
+
+    private static TaskExecutionStage? GetCurrentStage(TaskExecution operation) =>
+        operation.Stages
+            .OrderBy(x => x.SortOrder)
+            .FirstOrDefault(x => x.State == TaskExecutionState.Running)
+        ?? operation.Stages
+            .OrderByDescending(x => x.FinishedAt ?? x.StartedAt ?? x.CreatedAt)
+            .FirstOrDefault(x => x.State != TaskExecutionState.Skipped);
+
+    private static string? GetFailure(TaskExecution operation) =>
+        operation.Stages
+            .OrderBy(x => x.SortOrder)
+            .Select(x => x.FailureMessage)
+            .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+
+    private static Color GetTaskColor(TaskExecutionState state) => state switch
+    {
+        TaskExecutionState.Succeeded => Color.Success,
+        TaskExecutionState.Running or TaskExecutionState.Queued => Color.Info,
+        TaskExecutionState.Failed => Color.Error,
+        TaskExecutionState.Cancelled => Color.Warning,
+        TaskExecutionState.Skipped => Color.Default,
+        _ => Color.Default
+    };
+
+    private static string GetStageName(OperationStageKind stage) => stage switch
+    {
+        OperationStageKind.SteamLogin => "Steam login",
+        OperationStageKind.ServerFileUpdate => "Server file update",
+        OperationStageKind.WorkshopBatchUpdate => "Workshop batch update",
+        OperationStageKind.KeySync => "Key sync",
+        OperationStageKind.ConfigValidation => "Config validation",
+        OperationStageKind.Restart => "Restart",
+        _ => stage.ToString()
+    };
+
+    private static string FormatDuration(DateTimeOffset? startedAt, DateTimeOffset? finishedAt)
+    {
+        if (startedAt is null)
+        {
+            return "-";
+        }
+
+        var duration = (finishedAt ?? DateTimeOffset.UtcNow) - startedAt.Value;
+        return duration.TotalHours >= 1
+            ? duration.ToString(@"h\:mm\:ss")
+            : duration.ToString(@"m\:ss");
+    }
+}

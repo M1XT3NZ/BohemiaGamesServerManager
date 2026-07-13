@@ -25,6 +25,21 @@ public sealed class TaskExecution : BaseEntity
     public DateTimeOffset StartedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? FinishedAt { get; set; }
     public string ResultMessage { get; set; } = "";
+    public ICollection<TaskExecutionStage> Stages { get; set; } = [];
+}
+
+public sealed class TaskExecutionStage : BaseEntity
+{
+    public Guid TaskExecutionId { get; set; }
+    public TaskExecution? TaskExecution { get; set; }
+    public OperationStageKind StageKind { get; set; }
+    public TaskExecutionState State { get; set; } = TaskExecutionState.Queued;
+    public int SortOrder { get; set; }
+    public DateTimeOffset? StartedAt { get; set; }
+    public DateTimeOffset? FinishedAt { get; set; }
+    public string Message { get; set; } = "";
+    public string FailureMessage { get; set; } = "";
+    public string RetryAction { get; set; } = "";
 }
 
 public sealed class BackupDefinition : BaseEntity

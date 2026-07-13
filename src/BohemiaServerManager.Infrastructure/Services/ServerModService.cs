@@ -4,6 +4,7 @@ using BohemiaServerManager.Core.Abstractions;
 using BohemiaServerManager.Core.Models;
 using BohemiaServerManager.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using System.Text.RegularExpressions;
 
 namespace BohemiaServerManager.Infrastructure.Services;
@@ -15,7 +16,10 @@ public sealed class ServerModService(
     IServerConsoleBuffer consoleBuffer,
     IRealtimeNotifier realtimeNotifier,
     IWorkshopCollectionResolver collectionResolver,
-    IOperationLockManager locks)
+    IOperationLockManager locks,
+    IServiceScopeFactory? scopeFactory = null,
+    UpdateOperationCoordinator? updateCoordinator = null,
+    OperationTimelineService? operationTimeline = null)
 {
     public async Task<ServerModPresetModel> GetAsync(Guid serverId, CancellationToken cancellationToken)
     {
@@ -200,6 +204,15 @@ public sealed class ServerModService(
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    public Task<Guid> StartUpdateModAsync(Guid serverId, Guid entryId, string? userId, CancellationToken cancellationToken) =>
+        StartQueuedModUpdateAsync(serverId, entryId, retryFailedOnly: false, userId, cancellationToken);
+
+    public Task<Guid> StartUpdateEnabledModsAsync(Guid serverId, string? userId, CancellationToken cancellationToken) =>
+        StartQueuedModUpdateAsync(serverId, entryId: null, retryFailedOnly: false, userId, cancellationToken);
+
+    public Task<Guid> StartUpdateFailedModsAsync(Guid serverId, string? userId, CancellationToken cancellationToken) =>
+        StartQueuedModUpdateAsync(serverId, entryId: null, retryFailedOnly: true, userId, cancellationToken);
+
     public async Task UpdateModAsync(Guid serverId, Guid entryId, CancellationToken cancellationToken)
     {
         using var serverLock = await locks.AcquireServerLockAsync(serverId, "update-mod", cancellationToken);
@@ -248,6 +261,122 @@ public sealed class ServerModService(
         return failedEntries.Length;
     }
 
+    private async Task<Guid> StartQueuedModUpdateAsync(
+        Guid serverId,
+        Guid? entryId,
+        bool retryFailedOnly,
+        string? userId,
+        CancellationToken cancellationToken)
+    {
+        if (scopeFactory is null || updateCoordinator is null || operationTimeline is null)
+        {
+            throw new InvalidOperationException("Durable Workshop update operations are not available.");
+        }
+
+        var operationToken = updateCoordinator.Begin(serverId);
+        try
+        {
+            var execution = await operationTimeline.CreateAsync(
+                serverId,
+                ScheduledActionKind.UpdateMods,
+                "Workshop mod update queued.",
+                cancellationToken);
+
+            _ = Task.Run(
+                () => RunQueuedModUpdateAsync(serverId, execution.Id, entryId, retryFailedOnly, userId, operationToken),
+                CancellationToken.None);
+
+            return execution.Id;
+        }
+        catch
+        {
+            updateCoordinator.Complete(serverId);
+            throw;
+        }
+    }
+
+    private async Task RunQueuedModUpdateAsync(
+        Guid serverId,
+        Guid executionId,
+        Guid? entryId,
+        bool retryFailedOnly,
+        string? userId,
+        CancellationToken operationToken)
+    {
+        await using var scope = scopeFactory!.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<ServerModService>();
+        await service.ExecuteQueuedModUpdateAsync(serverId, executionId, entryId, retryFailedOnly, userId, operationToken);
+    }
+
+    private async Task ExecuteQueuedModUpdateAsync(
+        Guid serverId,
+        Guid executionId,
+        Guid? entryId,
+        bool retryFailedOnly,
+        string? userId,
+        CancellationToken operationToken)
+    {
+        if (updateCoordinator is null || operationTimeline is null)
+        {
+            throw new InvalidOperationException("Durable Workshop update operations are not available.");
+        }
+
+        try
+        {
+            using var serverLock = await locks.AcquireServerLockAsync(serverId, "update-mods", operationToken);
+            await operationTimeline.SkipStageAsync(executionId, OperationStageKind.ServerFileUpdate, "No server file update requested.", CancellationToken.None);
+            await operationTimeline.SkipStageAsync(executionId, OperationStageKind.ConfigValidation, "No configuration validation requested.", CancellationToken.None);
+            await operationTimeline.SkipStageAsync(executionId, OperationStageKind.Restart, "No restart requested.", CancellationToken.None);
+
+            var server = await LoadServerWithDefinitionAsync(serverId, operationToken);
+            var entries = await ResolveEntriesForQueuedUpdateAsync(serverId, entryId, retryFailedOnly, operationToken);
+            var result = await DownloadAndUpdateEntriesAsync(server, entries, operationToken, executionId);
+            await dbContext.SaveChangesAsync(CancellationToken.None);
+
+            await operationTimeline.StartStageAsync(executionId, OperationStageKind.KeySync, "Synchronizing Workshop keys.", CancellationToken.None);
+            var copiedKeys = await SyncKeysAsync(serverId, CancellationToken.None);
+            await operationTimeline.CompleteStageAsync(executionId, OperationStageKind.KeySync, $"Synchronized {copiedKeys} key file(s).", CancellationToken.None);
+
+            var state = result.FailedCount == 0 ? TaskExecutionState.Succeeded : TaskExecutionState.Failed;
+            var message = result.FailedCount == 0
+                ? $"Updated {result.UpdatedCount} Workshop item(s)."
+                : $"Updated {result.UpdatedCount} Workshop item(s); {result.FailedCount} failed.";
+            await operationTimeline.FinishAsync(executionId, state, message, CancellationToken.None);
+            dbContext.ServerEvents.Add(new ServerEvent
+            {
+                GameServerId = serverId,
+                EventType = state == TaskExecutionState.Succeeded ? "ModUpdateCompleted" : "ModUpdateFailed",
+                Severity = state == TaskExecutionState.Succeeded ? "Information" : "Error",
+                Message = message
+            });
+            await dbContext.SaveChangesAsync(CancellationToken.None);
+            await realtimeNotifier.ServerChangedAsync(serverId, CancellationToken.None);
+        }
+        catch (OperationCanceledException)
+        {
+            await operationTimeline.FinishAsync(executionId, TaskExecutionState.Cancelled, "Workshop mod update cancelled.", CancellationToken.None);
+            await realtimeNotifier.ServerChangedAsync(serverId, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            await operationTimeline.FailRunningStageAsync(executionId, ex.Message, CancellationToken.None);
+            await operationTimeline.FinishAsync(executionId, TaskExecutionState.Failed, ex.Message, CancellationToken.None);
+            dbContext.ServerEvents.Add(new ServerEvent
+            {
+                GameServerId = serverId,
+                EventType = "ModUpdateFailed",
+                Severity = "Error",
+                Message = ex.Message
+            });
+            await dbContext.SaveChangesAsync(CancellationToken.None);
+            await realtimeNotifier.ServerChangedAsync(serverId, CancellationToken.None);
+        }
+        finally
+        {
+            updateCoordinator.Complete(serverId);
+        }
+    }
+
     public async Task<int> SyncKeysAsync(Guid serverId, CancellationToken cancellationToken)
     {
         var server = await LoadServerWithModsAsync(serverId, cancellationToken);
@@ -284,7 +413,44 @@ public sealed class ServerModService(
         return copied;
     }
 
-    private async Task DownloadAndUpdateEntriesAsync(GameServer server, IReadOnlyList<ModPresetEntry> entries, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<ModPresetEntry>> ResolveEntriesForQueuedUpdateAsync(
+        Guid serverId,
+        Guid? entryId,
+        bool retryFailedOnly,
+        CancellationToken cancellationToken)
+    {
+        if (entryId is not null)
+        {
+            var entry = await dbContext.ModPresetEntries
+                .Include(x => x.WorkshopMod)
+                .FirstOrDefaultAsync(x => x.Id == entryId.Value, cancellationToken)
+                ?? throw new InvalidOperationException("Mod entry was not found.");
+            return [entry];
+        }
+
+        var preset = await EnsurePresetAsync(serverId, cancellationToken);
+        var entries = await dbContext.ModPresetEntries
+            .Include(x => x.WorkshopMod)
+            .Where(x => x.ModPresetId == preset.Id && x.IsEnabled)
+            .OrderBy(x => x.SortOrder)
+            .ToListAsync(cancellationToken);
+
+        if (!retryFailedOnly)
+        {
+            return entries;
+        }
+
+        var updateEvents = await GetModUpdateEventsAsync(serverId, cancellationToken);
+        return entries
+            .Where(x => GetUpdateState(x.WorkshopMod, updateEvents).State == WorkshopModUpdateState.Failed)
+            .ToArray();
+    }
+
+    private async Task<WorkshopUpdateResult> DownloadAndUpdateEntriesAsync(
+        GameServer server,
+        IReadOnlyList<ModPresetEntry> entries,
+        CancellationToken cancellationToken,
+        Guid? executionId = null)
     {
         if (server.GameDefinition?.SteamWorkshopAppId is null)
         {
@@ -298,13 +464,33 @@ public sealed class ServerModService(
             .ToArray();
         if (mods.Length == 0)
         {
-            return;
+            if (executionId is not null && operationTimeline is not null)
+            {
+                await operationTimeline.SkipStageAsync(executionId.Value, OperationStageKind.SteamLogin, "No Workshop items need updating.", cancellationToken);
+                await operationTimeline.SkipStageAsync(executionId.Value, OperationStageKind.WorkshopBatchUpdate, "No Workshop items need updating.", cancellationToken);
+            }
+
+            return new WorkshopUpdateResult(0, 0);
+        }
+
+        if (executionId is not null && operationTimeline is not null)
+        {
+            await operationTimeline.StartStageAsync(executionId.Value, OperationStageKind.SteamLogin, "Preparing SteamCMD login.", cancellationToken);
         }
 
         var credentials = await steamCredentialStore.GetAsync(cancellationToken);
         var steamGuardCode = await steamCredentialStore.ConsumeSteamGuardCodeAsync(cancellationToken);
         var steamSession = await steamCredentialStore.GetSessionStatusAsync(cancellationToken);
         var preferCachedLogin = ShouldUseCachedSteamLogin(credentials, steamGuardCode, steamSession, server.SteamCmdDirectory);
+        if (executionId is not null && operationTimeline is not null)
+        {
+            await operationTimeline.CompleteStageAsync(
+                executionId.Value,
+                OperationStageKind.SteamLogin,
+                preferCachedLogin ? "Using cached Steam login." : $"Using Steam login {credentials.LoginName}.",
+                cancellationToken);
+        }
+
         var request = new SteamCmdWorkshopBatchRequest(
             server.Id,
             server.SteamCmdDirectory,
@@ -320,6 +506,11 @@ public sealed class ServerModService(
         var failed = false;
         var steamGuardRequired = false;
         var failedWorkshopIds = new HashSet<string>(StringComparer.Ordinal);
+        if (executionId is not null && operationTimeline is not null)
+        {
+            await operationTimeline.StartStageAsync(executionId.Value, OperationStageKind.WorkshopBatchUpdate, $"Updating {mods.Length} Workshop item(s).", cancellationToken);
+        }
+
         await foreach (var output in steamCmdService.DownloadWorkshopItemsAsync(request, cancellationToken))
         {
             consoleBuffer.Append(server.Id, output.Line, output.IsError);
@@ -336,6 +527,14 @@ public sealed class ServerModService(
                 {
                     steamGuardRequired = true;
                     await steamCredentialStore.InvalidateSessionAsync(cancellationToken);
+                    if (executionId is not null && operationTimeline is not null)
+                    {
+                        await operationTimeline.FailStageAsync(
+                            executionId.Value,
+                            OperationStageKind.SteamLogin,
+                            "Steam Guard code required. Save a code in Settings and retry the update.",
+                            cancellationToken);
+                    }
                 }
             }
         }
@@ -377,6 +576,22 @@ public sealed class ServerModService(
                 Message = $"Workshop item {mod.WorkshopId} was updated."
             });
         }
+
+        var failedCount = failedWorkshopIds.Count;
+        var updatedCount = mods.Length - failedCount;
+        if (executionId is not null && operationTimeline is not null)
+        {
+            if (failedCount > 0)
+            {
+                await operationTimeline.FailStageAsync(executionId.Value, OperationStageKind.WorkshopBatchUpdate, $"{failedCount} Workshop item(s) failed to update.", cancellationToken);
+            }
+            else
+            {
+                await operationTimeline.CompleteStageAsync(executionId.Value, OperationStageKind.WorkshopBatchUpdate, $"Updated {updatedCount} Workshop item(s).", cancellationToken);
+            }
+        }
+
+        return new WorkshopUpdateResult(updatedCount, failedCount);
     }
 
     private async Task<ModPreset> EnsurePresetAsync(Guid serverId, CancellationToken cancellationToken)
@@ -532,4 +747,6 @@ public sealed class ServerModService(
         && string.Equals(session.LoginName, credentials.LoginName, StringComparison.OrdinalIgnoreCase)
         && !string.IsNullOrWhiteSpace(session.SteamCmdDirectory)
         && string.Equals(Path.GetFullPath(session.SteamCmdDirectory), Path.GetFullPath(steamCmdDirectory), StringComparison.OrdinalIgnoreCase);
+
+    private sealed record WorkshopUpdateResult(int UpdatedCount, int FailedCount);
 }

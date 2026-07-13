@@ -62,7 +62,18 @@ public enum TaskExecutionState
     Running = 2,
     Succeeded = 3,
     Failed = 4,
-    Cancelled = 5
+    Cancelled = 5,
+    Skipped = 6
+}
+
+public enum OperationStageKind
+{
+    SteamLogin = 1,
+    ServerFileUpdate = 2,
+    WorkshopBatchUpdate = 3,
+    KeySync = 4,
+    ConfigValidation = 5,
+    Restart = 6
 }
 
 public enum ProfileKind

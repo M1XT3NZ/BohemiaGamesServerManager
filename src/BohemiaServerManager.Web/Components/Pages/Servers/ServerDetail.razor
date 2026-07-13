@@ -207,15 +207,35 @@ else
                                         <div class="@(line.IsError ? "mud-error-text" : "")">[@line.Timestamp.ToLocalTime().ToString("HH:mm:ss")] @line.Line</div>
                                     </Virtualize>
                                 </MudPaper>
-                                <MudTable Items="_taskExecutions.Where(x => x.ActionKind == ScheduledActionKind.UpdateServer).Take(8)" Dense="true" Hover="true" Elevation="0">
+                                <MudText Typo="Typo.subtitle2">Current Operation Timeline</MudText>
+                                <MudTable Items="@((_latestOperation?.Stages ?? []).OrderBy(x => x.SortOrder))" Dense="true" Hover="true" Elevation="0">
+                                    <HeaderContent>
+                                        <MudTh>Stage</MudTh>
+                                        <MudTh>State</MudTh>
+                                        <MudTh>Duration</MudTh>
+                                        <MudTh>Message</MudTh>
+                                    </HeaderContent>
+                                    <RowTemplate>
+                                        <MudTd>@GetStageName(context.StageKind)</MudTd>
+                                        <MudTd><MudChip T="string" Size="Size.Small" Color="@GetTaskColor(context.State)">@context.State</MudChip></MudTd>
+                                        <MudTd>@FormatDuration(context.StartedAt, context.FinishedAt)</MudTd>
+                                        <MudTd>@(string.IsNullOrWhiteSpace(context.FailureMessage) ? context.Message : context.FailureMessage)</MudTd>
+                                    </RowTemplate>
+                                    <NoRecordsContent><MudText Typo="Typo.body2">No operation timeline recorded.</MudText></NoRecordsContent>
+                                </MudTable>
+                                <MudTable Items="_taskExecutions.Where(x => x.ActionKind == ScheduledActionKind.UpdateServer || x.ActionKind == ScheduledActionKind.UpdateMods).Take(8)" Dense="true" Hover="true" Elevation="0">
                                     <HeaderContent>
                                         <MudTh>State</MudTh>
+                                        <MudTh>Action</MudTh>
                                         <MudTh>Started</MudTh>
+                                        <MudTh>Duration</MudTh>
                                         <MudTh>Result</MudTh>
                                     </HeaderContent>
                                     <RowTemplate>
                                         <MudTd><MudChip T="string" Size="Size.Small" Color="@GetTaskColor(context.State)">@context.State</MudChip></MudTd>
+                                        <MudTd>@context.ActionKind</MudTd>
                                         <MudTd>@context.StartedAt.ToLocalTime().ToString("g")</MudTd>
+                                        <MudTd>@FormatDuration(context.StartedAt, context.FinishedAt)</MudTd>
                                         <MudTd>@context.ResultMessage</MudTd>
                                     </RowTemplate>
                                     <NoRecordsContent><MudText Typo="Typo.body2">No update history.</MudText></NoRecordsContent>
@@ -388,12 +408,12 @@ else
                                 <MudStack Row AlignItems="AlignItems.Center">
                                     <MudText Typo="Typo.h6">@(_modPreset?.PresetName ?? "Mods")</MudText>
                                     <MudSpacer />
-                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Replay" Disabled="@(!HasFailedMods || _updatingMods)" OnClick="RetryFailedModsAsync">Retry Failed</MudButton>
-                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.SystemUpdateAlt" Disabled="@_updatingMods" OnClick="UpdateEnabledModsAsync">Update Enabled</MudButton>
+                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Replay" Disabled="@(!HasFailedMods || HasRunningWorkshopUpdate)" OnClick="RetryFailedModsAsync">Retry Failed</MudButton>
+                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.SystemUpdateAlt" Disabled="@HasRunningWorkshopUpdate" OnClick="UpdateEnabledModsAsync">Update Enabled</MudButton>
                                     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.VpnKey" OnClick="SyncModKeysAsync">Sync Keys</MudButton>
                                     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadModsAsync">Refresh</MudButton>
                                 </MudStack>
-                                @if (_updatingMods)
+                                @if (HasRunningWorkshopUpdate)
                                 {
                                     <MudProgressLinear Indeterminate="true" Color="Color.Info" />
                                 }
@@ -440,7 +460,7 @@ else
                                             </MudStack>
                                         </MudTd>
                                         <MudTd>
-                                            <MudIconButton Icon="@Icons.Material.Filled.SystemUpdateAlt" Color="Color.Info" Size="Size.Small" Disabled="@_updatingMods" OnClick="@(() => UpdateModAsync(context.EntryId))" />
+                                            <MudIconButton Icon="@Icons.Material.Filled.SystemUpdateAlt" Color="Color.Info" Size="Size.Small" Disabled="@HasRunningWorkshopUpdate" OnClick="@(() => UpdateModAsync(context.EntryId))" />
                                             @if (!string.IsNullOrWhiteSpace(context.LastUpdateMessage))
                                             {
                                                 <MudTooltip Text="Copy last update message">
@@ -467,11 +487,13 @@ else
                                     <MudTh>Action</MudTh>
                                     <MudTh>State</MudTh>
                                     <MudTh>Finished</MudTh>
+                                    <MudTh>Duration</MudTh>
                                 </HeaderContent>
                                 <RowTemplate>
                                     <MudTd>@context.ActionKind</MudTd>
                                     <MudTd><MudChip T="string" Size="Size.Small" Color="@GetTaskColor(context.State)">@context.State</MudChip></MudTd>
                                     <MudTd>@((context.FinishedAt ?? context.StartedAt).ToLocalTime().ToString("g"))</MudTd>
+                                    <MudTd>@FormatDuration(context.StartedAt, context.FinishedAt)</MudTd>
                                 </RowTemplate>
                                 <NoRecordsContent>
                                     <MudText Typo="Typo.body2">No operations recorded.</MudText>
@@ -519,6 +541,7 @@ else
     private List<TaskExecution> _taskExecutions = [];
     private List<ServerEvent> _events = [];
     private TaskExecution? _latestUpdate;
+    private TaskExecution? _latestOperation;
     private bool _confirmDelete;
     private string _deleteConfirmation = "";
     private bool _confirmConfigReset;
@@ -536,7 +559,6 @@ else
     private string _collectionIdOrUrl = "";
     private bool _newModServerSide;
     private bool _newModClientSide = true;
-    private bool _updatingMods;
     private ServerMetric? _latestMetric;
     private string _globalSteamCmdDirectory = "";
 
@@ -550,6 +572,7 @@ else
     private bool IsReforger => _server?.GameDefinition?.Kind == GameKind.ArmaReforger;
     private bool SupportsConfigQueryPort => _server?.GameDefinition?.Kind is GameKind.ArmaReforger or GameKind.DayZ or GameKind.DayZExperimental;
     private bool HasFailedMods => _modPreset?.Entries.Any(x => x.UpdateState == WorkshopModUpdateState.Failed) == true;
+    private bool HasRunningWorkshopUpdate => _taskExecutions.Any(x => x.ActionKind == ScheduledActionKind.UpdateMods && x.State is TaskExecutionState.Queued or TaskExecutionState.Running);
     private bool UsesGlobalSteamCmd => _server is not null
         && !string.IsNullOrWhiteSpace(_globalSteamCmdDirectory)
         && string.Equals(Path.GetFullPath(_server.SteamCmdDirectory), Path.GetFullPath(_globalSteamCmdDirectory), StringComparison.OrdinalIgnoreCase);
@@ -568,6 +591,7 @@ else
     private async Task LoadAsync()
     {
         _server = await DbContext.GameServers
+            .AsSplitQuery()
             .Include(x => x.GameDefinition)
             .Include(x => x.LaunchParameters)
             .Include(x => x.Metrics)
@@ -618,12 +642,16 @@ else
 
     private async Task LoadHistoryAsync()
     {
-        var taskRows = await DbContext.TaskExecutions.Where(x => x.GameServerId == Id).ToListAsync();
+        var taskRows = await DbContext.TaskExecutions
+            .Include(x => x.Stages)
+            .Where(x => x.GameServerId == Id)
+            .ToListAsync();
         _taskExecutions = taskRows
             .OrderByDescending(x => x.FinishedAt ?? x.StartedAt)
             .Take(10)
             .ToList();
         _latestUpdate = _taskExecutions.FirstOrDefault(x => x.ActionKind == ScheduledActionKind.UpdateServer);
+        _latestOperation = _taskExecutions.FirstOrDefault(x => x.ActionKind is ScheduledActionKind.UpdateServer or ScheduledActionKind.UpdateMods);
 
         var eventRows = await DbContext.ServerEvents.Where(x => x.GameServerId == Id).ToListAsync();
         _events = eventRows
@@ -955,19 +983,13 @@ else
     {
         try
         {
-            _updatingMods = true;
-            await InvokeAsync(StateHasChanged);
-            await ModService.UpdateModAsync(Id, entryId, CancellationToken.None);
-            Snackbar.Add("Mod update completed.", Severity.Success);
+            await ModService.StartUpdateModAsync(Id, entryId, null, CancellationToken.None);
+            Snackbar.Add("Mod update started.", Severity.Info);
             await LoadAsync();
         }
         catch (Exception ex)
         {
             Snackbar.Add(ex.Message, Severity.Error);
-        }
-        finally
-        {
-            _updatingMods = false;
         }
     }
 
@@ -975,19 +997,13 @@ else
     {
         try
         {
-            _updatingMods = true;
-            await InvokeAsync(StateHasChanged);
-            await ModService.UpdateEnabledModsAsync(Id, CancellationToken.None);
-            Snackbar.Add("Enabled mod updates completed.", Severity.Success);
+            await ModService.StartUpdateEnabledModsAsync(Id, null, CancellationToken.None);
+            Snackbar.Add("Enabled mod update started.", Severity.Info);
             await LoadAsync();
         }
         catch (Exception ex)
         {
             Snackbar.Add(ex.Message, Severity.Error);
-        }
-        finally
-        {
-            _updatingMods = false;
         }
     }
 
@@ -995,19 +1011,13 @@ else
     {
         try
         {
-            _updatingMods = true;
-            await InvokeAsync(StateHasChanged);
-            var count = await ModService.UpdateFailedModsAsync(Id, CancellationToken.None);
-            Snackbar.Add(count == 0 ? "No failed mods need retrying." : $"Retried {count} failed mod(s).", count == 0 ? Severity.Info : Severity.Success);
+            await ModService.StartUpdateFailedModsAsync(Id, null, CancellationToken.None);
+            Snackbar.Add("Failed mod retry started.", Severity.Info);
             await LoadAsync();
         }
         catch (Exception ex)
         {
             Snackbar.Add(ex.Message, Severity.Error);
-        }
-        finally
-        {
-            _updatingMods = false;
         }
     }
 
@@ -1082,8 +1092,33 @@ else
         TaskExecutionState.Running or TaskExecutionState.Queued => Color.Info,
         TaskExecutionState.Failed => Color.Error,
         TaskExecutionState.Cancelled => Color.Warning,
+        TaskExecutionState.Skipped => Color.Default,
         _ => Color.Default
     };
+
+    private static string GetStageName(OperationStageKind stage) => stage switch
+    {
+        OperationStageKind.SteamLogin => "Steam login",
+        OperationStageKind.ServerFileUpdate => "Server file update",
+        OperationStageKind.WorkshopBatchUpdate => "Workshop batch update",
+        OperationStageKind.KeySync => "Key sync",
+        OperationStageKind.ConfigValidation => "Config validation",
+        OperationStageKind.Restart => "Restart",
+        _ => stage.ToString()
+    };
+
+    private static string FormatDuration(DateTimeOffset? startedAt, DateTimeOffset? finishedAt)
+    {
+        if (startedAt is null)
+        {
+            return "-";
+        }
+
+        var duration = (finishedAt ?? DateTimeOffset.UtcNow) - startedAt.Value;
+        return duration.TotalHours >= 1
+            ? duration.ToString(@"h\:mm\:ss")
+            : duration.ToString(@"m\:ss");
+    }
 
     private static Color GetModStatusColor(WorkshopModUpdateState state) => state switch
     {

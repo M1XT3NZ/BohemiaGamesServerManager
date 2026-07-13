@@ -10,6 +10,7 @@ using BohemiaServerManager.Infrastructure.Services;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BohemiaServerManager.Tests;
 
@@ -210,6 +211,15 @@ public sealed class ServerPipelineTests
             var execution = await db.TaskExecutions.SingleAsync(x => x.GameServerId == serverId && x.ActionKind == ScheduledActionKind.UpdateServer);
             execution.State.Should().Be(TaskExecutionState.Succeeded);
             execution.ResultMessage.Should().Be("SteamCMD update completed.");
+            var stages = await db.TaskExecutionStages
+                .Where(x => x.TaskExecutionId == execution.Id)
+                .OrderBy(x => x.SortOrder)
+                .ToListAsync();
+            stages.Select(x => x.StageKind).Should().Equal(OperationTimelineService.StandardUpdateStages);
+            stages.Single(x => x.StageKind == OperationStageKind.SteamLogin).State.Should().Be(TaskExecutionState.Succeeded);
+            stages.Single(x => x.StageKind == OperationStageKind.ServerFileUpdate).State.Should().Be(TaskExecutionState.Succeeded);
+            stages.Single(x => x.StageKind == OperationStageKind.WorkshopBatchUpdate).State.Should().Be(TaskExecutionState.Skipped);
+            stages.Single(x => x.StageKind == OperationStageKind.ConfigValidation).State.Should().Be(TaskExecutionState.Succeeded);
         }
         finally
         {
@@ -250,6 +260,9 @@ public sealed class ServerPipelineTests
             var execution = await db.TaskExecutions.SingleAsync(x => x.GameServerId == serverId && x.ActionKind == ScheduledActionKind.UpdateServer);
             execution.State.Should().Be(TaskExecutionState.Failed);
             execution.ResultMessage.Should().Be("SteamCMD update failed.");
+            var fileUpdateStage = await db.TaskExecutionStages.SingleAsync(x => x.TaskExecutionId == execution.Id && x.StageKind == OperationStageKind.ServerFileUpdate);
+            fileUpdateStage.State.Should().Be(TaskExecutionState.Failed);
+            fileUpdateStage.FailureMessage.Should().Contain("failed");
             (await db.ServerEvents.AnyAsync(x => x.GameServerId == serverId && x.EventType == "UpdateFailed")).Should().BeTrue();
         }
         finally
@@ -306,6 +319,35 @@ public sealed class ServerPipelineTests
         coordinator.Complete(serverId);
         coordinator.IsRunning(serverId).Should().BeFalse();
         coordinator.Cancel(serverId).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task EnsureOperationalSchemaAsync_creates_missing_operation_stage_table_for_existing_sqlite_database()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        await db.Database.ExecuteSqlRawAsync("""DROP TABLE "TaskExecutionStages";""");
+
+        await db.EnsureOperationalSchemaAsync(CancellationToken.None);
+
+        var execution = new TaskExecution
+        {
+            ActionKind = ScheduledActionKind.UpdateMods,
+            State = TaskExecutionState.Running,
+            ResultMessage = "Testing schema repair."
+        };
+        execution.Stages.Add(new TaskExecutionStage
+        {
+            StageKind = OperationStageKind.WorkshopBatchUpdate,
+            State = TaskExecutionState.Running,
+            SortOrder = 10,
+            Message = "Testing repaired table."
+        });
+        db.TaskExecutions.Add(execution);
+        await db.SaveChangesAsync();
+
+        (await db.TaskExecutionStages.CountAsync()).Should().Be(1);
     }
 
     [Fact]
@@ -947,6 +989,73 @@ public sealed class ServerPipelineTests
     }
 
     [Fact]
+    public async Task StartUpdateEnabledModsAsync_records_operation_and_finishes_in_background_scope()
+    {
+        var root = CreateTempRoot();
+        Directory.CreateDirectory(root);
+        try
+        {
+            var dbPath = Path.Combine(root, "operations.db");
+            var steamCmd = new RecordingSteamCmdService(null);
+            var consoleBuffer = new ServerConsoleBuffer();
+            var notifier = new RecordingRealtimeNotifier();
+            var services = new ServiceCollection();
+            services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite($"Data Source={dbPath};Pooling=False"));
+            services.AddSingleton<ISteamCmdService>(steamCmd);
+            services.AddSingleton<ISteamCredentialStore>(new FixedSteamCredentialStore("steam-user", "steam-password", null));
+            services.AddSingleton<IServerConsoleBuffer>(consoleBuffer);
+            services.AddSingleton<IRealtimeNotifier>(notifier);
+            services.AddSingleton<IWorkshopCollectionResolver>(new FixedWorkshopCollectionResolver());
+            services.AddSingleton<IOperationLockManager>(new OperationLockManager());
+            services.AddSingleton<UpdateOperationCoordinator>();
+            services.AddScoped<OperationTimelineService>();
+            services.AddScoped<ServerModService>();
+            using var provider = services.BuildServiceProvider();
+
+            Guid serverId;
+            Guid executionId;
+            using (var scope = provider.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                await db.Database.EnsureCreatedAsync();
+                var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+                serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+                var service = scope.ServiceProvider.GetRequiredService<ServerModService>();
+                await service.AddAsync(serverId, "123", "Mod One", null, isServerSide: false, isClientSide: true, CancellationToken.None);
+
+                executionId = await service.StartUpdateEnabledModsAsync(serverId, "test-user", CancellationToken.None);
+            }
+
+            TaskExecution? execution = null;
+            for (var i = 0; i < 60; i++)
+            {
+                await Task.Delay(50);
+                using var scope = provider.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                execution = await db.TaskExecutions
+                    .Include(x => x.Stages)
+                    .SingleAsync(x => x.Id == executionId);
+                if (execution.State is not (TaskExecutionState.Queued or TaskExecutionState.Running))
+                {
+                    break;
+                }
+            }
+
+            execution.Should().NotBeNull();
+            execution!.State.Should().Be(TaskExecutionState.Succeeded);
+            execution.ActionKind.Should().Be(ScheduledActionKind.UpdateMods);
+            execution.Stages.Single(x => x.StageKind == OperationStageKind.WorkshopBatchUpdate).State.Should().Be(TaskExecutionState.Succeeded);
+            execution.Stages.Single(x => x.StageKind == OperationStageKind.KeySync).State.Should().Be(TaskExecutionState.Succeeded);
+            steamCmd.WorkshopDownloadCount.Should().Be(1);
+            consoleBuffer.GetRecent(serverId, 10).Should().Contain(x => x.Line == "Workshop success");
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
     public async Task ServerModService_prefers_cached_steam_login_after_session_is_validated()
     {
         var root = CreateTempRoot();
@@ -1107,7 +1216,8 @@ public sealed class ServerPipelineTests
             new AuditWriter(db),
             consoleBuffer ?? new ServerConsoleBuffer(),
             realtimeNotifier ?? new NoopRealtimeNotifier(),
-            updateCoordinator ?? new UpdateOperationCoordinator());
+            updateCoordinator ?? new UpdateOperationCoordinator(),
+            new OperationTimelineService(db));
     }
 
     private static ServerModService CreateModService(

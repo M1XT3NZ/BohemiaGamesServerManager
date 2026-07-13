@@ -21,6 +21,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<ServerModAssignment> ServerModAssignments => Set<ServerModAssignment>();
     public DbSet<ScheduledTask> ScheduledTasks => Set<ScheduledTask>();
     public DbSet<TaskExecution> TaskExecutions => Set<TaskExecution>();
+    public DbSet<TaskExecutionStage> TaskExecutionStages => Set<TaskExecutionStage>();
     public DbSet<BackupDefinition> BackupDefinitions => Set<BackupDefinition>();
     public DbSet<BackupRecord> BackupRecords => Set<BackupRecord>();
     public DbSet<ServerProcessRecord> ServerProcessRecords => Set<ServerProcessRecord>();
@@ -40,6 +41,12 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
         builder.Entity<GameServer>().HasIndex(x => new { x.ManagedHostId, x.RconPort });
         builder.Entity<ApplicationSetting>().HasIndex(x => x.Key).IsUnique();
         builder.Entity<WorkshopMod>().HasIndex(x => new { x.GameDefinitionId, x.WorkshopId }).IsUnique();
+        builder.Entity<TaskExecutionStage>().HasIndex(x => new { x.TaskExecutionId, x.StageKind }).IsUnique();
+        builder.Entity<TaskExecutionStage>()
+            .HasOne(x => x.TaskExecution)
+            .WithMany(x => x.Stages)
+            .HasForeignKey(x => x.TaskExecutionId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         builder.Entity<GameDefinition>().HasData(CoreDataSeeder.GetGameDefinitions());
     }

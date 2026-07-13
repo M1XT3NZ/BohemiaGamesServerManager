@@ -140,6 +140,26 @@ public sealed record SteamCmdResult(bool Succeeded, int ExitCode, string Summary
 
 public sealed record SteamSessionStatus(string LoginName, string? SteamCmdDirectory, DateTimeOffset? ValidatedAt);
 
+public enum SteamCmdFailureKind
+{
+    None = 0,
+    SteamGuardRequired = 1,
+    InvalidCredentials = 2,
+    AccessDenied = 3,
+    WorkshopItemUnavailable = 4,
+    Network = 5,
+    DiskSpace = 6,
+    Permission = 7,
+    ProcessStart = 8,
+    Unknown = 99
+}
+
+public sealed record SteamCmdFailure(
+    SteamCmdFailureKind Kind,
+    string Message,
+    bool Retryable,
+    string? WorkshopId = null);
+
 public sealed record ServerReadinessItem(string Name, bool IsReady, string Message);
 
 public sealed record ConfigurationRevisionModel(

@@ -18,7 +18,8 @@ public sealed class ServerCommandService(
     IAuditWriter auditWriter,
     IServerConsoleBuffer consoleBuffer,
     IRealtimeNotifier realtimeNotifier,
-    UpdateOperationCoordinator updateCoordinator) : IServerCommandService
+    UpdateOperationCoordinator updateCoordinator,
+    OperationTimelineService operationTimeline) : IServerCommandService
 {
     public async Task StartAsync(Guid serverId, string? userId, CancellationToken cancellationToken)
     {
@@ -136,11 +137,13 @@ public sealed class ServerCommandService(
 
     public async Task UpdateAsync(Guid serverId, string? userId, CancellationToken cancellationToken)
     {
-        using var serverLock = await locks.AcquireServerLockAsync(serverId, "update", cancellationToken);
+        var serverLock = await locks.AcquireServerLockAsync(serverId, "update", cancellationToken);
+        var lockReleased = false;
         var operationToken = updateCoordinator.Begin(serverId);
         var server = await LoadServerAsync(serverId, cancellationToken);
         var provider = providerRegistry.GetProvider(server.GameDefinition!.Kind);
         var wasRunning = server.RuntimeState == ServerRuntimeState.Running;
+        TaskExecution? execution = null;
 
         try
         {
@@ -151,15 +154,13 @@ public sealed class ServerCommandService(
 
             server.RuntimeState = ServerRuntimeState.Updating;
             server.UpdateStatus = ServerUpdateStatus.Updating;
-            var execution = new TaskExecution
-            {
-                GameServerId = server.Id,
-                ActionKind = ScheduledActionKind.UpdateServer,
-                State = TaskExecutionState.Running,
-                StartedAt = DateTimeOffset.UtcNow,
-                ResultMessage = "Update started."
-            };
-            dbContext.TaskExecutions.Add(execution);
+            execution = await operationTimeline.CreateAsync(
+                server.Id,
+                ScheduledActionKind.UpdateServer,
+                "Server update queued.",
+                CancellationToken.None);
+            await operationTimeline.SkipStageAsync(execution.Id, OperationStageKind.WorkshopBatchUpdate, "No Workshop update requested.", CancellationToken.None);
+            await operationTimeline.SkipStageAsync(execution.Id, OperationStageKind.KeySync, "No key sync requested.", CancellationToken.None);
             dbContext.ServerEvents.Add(new ServerEvent
             {
                 GameServerId = server.Id,
@@ -170,10 +171,16 @@ public sealed class ServerCommandService(
             await dbContext.SaveChangesAsync(CancellationToken.None);
             await realtimeNotifier.ServerChangedAsync(server.Id, CancellationToken.None);
 
+            await operationTimeline.StartStageAsync(execution.Id, OperationStageKind.SteamLogin, "Preparing SteamCMD login.", CancellationToken.None);
             var steamCredentials = await steamCredentialStore.GetAsync(CancellationToken.None);
             var steamGuardCode = await steamCredentialStore.ConsumeSteamGuardCodeAsync(CancellationToken.None);
             var steamSession = await steamCredentialStore.GetSessionStatusAsync(CancellationToken.None);
             var preferCachedLogin = ShouldUseCachedSteamLogin(steamCredentials, steamGuardCode, steamSession, server.SteamCmdDirectory);
+            await operationTimeline.CompleteStageAsync(
+                execution.Id,
+                OperationStageKind.SteamLogin,
+                preferCachedLogin ? "Using cached Steam login." : $"Using Steam login {steamCredentials.LoginName}.",
+                CancellationToken.None);
             var request = new SteamCmdOperationRequest(
                 server.Id,
                 server.SteamCmdDirectory,
@@ -189,6 +196,7 @@ public sealed class ServerCommandService(
 
             var failed = false;
             var steamGuardRequired = false;
+            await operationTimeline.StartStageAsync(execution.Id, OperationStageKind.ServerFileUpdate, "Updating server files with SteamCMD.", CancellationToken.None);
             await foreach (var output in steamCmdService.InstallOrUpdateAsync(request, operationToken))
             {
                 consoleBuffer.Append(server.Id, output.Line, output.IsError);
@@ -206,6 +214,7 @@ public sealed class ServerCommandService(
                     });
                     await steamCredentialStore.InvalidateSessionAsync(CancellationToken.None);
                     await dbContext.SaveChangesAsync(CancellationToken.None);
+                    await operationTimeline.FailStageAsync(execution.Id, OperationStageKind.SteamLogin, execution.ResultMessage, CancellationToken.None);
                     await realtimeNotifier.ServerChangedAsync(server.Id, CancellationToken.None);
                 }
 
@@ -217,6 +226,15 @@ public sealed class ServerCommandService(
             if (!steamGuardRequired && !string.Equals(steamCredentials.LoginName, "anonymous", StringComparison.OrdinalIgnoreCase))
             {
                 await steamCredentialStore.MarkSessionValidatedAsync(steamCredentials.LoginName, server.SteamCmdDirectory, CancellationToken.None);
+            }
+
+            if (failed)
+            {
+                await operationTimeline.FailStageAsync(execution.Id, OperationStageKind.ServerFileUpdate, "SteamCMD server file update failed.", CancellationToken.None);
+            }
+            else
+            {
+                await operationTimeline.CompleteStageAsync(execution.Id, OperationStageKind.ServerFileUpdate, "SteamCMD server file update completed.", CancellationToken.None);
             }
 
             var executablePath = ResolveExecutable(server, provider);
@@ -253,24 +271,56 @@ public sealed class ServerCommandService(
             server.RuntimeState = ServerRuntimeState.Stopped;
             server.StartedAt = null;
             server.LastKnownProcessId = null;
-            execution.State = failed ? TaskExecutionState.Failed : TaskExecutionState.Succeeded;
-            execution.FinishedAt = DateTimeOffset.UtcNow;
-            execution.ResultMessage = failed ? "SteamCMD update failed." : "SteamCMD update completed.";
+            var resultMessage = failed ? "SteamCMD update failed." : "SteamCMD update completed.";
+
+            if (!failed)
+            {
+                await operationTimeline.StartStageAsync(execution.Id, OperationStageKind.ConfigValidation, "Validating updated server files.", CancellationToken.None);
+                if (File.Exists(executablePath))
+                {
+                    await operationTimeline.CompleteStageAsync(execution.Id, OperationStageKind.ConfigValidation, "Updated server executable is present.", CancellationToken.None);
+                }
+                else
+                {
+                    failed = true;
+                    server.UpdateStatus = ServerUpdateStatus.Failed;
+                    resultMessage = $"Updated server executable was not found: {executablePath}";
+                    await operationTimeline.FailStageAsync(execution.Id, OperationStageKind.ConfigValidation, resultMessage, CancellationToken.None);
+                }
+            }
+
             dbContext.ServerEvents.Add(new ServerEvent
             {
                 GameServerId = server.Id,
                 EventType = failed ? "UpdateFailed" : "UpdateCompleted",
                 Severity = failed ? "Error" : "Information",
-                Message = execution.ResultMessage
+                Message = resultMessage
             });
             await auditWriter.WriteAsync(userId, "UpdateServer", server.Name, failed ? "Failed" : "Succeeded", CancellationToken.None);
             await dbContext.SaveChangesAsync(CancellationToken.None);
 
             if (wasRunning && !failed)
             {
+                serverLock.Dispose();
+                lockReleased = true;
+                await operationTimeline.StartStageAsync(execution.Id, OperationStageKind.Restart, "Restarting server after update.", CancellationToken.None);
                 await StartAsync(server.Id, userId, CancellationToken.None);
+                await operationTimeline.CompleteStageAsync(execution.Id, OperationStageKind.Restart, "Server restarted after update.", CancellationToken.None);
+            }
+            else
+            {
+                await operationTimeline.SkipStageAsync(
+                    execution.Id,
+                    OperationStageKind.Restart,
+                    wasRunning ? "Restart skipped because update failed." : "Server was not running before update.",
+                    CancellationToken.None);
             }
 
+            await operationTimeline.FinishAsync(
+                execution.Id,
+                failed ? TaskExecutionState.Failed : TaskExecutionState.Succeeded,
+                resultMessage,
+                CancellationToken.None);
             await realtimeNotifier.ServerChangedAsync(server.Id, CancellationToken.None);
         }
         catch (OperationCanceledException)
@@ -279,15 +329,9 @@ public sealed class ServerCommandService(
             server.RuntimeState = ServerRuntimeState.Stopped;
             server.StartedAt = null;
             server.LastKnownProcessId = null;
-            var executionRows = await dbContext.TaskExecutions
-                .Where(x => x.GameServerId == server.Id && x.ActionKind == ScheduledActionKind.UpdateServer && x.State == TaskExecutionState.Running)
-                .ToListAsync(CancellationToken.None);
-            var execution = executionRows.OrderByDescending(x => x.StartedAt).FirstOrDefault();
             if (execution is not null)
             {
-                execution.State = TaskExecutionState.Cancelled;
-                execution.FinishedAt = DateTimeOffset.UtcNow;
-                execution.ResultMessage = "Update cancelled.";
+                await operationTimeline.FinishAsync(execution.Id, TaskExecutionState.Cancelled, "Update cancelled.", CancellationToken.None);
             }
 
             dbContext.ServerEvents.Add(new ServerEvent
@@ -307,15 +351,10 @@ public sealed class ServerCommandService(
             server.RuntimeState = ServerRuntimeState.Stopped;
             server.StartedAt = null;
             server.LastKnownProcessId = null;
-            var executionRows = await dbContext.TaskExecutions
-                .Where(x => x.GameServerId == server.Id && x.ActionKind == ScheduledActionKind.UpdateServer && x.State == TaskExecutionState.Running)
-                .ToListAsync(CancellationToken.None);
-            var execution = executionRows.OrderByDescending(x => x.StartedAt).FirstOrDefault();
             if (execution is not null)
             {
-                execution.State = TaskExecutionState.Failed;
-                execution.FinishedAt = DateTimeOffset.UtcNow;
-                execution.ResultMessage = ex.Message;
+                await operationTimeline.FailRunningStageAsync(execution.Id, ex.Message, CancellationToken.None);
+                await operationTimeline.FinishAsync(execution.Id, TaskExecutionState.Failed, ex.Message, CancellationToken.None);
             }
 
             dbContext.ServerEvents.Add(new ServerEvent
@@ -332,6 +371,11 @@ public sealed class ServerCommandService(
         }
         finally
         {
+            if (!lockReleased)
+            {
+                serverLock.Dispose();
+            }
+
             updateCoordinator.Complete(serverId);
         }
     }
