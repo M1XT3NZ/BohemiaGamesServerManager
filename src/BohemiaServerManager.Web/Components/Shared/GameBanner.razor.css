@@ -1,0 +1,67 @@
+.bsm-banner {
+    position: relative;
+    overflow: hidden;
+    padding: 14px 16px 12px;
+    min-height: 78px;
+    display: flex;
+    align-items: flex-end;
+    border-bottom: 2px solid rgba(255, 255, 255, 0.08);
+}
+
+.bsm-banner-pattern {
+    position: absolute;
+    inset: 0;
+    background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0, rgba(255, 255, 255, 0.06) 2px, transparent 2px, transparent 14px);
+    opacity: 0.6;
+}
+
+.bsm-banner-icon {
+    position: absolute !important;
+    right: -14px;
+    top: -18px;
+    font-size: 118px !important;
+    width: 118px !important;
+    height: 118px !important;
+    opacity: 0.16;
+    transform: rotate(-14deg);
+}
+
+.bsm-banner-text {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.bsm-banner-eyebrow {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.4px;
+    color: rgba(255, 255, 255, 0.75);
+}
+
+.bsm-banner-title {
+    font-size: 1.4rem;
+    font-weight: 800;
+    line-height: 1.1;
+    color: #fff;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+.bsm-banner-arma3 {
+    background: linear-gradient(135deg, #2b2416 0%, #4d3c1f 55%, #8b5cf6 130%);
+}
+
+.bsm-banner-dayz {
+    background: linear-gradient(135deg, #131d13 0%, #22331f 55%, #22c55e 140%);
+}
+
+.bsm-banner-reforger {
+    background: linear-gradient(135deg, #101a23 0%, #1f3242 55%, #22d3ee 140%);
+}
+
+.bsm-banner-default {
+    background: linear-gradient(135deg, #201b29 0%, #35294a 55%, #8b5cf6 140%);
+}

@@ -1,0 +1,40 @@
+@* Original stylized per-game banner: gradient identity + abstract icon + bold wordmark.
+   No copyrighted game art/screenshots are used here. *@
+
+<div class="bsm-banner @AccentClass">
+    <div class="bsm-banner-pattern" aria-hidden="true"></div>
+    <MudIcon Icon="@GameIcon" Class="bsm-banner-icon" aria-hidden="true" />
+    <div class="bsm-banner-text">
+        @if (!string.IsNullOrWhiteSpace(Branch))
+        {
+            <span class="bsm-banner-eyebrow">@Game &middot; @Branch</span>
+        }
+        else
+        {
+            <span class="bsm-banner-eyebrow">@Game</span>
+        }
+        <span class="bsm-banner-title">@Name</span>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Game { get; set; } = "";
+    [Parameter] public string? Branch { get; set; }
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+
+    private string AccentClass => Game.ToLowerInvariant() switch
+    {
+        var g when g.Contains("dayz") => "bsm-banner-dayz",
+        var g when g.Contains("reforger") => "bsm-banner-reforger",
+        var g when g.Contains("arma") => "bsm-banner-arma3",
+        _ => "bsm-banner-default"
+    };
+
+    private string GameIcon => Game.ToLowerInvariant() switch
+    {
+        var g when g.Contains("dayz") => Icons.Material.Filled.Coronavirus,
+        var g when g.Contains("reforger") => Icons.Material.Filled.Terrain,
+        var g when g.Contains("arma") => Icons.Material.Filled.MilitaryTech,
+        _ => Icons.Material.Filled.Dns
+    };
+}
