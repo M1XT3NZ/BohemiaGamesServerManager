@@ -14,7 +14,7 @@ Supported games:
 Phase 1 is implemented as a working foundation:
 
 - Clean solution structure with Web, Core, Infrastructure, and Tests projects
-- MudBlazor application shell with light, dark, system, and persisted theme preferences
+- MudBlazor application shell with a dark-only, game-server-panel visual theme (violet accent)
 - ASP.NET Core Identity authentication, roles, lockout, secure cookies, CSRF protection, rate limiting, and authorization policies
 - EF Core database model with SQLite default and optional PostgreSQL provider
 - Editable seeded game definitions

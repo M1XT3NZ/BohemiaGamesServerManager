@@ -50,11 +50,11 @@
             </MudPaper>
         </MudItem>
         <MudItem xs="12" md="8">
-            <MudPaper Class="pa-3 bsm-metric-card" Elevation="0">
+            <MudPaper Class="pa-3 bsm-metric-card bsm-filter-bar" Elevation="0">
                 <MudStack Row AlignItems="AlignItems.Center">
-                    <MudTextField @bind-Value="_search" Placeholder="Search profiles" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+                    <MudTextField @bind-Value="_search" Placeholder="Search profiles..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="bsm-search-input" />
                     <MudSpacer />
-                    <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@FilteredProfiles.Count() shown</MudChip>
+                    <span class="bsm-count-chip bsm-count-chip-primary">@FilteredProfiles.Count() shown</span>
                 </MudStack>
             </MudPaper>
 

@@ -16,7 +16,7 @@
 
     <MudGrid>
         <MudItem xs="12" md="4">
-            <MudPaper Class="pa-3 bsm-metric-card" Elevation="0">
+            <MudPaper Class="pa-3 bsm-metric-card bsm-filter-bar" Elevation="0">
                 <MudStack Spacing="2">
                     <MudText Typo="Typo.h6">Filters</MudText>
                     <MudSelect T="Guid?" @bind-Value="_serverId" Label="Server" Variant="Variant.Outlined" Clearable="true">
@@ -43,7 +43,11 @@
                         <RowTemplate>
                             <MudTd>@context.CreatedAt.ToLocalTime().ToString("g")</MudTd>
                             <MudTd>@context.GameServer?.Name</MudTd>
-                            <MudTd><MudChip T="string" Size="Size.Small" Color="@GetSeverityColor(context.Severity)">@context.Severity</MudChip></MudTd>
+                            <MudTd>
+                                <span class="bsm-grid-status @GetSeverityClass(context.Severity)">
+                                    <span class="bsm-status-dot @GetSeverityDotClass(context.Severity)"></span>@context.Severity
+                                </span>
+                            </MudTd>
                             <MudTd>
                                 <MudStack Spacing="0">
                                     <MudText Typo="Typo.body2">@context.EventType</MudText>
@@ -65,8 +69,12 @@
                         <RowTemplate>
                             <MudTd>@context.Timestamp.ToLocalTime().ToString("g")</MudTd>
                             <MudTd>@context.TaskExecution?.ActionKind</MudTd>
-                            <MudTd><MudChip T="string" Size="Size.Small" Color="@(context.IsError ? Color.Error : Color.Default)">@(context.IsError ? "Error" : "Output")</MudChip></MudTd>
-                            <MudTd>@context.Line</MudTd>
+                            <MudTd>
+                                <span class="bsm-grid-status @(context.IsError ? "bsm-status-crashed" : "bsm-status-stopped")">
+                                    <span class="bsm-status-dot @(context.IsError ? "error" : "offline")"></span>@(context.IsError ? "Error" : "Output")
+                                </span>
+                            </MudTd>
+                            <MudTd Style="font-family:Consolas,monospace;font-size:0.82rem">@context.Line</MudTd>
                         </RowTemplate>
                         <NoRecordsContent><MudText Typo="Typo.body2">No operation output found.</MudText></NoRecordsContent>
                     </MudTable>
@@ -127,11 +135,19 @@
             .ToList();
     }
 
-    private static Color GetSeverityColor(string severity) => severity.ToLowerInvariant() switch
+    private static string GetSeverityClass(string severity) => severity.ToLowerInvariant() switch
     {
-        "error" => Color.Error,
-        "warning" => Color.Warning,
-        "information" => Color.Info,
-        _ => Color.Default
+        "error" => "bsm-status-crashed",
+        "warning" => "bsm-status-transition",
+        "information" => "bsm-status-updating",
+        _ => "bsm-status-stopped"
+    };
+
+    private static string GetSeverityDotClass(string severity) => severity.ToLowerInvariant() switch
+    {
+        "error" => "error",
+        "warning" => "busy",
+        "information" => "busy",
+        _ => "offline"
     };
 }

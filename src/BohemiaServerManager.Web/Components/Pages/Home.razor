@@ -36,32 +36,23 @@
             <MudItem xs="6" md="3"><MetricCard Title="Players" Value="@_snapshot.PlayersOnline.ToString()" Icon="@Icons.Material.Filled.Groups" Color="Color.Info" /></MudItem>
         </MudGrid>
 
-        <MudGrid>
-            <MudItem xs="12" md="4">
-                <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
-                    <MudText Typo="Typo.subtitle2">CPU usage</MudText>
-                    <MudProgressLinear Value="@_snapshot.CpuPercent" Color="Color.Primary" Class="my-2" />
-                    <MudText Typo="Typo.body2">@_snapshot.CpuPercent.ToString("0.0")%</MudText>
-                </MudPaper>
-            </MudItem>
-            <MudItem xs="12" md="4">
-                <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
-                    <MudText Typo="Typo.subtitle2">Memory usage</MudText>
-                    <MudProgressLinear Value="@_snapshot.MemoryPercent" Color="Color.Secondary" Class="my-2" />
-                    <MudText Typo="Typo.body2">@_snapshot.MemoryPercent.ToString("0.0")%</MudText>
-                </MudPaper>
-            </MudItem>
-            <MudItem xs="12" md="4">
-                <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
-                    <MudText Typo="Typo.subtitle2">Disk usage</MudText>
-                    <MudProgressLinear Value="@_snapshot.DiskPercent" Color="Color.Warning" Class="my-2" />
-                    <MudText Typo="Typo.body2">@_snapshot.DiskPercent.ToString("0.0")%</MudText>
-                </MudPaper>
-            </MudItem>
-        </MudGrid>
+        <MudPaper Class="pa-4 bsm-metric-card bsm-host-panel" Elevation="0">
+            <div class="bsm-panel-title">
+                <span class="bsm-nav-section-inline">Host Load</span>
+            </div>
+            <div class="bsm-gauge-row">
+                <RadialGauge Value="@_snapshot.CpuPercent" Label="CPU" Size="112" DecimalPlaces="1" />
+                <RadialGauge Value="@_snapshot.MemoryPercent" Label="Memory" Size="112" DecimalPlaces="1" />
+                <RadialGauge Value="@_snapshot.DiskPercent" Label="Disk" Size="112" DecimalPlaces="1" />
+            </div>
+        </MudPaper>
 
         @if (_snapshot.Servers.Any())
         {
+            <div class="bsm-section-heading">
+                <span class="bsm-nav-section-inline">Servers</span>
+                <MudText Typo="Typo.caption" Class="bsm-muted">@_snapshot.Servers.Count() tracked</MudText>
+            </div>
             <MudGrid>
                 @foreach (var server in _snapshot.Servers)
                 {

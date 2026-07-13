@@ -10,7 +10,7 @@
 
 <MudStack Spacing="3">
     <MudBreadcrumbs Items="_breadcrumbs" />
-    <MudStack Row AlignItems="AlignItems.Center">
+    <MudStack Row AlignItems="AlignItems.Center" Class="bsm-page-header">
         <MudText Typo="Typo.h4">Create Server</MudText>
         <MudSpacer />
         <MudButton Href="servers" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">Back</MudButton>
@@ -101,14 +101,14 @@
                     <MudPaper Class="pa-4" Elevation="1">
                         <MudStack Spacing="2">
                             <MudText Typo="Typo.h6">Summary</MudText>
+                            @if (SelectedDefinition is not null)
+                            {
+                                <GameBanner Game="@SelectedDefinition.Name" Branch="@SelectedDefinition.Branch.ToString()" Name="@_model.Name" />
+                            }
                             @foreach (var warning in ValidationWarnings)
                             {
                                 <MudAlert Severity="Severity.Warning" Dense="true">@warning</MudAlert>
                             }
-                            <MudStack Row AlignItems="AlignItems.Center">
-                                <MudChip T="string" Color="Color.Primary">@SelectedDefinition?.Name</MudChip>
-                                <MudChip T="string" Color="Color.Secondary">@SelectedDefinition?.Branch</MudChip>
-                            </MudStack>
                             <MudTable Items="@SummaryRows" Dense="true" Elevation="0">
                                 <RowTemplate>
                                     <MudTd>@context.Key</MudTd>
@@ -122,7 +122,8 @@
                                     <MudStack Row AlignItems="AlignItems.Center">
                                         <MudText Typo="Typo.caption">@path.Key</MudText>
                                         <MudSpacer />
-                                        <MudChip T="string" Size="Size.Small" Color="@GetPathColor(path.Value)">@GetPathState(path.Value)</MudChip>
+                                        <span class="bsm-status-dot @GetPathDotClass(path.Value)"></span>
+                                        <MudChip T="string" Size="Size.Small" Color="@GetPathColor(path.Value)" Variant="Variant.Filled">@GetPathState(path.Value)</MudChip>
                                     </MudStack>
                                 }
                             </MudStack>
@@ -349,6 +350,13 @@
         "Exists" => Color.Info,
         "Will be created" => Color.Success,
         _ => Color.Error
+    };
+
+    private static string GetPathDotClass(string path) => GetPathState(path) switch
+    {
+        "Exists" => "online",
+        "Will be created" => "busy",
+        _ => "error"
     };
 
     private string DefaultPath(params string[] parts) => AppSettings.GetServerPath(_defaultServerRoot, parts);

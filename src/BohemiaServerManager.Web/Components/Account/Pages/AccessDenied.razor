@@ -2,4 +2,14 @@
 
 <PageTitle>Access denied</PageTitle>
 
-<MudAlert Severity="Severity.Error">You do not have access to this resource.</MudAlert>
+<MudGrid Justify="Justify.Center">
+    <MudItem xs="12" sm="8" md="5" lg="4">
+        <MudPaper Class="pa-6 bsm-auth-card" Elevation="1">
+            <MudStack Spacing="2" AlignItems="AlignItems.Center">
+                <span class="bsm-status-dot error" style="width:14px;height:14px"></span>
+                <MudText Typo="Typo.h4">Access denied</MudText>
+                <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">You do not have access to this resource.</MudAlert>
+            </MudStack>
+        </MudPaper>
+    </MudItem>
+</MudGrid>

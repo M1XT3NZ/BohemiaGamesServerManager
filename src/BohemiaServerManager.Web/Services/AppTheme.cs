@@ -2,55 +2,69 @@ using MudBlazor;
 
 namespace BohemiaServerManager.Web.Services;
 
+/// <summary>
+/// Dark-only "server panel" theme (Pterodactyl/AMP inspired) with a violet accent.
+/// Light mode is intentionally not offered; <see cref="MudTheme.PaletteLight"/> mirrors
+/// the dark palette so the app looks identical regardless of any future toggle.
+/// </summary>
 public static class AppTheme
 {
     public static readonly MudTheme Theme = new()
     {
         PaletteLight = new PaletteLight
         {
-            Primary = "#2563eb",
-            Secondary = "#0f766e",
-            Tertiary = "#9333ea",
-            AppbarBackground = "#1f2937",
-            AppbarText = "#f9fafb",
-            Success = "#15803d",
-            Warning = "#b45309",
-            Error = "#b91c1c",
-            Info = "#0369a1",
-            Background = "#f8fafc",
-            Surface = "#ffffff",
-            DrawerBackground = "#ffffff",
-            DrawerText = "#334155",
-            DrawerIcon = "#475569",
-            LinesDefault = "#e2e8f0",
-            TableLines = "#e2e8f0",
-            TextPrimary = "#111827",
-            TextSecondary = "#64748b"
+            Primary = "#8b5cf6",
+            PrimaryDarken = "#7c3aed",
+            PrimaryLighten = "#a78bfa",
+            Secondary = "#22d3ee",
+            Tertiary = "#f472b6",
+            AppbarBackground = "#0f0e15",
+            AppbarText = "#f5f3ff",
+            Success = "#22c55e",
+            Warning = "#f59e0b",
+            Error = "#f43f5e",
+            Info = "#818cf8",
+            Background = "#0b0a10",
+            BackgroundGray = "#0f0e14",
+            Surface = "#16151d",
+            DrawerBackground = "#121019",
+            DrawerText = "#cbc6d9",
+            DrawerIcon = "#9d97b3",
+            LinesDefault = "#2a2733",
+            TableLines = "#2a2733",
+            Divider = "#2a2733",
+            TextPrimary = "#f5f3ff",
+            TextSecondary = "#a29cb8"
         },
         PaletteDark = new PaletteDark
         {
-            Primary = "#7dd3fc",
-            Secondary = "#34d399",
-            Tertiary = "#c084fc",
-            AppbarBackground = "#18181b",
-            AppbarText = "#fafafa",
-            Success = "#4ade80",
-            Warning = "#fbbf24",
-            Error = "#fb7185",
-            Info = "#67e8f9",
-            Background = "#111113",
-            Surface = "#1c1c20",
-            DrawerBackground = "#17171a",
-            DrawerText = "#d4d4d8",
-            DrawerIcon = "#a1a1aa",
-            LinesDefault = "#2f3037",
-            TableLines = "#2f3037",
-            TextPrimary = "#f4f4f5",
-            TextSecondary = "#a1a1aa"
+            Primary = "#8b5cf6",
+            PrimaryDarken = "#7c3aed",
+            PrimaryLighten = "#a78bfa",
+            Secondary = "#22d3ee",
+            Tertiary = "#f472b6",
+            AppbarBackground = "#0f0e15",
+            AppbarText = "#f5f3ff",
+            Success = "#22c55e",
+            Warning = "#f59e0b",
+            Error = "#f43f5e",
+            Info = "#818cf8",
+            Background = "#0b0a10",
+            BackgroundGray = "#0f0e14",
+            Surface = "#16151d",
+            DrawerBackground = "#121019",
+            DrawerText = "#cbc6d9",
+            DrawerIcon = "#9d97b3",
+            LinesDefault = "#2a2733",
+            TableLines = "#2a2733",
+            Divider = "#2a2733",
+            TextPrimary = "#f5f3ff",
+            TextSecondary = "#a29cb8"
         },
         LayoutProperties = new LayoutProperties
         {
-            DrawerWidthLeft = "280px"
+            DrawerWidthLeft = "280px",
+            DefaultBorderRadius = "6px"
         },
         Typography = new Typography
         {

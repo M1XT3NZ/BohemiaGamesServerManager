@@ -66,7 +66,7 @@
                             <MudTd>@context.Name</MudTd>
                             <MudTd>@context.GameServer?.Name</MudTd>
                             <MudTd>@context.RetentionDays day(s)</MudTd>
-                            <MudTd><MudChip T="string" Size="Size.Small" Color="@(context.Compress ? Color.Success : Color.Default)">@(context.Compress ? "Yes" : "No")</MudChip></MudTd>
+                            <MudTd><span class="bsm-grid-status @(context.Compress ? "bsm-status-running" : "bsm-status-stopped")"><span class="bsm-status-dot @(context.Compress ? "online" : "offline")"></span>@(context.Compress ? "Yes" : "No")</span></MudTd>
                             <MudTd>
                                 <MudTooltip Text="Edit"><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => Edit(context))" /></MudTooltip>
                                 <MudTooltip Text="Delete"><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => _pendingDelete = context)" /></MudTooltip>
@@ -88,7 +88,7 @@
                             <MudTd>@context.BackupDefinition?.Name</MudTd>
                             <MudTd>@context.ArchivePath</MudTd>
                             <MudTd>@FormatBytes(context.SizeBytes)</MudTd>
-                            <MudTd><MudChip T="string" Size="Size.Small" Color="@(context.Verified ? Color.Success : Color.Warning)">@(context.Verified ? "Verified" : "Unchecked")</MudChip></MudTd>
+                            <MudTd><span class="bsm-grid-status @(context.Verified ? "bsm-status-running" : "bsm-status-transition")"><span class="bsm-status-dot @(context.Verified ? "online" : "busy")"></span>@(context.Verified ? "Verified" : "Unchecked")</span></MudTd>
                             <MudTd>@((context.CompletedAt ?? context.CreatedAt).ToLocalTime().ToString("g"))</MudTd>
                         </RowTemplate>
                         <NoRecordsContent><MudText Typo="Typo.body2">No backup records yet.</MudText></NoRecordsContent>

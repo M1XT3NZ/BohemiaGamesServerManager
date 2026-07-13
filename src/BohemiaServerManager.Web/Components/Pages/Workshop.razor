@@ -152,14 +152,14 @@
                                 <MudSpacer />
                                 <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@_detail.Entries.Count mod(s)</MudChip>
                             </MudStack>
-                            <MudGrid>
-                                <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Total</MudText><MudText Typo="Typo.h6">@ModCount()</MudText></MudPaper></MudItem>
-                                <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Downloaded</MudText><MudText Typo="Typo.h6">@ModCount(WorkshopModUpdateState.Current)</MudText></MudPaper></MudItem>
-                                <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Needs download</MudText><MudText Typo="Typo.h6">@ModCount(WorkshopModUpdateState.NotDownloaded)</MudText></MudPaper></MudItem>
-                                <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Updates</MudText><MudText Typo="Typo.h6">@ModCount(WorkshopModUpdateState.UpdateAvailable)</MudText></MudPaper></MudItem>
-                                <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Missing</MudText><MudText Typo="Typo.h6">@ModCount(WorkshopModUpdateState.Missing)</MudText></MudPaper></MudItem>
-                                <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Failed</MudText><MudText Typo="Typo.h6">@ModCount(WorkshopModUpdateState.Failed)</MudText></MudPaper></MudItem>
-                            </MudGrid>
+                            <div class="bsm-mod-stats">
+                                <div class="bsm-mod-stat-tile"><span class="bsm-stat-label">Total</span><span class="bsm-stat-value">@ModCount()</span></div>
+                                <div class="bsm-mod-stat-tile bsm-mod-stat-success"><span class="bsm-stat-label">Downloaded</span><span class="bsm-stat-value">@ModCount(WorkshopModUpdateState.Current)</span></div>
+                                <div class="bsm-mod-stat-tile bsm-mod-stat-warning"><span class="bsm-stat-label">Needs download</span><span class="bsm-stat-value">@ModCount(WorkshopModUpdateState.NotDownloaded)</span></div>
+                                <div class="bsm-mod-stat-tile bsm-mod-stat-info"><span class="bsm-stat-label">Updates</span><span class="bsm-stat-value">@ModCount(WorkshopModUpdateState.UpdateAvailable)</span></div>
+                                <div class="bsm-mod-stat-tile bsm-mod-stat-error"><span class="bsm-stat-label">Missing</span><span class="bsm-stat-value">@ModCount(WorkshopModUpdateState.Missing)</span></div>
+                                <div class="bsm-mod-stat-tile bsm-mod-stat-error"><span class="bsm-stat-label">Failed</span><span class="bsm-stat-value">@ModCount(WorkshopModUpdateState.Failed)</span></div>
+                            </div>
                             <MudTable Items="_detail.Entries" Dense="true" Hover="true" Elevation="0">
                                 <HeaderContent>
                                     <MudTh>Enabled</MudTh>

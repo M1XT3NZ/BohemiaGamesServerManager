@@ -1,34 +1,67 @@
-<MudCard Class="bsm-server-card" Elevation="0">
+<MudCard Class="@($"bsm-server-card {StatusClass}")" Elevation="0">
+    <div class="bsm-card-banner-wrap">
+        <GameBanner Game="@Server.Game" Branch="@Server.Branch.ToString()" Name="@Server.Name" />
+        <span class="bsm-status-ribbon @StatusClass">@StatusLabel</span>
+    </div>
     <MudCardContent>
-        <MudStack Spacing="2">
-            <MudStack Row AlignItems="AlignItems.Center">
-                <MudStack Spacing="0">
-                    <MudText Typo="Typo.h6">@Server.Name</MudText>
-                    <MudText Typo="Typo.caption" Class="bsm-muted">@Server.Game - @Server.Branch</MudText>
-                </MudStack>
-                <MudSpacer />
-                <MudChip T="string" Color="@StatusColor" Variant="Variant.Filled" Size="Size.Small">@Server.RuntimeState</MudChip>
-            </MudStack>
-            <MudGrid Spacing="1">
-                <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">Players</MudText><MudText>@Server.PlayerCount / @Server.MaxPlayers</MudText></MudItem>
-                <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">Process</MudText><MudText>@(Server.ProcessId?.ToString() ?? "-")</MudText></MudItem>
-                <MudItem xs="12"><MudText Typo="Typo.caption" Class="bsm-muted">Mission or map</MudText><MudText>@(Server.CurrentMapOrMission ?? "-")</MudText></MudItem>
-                <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">CPU</MudText><MudText>@Server.CpuPercent.ToString("0.0")%</MudText></MudItem>
-                <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">Memory</MudText><MudText>@FormatBytes(Server.MemoryBytes)</MudText></MudItem>
-                <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">Uptime</MudText><MudText>@FormatUptime(Server.Uptime)</MudText></MudItem>
-                <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">Build</MudText><MudText>@(Server.InstalledBuild ?? "Unknown")</MudText></MudItem>
-            </MudGrid>
-            <MudProgressLinear Value="@Server.CpuPercent" Color="@CpuColor" Rounded="true" />
-        </MudStack>
+        <div class="bsm-card-body-grid">
+            <RadialGauge Value="@Server.CpuPercent" Label="CPU" Size="76" />
+            <div class="bsm-mini-stats">
+                <div class="bsm-mini-stat">
+                    <span class="bsm-mini-stat-label">Players</span>
+                    <span class="bsm-mini-stat-value">@Server.PlayerCount / @Server.MaxPlayers</span>
+                </div>
+                <div class="bsm-mini-stat">
+                    <span class="bsm-mini-stat-label">Process</span>
+                    <span class="bsm-mini-stat-value">@(Server.ProcessId?.ToString() ?? "-")</span>
+                </div>
+                <div class="bsm-mini-stat">
+                    <span class="bsm-mini-stat-label">Memory</span>
+                    <span class="bsm-mini-stat-value">@FormatBytes(Server.MemoryBytes)</span>
+                </div>
+                <div class="bsm-mini-stat">
+                    <span class="bsm-mini-stat-label">Uptime</span>
+                    <span class="bsm-mini-stat-value">@FormatUptime(Server.Uptime)</span>
+                </div>
+                <div class="bsm-mini-stat">
+                    <span class="bsm-mini-stat-label">Build</span>
+                    <span class="bsm-mini-stat-value">@(Server.InstalledBuild ?? "Unknown")</span>
+                </div>
+                <div class="bsm-mini-stat">
+                    <span class="bsm-mini-stat-label">Mods</span>
+                    <span class="bsm-mini-stat-value">@Server.ModCount</span>
+                </div>
+                <div class="bsm-mini-stat bsm-card-map">
+                    <span class="bsm-mini-stat-label">Mission / Map</span>
+                    <span class="bsm-mini-stat-value">@(Server.CurrentMapOrMission ?? "-")</span>
+                </div>
+            </div>
+        </div>
     </MudCardContent>
-    <MudCardActions>
-        <MudTooltip Text="Start"><MudIconButton Icon="@Icons.Material.Filled.PlayArrow" Color="Color.Success" OnClick="@(() => OnStart.InvokeAsync(Server.Id))" /></MudTooltip>
-        <MudTooltip Text="Stop"><MudIconButton Icon="@Icons.Material.Filled.Stop" Color="Color.Error" OnClick="@(() => OnStop.InvokeAsync(Server.Id))" /></MudTooltip>
-        <MudTooltip Text="Restart"><MudIconButton Icon="@Icons.Material.Filled.RestartAlt" Color="Color.Warning" OnClick="@(() => OnRestart.InvokeAsync(Server.Id))" /></MudTooltip>
-        <MudTooltip Text="Update"><MudIconButton Icon="@Icons.Material.Filled.SystemUpdateAlt" Color="Color.Info" OnClick="@(() => OnUpdate.InvokeAsync(Server.Id))" /></MudTooltip>
+    <div class="bsm-tile-actions">
+        <MudTooltip Text="Start">
+            <button type="button" class="bsm-tile-btn bsm-tile-start" @onclick="@(() => OnStart.InvokeAsync(Server.Id))">
+                <MudIcon Icon="@Icons.Material.Filled.PlayArrow" Size="Size.Small" />
+            </button>
+        </MudTooltip>
+        <MudTooltip Text="Stop">
+            <button type="button" class="bsm-tile-btn bsm-tile-stop" @onclick="@(() => OnStop.InvokeAsync(Server.Id))">
+                <MudIcon Icon="@Icons.Material.Filled.Stop" Size="Size.Small" />
+            </button>
+        </MudTooltip>
+        <MudTooltip Text="Restart">
+            <button type="button" class="bsm-tile-btn bsm-tile-restart" @onclick="@(() => OnRestart.InvokeAsync(Server.Id))">
+                <MudIcon Icon="@Icons.Material.Filled.RestartAlt" Size="Size.Small" />
+            </button>
+        </MudTooltip>
+        <MudTooltip Text="Update">
+            <button type="button" class="bsm-tile-btn bsm-tile-update" @onclick="@(() => OnUpdate.InvokeAsync(Server.Id))">
+                <MudIcon Icon="@Icons.Material.Filled.SystemUpdateAlt" Size="Size.Small" />
+            </button>
+        </MudTooltip>
         <MudSpacer />
-        <MudButton Href="@($"servers/{Server.Id}")" Size="Size.Small" Variant="Variant.Text">Open</MudButton>
-    </MudCardActions>
+        <a href="@($"servers/{Server.Id}")" class="bsm-tile-open">Open</a>
+    </div>
 </MudCard>
 
 @code {
@@ -38,20 +71,23 @@
     [Parameter] public EventCallback<Guid> OnRestart { get; set; }
     [Parameter] public EventCallback<Guid> OnUpdate { get; set; }
 
-    private Color StatusColor => Server.RuntimeState switch
+    private string StatusClass => Server.RuntimeState switch
     {
-        ServerRuntimeState.Running => Color.Success,
-        ServerRuntimeState.Updating => Color.Info,
-        ServerRuntimeState.Crashed => Color.Error,
-        ServerRuntimeState.Starting or ServerRuntimeState.Stopping => Color.Warning,
-        _ => Color.Default
+        ServerRuntimeState.Running => "bsm-status-running",
+        ServerRuntimeState.Updating => "bsm-status-updating",
+        ServerRuntimeState.Crashed => "bsm-status-crashed",
+        ServerRuntimeState.Starting or ServerRuntimeState.Stopping => "bsm-status-transition",
+        _ => "bsm-status-stopped"
     };
 
-    private Color CpuColor => Server.CpuPercent switch
+    private string StatusLabel => Server.RuntimeState switch
     {
-        >= 90 => Color.Error,
-        >= 70 => Color.Warning,
-        _ => Color.Primary
+        ServerRuntimeState.Running => "Online",
+        ServerRuntimeState.Updating => "Updating",
+        ServerRuntimeState.Crashed => "Crashed",
+        ServerRuntimeState.Starting => "Starting",
+        ServerRuntimeState.Stopping => "Stopping",
+        _ => "Offline"
     };
 
     private static string FormatUptime(TimeSpan? uptime) => uptime is null ? "-" : $"{(int)uptime.Value.TotalHours:00}:{uptime.Value.Minutes:00}:{uptime.Value.Seconds:00}";

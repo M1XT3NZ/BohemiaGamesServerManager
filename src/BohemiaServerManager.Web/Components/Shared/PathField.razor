@@ -8,7 +8,10 @@
                   Margin="Margin.Dense"
                   Adornment="Adornment.End"
                   AdornmentIcon="@Icons.Material.Filled.Folder" />
-    <MudChip T="string" Size="Size.Small" Color="@StateColor">@StateText</MudChip>
+    <div class="bsm-path-status">
+        <span class="bsm-status-dot @StateDotClass"></span>
+        <MudChip T="string" Size="Size.Small" Color="@StateColor" Variant="Variant.Filled">@StateText</MudChip>
+    </div>
 </MudStack>
 
 @code {
@@ -34,5 +37,12 @@
         "Existing folder" => Color.Info,
         "Will be created" => Color.Success,
         _ => Color.Error
+    };
+
+    private string StateDotClass => StateText switch
+    {
+        "Existing folder" => "online",
+        "Will be created" => "busy",
+        _ => "error"
     };
 }

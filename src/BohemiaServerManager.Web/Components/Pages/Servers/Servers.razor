@@ -30,12 +30,12 @@
         </MudAlert>
     }
 
-    <MudPaper Class="pa-3 bsm-metric-card" Elevation="0">
-        <MudStack Row AlignItems="AlignItems.Center">
-            <MudTextField @bind-Value="_search" Placeholder="Search servers" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+    <MudPaper Class="pa-3 bsm-metric-card bsm-filter-bar" Elevation="0">
+        <MudStack Row AlignItems="AlignItems.Center" Spacing="2">
+            <MudTextField @bind-Value="_search" Placeholder="Search servers..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="bsm-search-input" />
             <MudSpacer />
-            <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@FilteredServers.Count() shown</MudChip>
-            <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">@_servers.Count(x => x.RuntimeState == ServerRuntimeState.Running) running</MudChip>
+            <span class="bsm-count-chip bsm-count-chip-primary">@FilteredServers.Count() shown</span>
+            <span class="bsm-count-chip bsm-count-chip-success">@_servers.Count(x => x.RuntimeState == ServerRuntimeState.Running) running</span>
         </MudStack>
     </MudPaper>
 
@@ -46,7 +46,11 @@
                 <CellTemplate>@context.Item.GameDefinition?.Name</CellTemplate>
             </TemplateColumn>
             <TemplateColumn Title="State">
-                <CellTemplate><MudChip T="string" Size="Size.Small" Color="@GetStatusColor(context.Item.RuntimeState)">@context.Item.RuntimeState</MudChip></CellTemplate>
+                <CellTemplate>
+                    <span class="bsm-grid-status @GetStatusClass(context.Item.RuntimeState)">
+                        <span class="bsm-status-dot @GetStatusDotClass(context.Item.RuntimeState)"></span>@context.Item.RuntimeState
+                    </span>
+                </CellTemplate>
             </TemplateColumn>
             <PropertyColumn Property="x => x.Port" Title="Port" />
             <PropertyColumn Property="x => x.QueryPort" Title="Query" />
@@ -113,12 +117,21 @@
         }
     }
 
-    private static Color GetStatusColor(ServerRuntimeState state) => state switch
+    private static string GetStatusClass(ServerRuntimeState state) => state switch
     {
-        ServerRuntimeState.Running => Color.Success,
-        ServerRuntimeState.Updating => Color.Info,
-        ServerRuntimeState.Crashed => Color.Error,
-        ServerRuntimeState.Starting or ServerRuntimeState.Stopping => Color.Warning,
-        _ => Color.Default
+        ServerRuntimeState.Running => "bsm-status-running",
+        ServerRuntimeState.Updating => "bsm-status-updating",
+        ServerRuntimeState.Crashed => "bsm-status-crashed",
+        ServerRuntimeState.Starting or ServerRuntimeState.Stopping => "bsm-status-transition",
+        _ => "bsm-status-stopped"
+    };
+
+    private static string GetStatusDotClass(ServerRuntimeState state) => state switch
+    {
+        ServerRuntimeState.Running => "online",
+        ServerRuntimeState.Updating => "busy",
+        ServerRuntimeState.Crashed => "error",
+        ServerRuntimeState.Starting or ServerRuntimeState.Stopping => "busy",
+        _ => "offline"
     };
 }

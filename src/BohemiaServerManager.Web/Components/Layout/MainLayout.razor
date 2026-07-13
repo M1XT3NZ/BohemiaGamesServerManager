@@ -5,11 +5,16 @@
 <MudDialogProvider />
 <MudSnackbarProvider />
 <MudLayout Class="bsm-shell bsm-compact">
-    <MudAppBar Elevation="1" Dense="true">
+    <MudAppBar Elevation="0" Dense="true" Class="bsm-appbar">
         <MudStaticNavDrawerToggle DrawerId="nav-drawer" @bind-Open="_drawerOpen" Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" />
-        <MudText Typo="Typo.h6" Class="ml-3 bsm-app-title">Bohemia Server Manager</MudText>
+        <MudStack Row AlignItems="AlignItems.Center" Class="ml-3 bsm-brand">
+            <span class="bsm-brand-mark"><MudIcon Icon="@Icons.Material.Filled.Dns" Size="Size.Small" /></span>
+            <MudText Typo="Typo.h6" Class="bsm-app-title">Bohemia Server Manager</MudText>
+        </MudStack>
         <MudHidden Breakpoint="Breakpoint.SmAndDown">
-            <MudChip T="string" Class="ml-4" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">Local host</MudChip>
+            <MudChip T="string" Class="ml-4 bsm-host-chip" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined">
+                <span class="bsm-status-dot online"></span> Local host
+            </MudChip>
         </MudHidden>
     </MudAppBar>
     <MudDrawer id="nav-drawer" @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="2">

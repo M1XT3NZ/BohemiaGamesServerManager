@@ -28,23 +28,36 @@ else
 {
     <MudStack Spacing="3">
         <MudBreadcrumbs Items="_breadcrumbs" />
-        <MudStack Row AlignItems="AlignItems.Center">
-            <MudStack Spacing="0">
-                <MudText Typo="Typo.h4">@_server.Name</MudText>
-                <MudText Typo="Typo.caption">@_server.GameDefinition?.Name - @_server.GameDefinition?.Branch</MudText>
-            </MudStack>
-            <MudSpacer />
-            <MudChip T="string" Color="@GetStatusColor(_server.RuntimeState)">@_server.RuntimeState</MudChip>
-        </MudStack>
+        <div class="bsm-card-banner-wrap bsm-detail-banner">
+            <GameBanner Game="@(_server.GameDefinition?.Name ?? "Server")" Branch="@_server.GameDefinition?.Branch.ToString()" Name="@_server.Name" />
+            <span class="bsm-status-ribbon @GetStatusClass(_server.RuntimeState)">@_server.RuntimeState</span>
+        </div>
 
-        <MudButtonGroup Variant="Variant.Filled">
-            <MudButton Color="Color.Success" Disabled="@(!CanStart)" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="@(() => Run(() => Commands.StartAsync(Id, null, CancellationToken.None)))">Start</MudButton>
-            <MudButton Color="Color.Error" Disabled="@(!CanStop)" StartIcon="@Icons.Material.Filled.Stop" OnClick="@(() => Run(() => Commands.StopAsync(Id, null, CancellationToken.None)))">Stop</MudButton>
-            <MudButton Color="Color.Warning" Disabled="@(!CanRestart)" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="@(() => Run(() => Commands.RestartAsync(Id, null, CancellationToken.None)))">Restart</MudButton>
-            <MudButton Color="Color.Info" Disabled="@(!CanUpdate)" StartIcon="@Icons.Material.Filled.SystemUpdateAlt" OnClick="@(() => Run(() => Commands.UpdateAsync(Id, null, CancellationToken.None)))">Update</MudButton>
+        <div class="bsm-tile-actions bsm-detail-actions">
+            <MudTooltip Text="Start">
+                <button type="button" class="bsm-tile-btn bsm-tile-start" disabled="@(!CanStart)" @onclick="@(() => Run(() => Commands.StartAsync(Id, null, CancellationToken.None)))">
+                    <MudIcon Icon="@Icons.Material.Filled.PlayArrow" Size="Size.Small" />
+                </button>
+            </MudTooltip>
+            <MudTooltip Text="Stop">
+                <button type="button" class="bsm-tile-btn bsm-tile-stop" disabled="@(!CanStop)" @onclick="@(() => Run(() => Commands.StopAsync(Id, null, CancellationToken.None)))">
+                    <MudIcon Icon="@Icons.Material.Filled.Stop" Size="Size.Small" />
+                </button>
+            </MudTooltip>
+            <MudTooltip Text="Restart">
+                <button type="button" class="bsm-tile-btn bsm-tile-restart" disabled="@(!CanRestart)" @onclick="@(() => Run(() => Commands.RestartAsync(Id, null, CancellationToken.None)))">
+                    <MudIcon Icon="@Icons.Material.Filled.RestartAlt" Size="Size.Small" />
+                </button>
+            </MudTooltip>
+            <MudTooltip Text="Update">
+                <button type="button" class="bsm-tile-btn bsm-tile-update" disabled="@(!CanUpdate)" @onclick="@(() => Run(() => Commands.UpdateAsync(Id, null, CancellationToken.None)))">
+                    <MudIcon Icon="@Icons.Material.Filled.SystemUpdateAlt" Size="Size.Small" />
+                </button>
+            </MudTooltip>
+            <MudSpacer />
             <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Sync" OnClick="@(() => Run(() => Commands.ReconcileStateAsync(Id, null, CancellationToken.None)))">Refresh State</MudButton>
             <MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => _confirmDelete = true)">Delete</MudButton>
-        </MudButtonGroup>
+        </div>
 
         @if (LatestOperationNeedsAttention)
         {
@@ -147,20 +160,21 @@ else
                         <MudPaper Class="pa-4">
                             <MudStack Spacing="2">
                                 <MudText Typo="Typo.subtitle2">Monitoring</MudText>
-                                <MudGrid>
-                                    <MudItem xs="6"><MudText Typo="Typo.caption">CPU</MudText><MudText>@((_latestMetric?.CpuPercent ?? 0).ToString("0.0"))%</MudText></MudItem>
-                                    <MudItem xs="6"><MudText Typo="Typo.caption">Memory</MudText><MudText>@FormatBytes(_latestMetric?.MemoryBytes ?? 0)</MudText></MudItem>
-                                    <MudItem xs="6"><MudText Typo="Typo.caption">Players</MudText><MudText>@_server.CurrentPlayers / @_server.MaxPlayers</MudText></MudItem>
-                                    <MudItem xs="6"><MudText Typo="Typo.caption">Mission or map</MudText><MudText>@(_server.CurrentMapOrMission ?? "-")</MudText></MudItem>
-                                    <MudItem xs="6"><MudText Typo="Typo.caption">Threads</MudText><MudText>@(_latestMetric?.ThreadCount.ToString() ?? "-")</MudText></MudItem>
-                                    <MudItem xs="6"><MudText Typo="Typo.caption">Last sample</MudText><MudText>@(_latestMetric?.ObservedAt.ToLocalTime().ToString("g") ?? "-")</MudText></MudItem>
-                                </MudGrid>
+                                <div class="bsm-card-body-grid">
+                                    <RadialGauge Value="@(_latestMetric?.CpuPercent ?? 0)" Label="CPU" Size="84" DecimalPlaces="1" />
+                                    <div class="bsm-mini-stats">
+                                        <div class="bsm-mini-stat"><span class="bsm-mini-stat-label">Memory</span><span class="bsm-mini-stat-value">@FormatBytes(_latestMetric?.MemoryBytes ?? 0)</span></div>
+                                        <div class="bsm-mini-stat"><span class="bsm-mini-stat-label">Players</span><span class="bsm-mini-stat-value">@_server.CurrentPlayers / @_server.MaxPlayers</span></div>
+                                        <div class="bsm-mini-stat"><span class="bsm-mini-stat-label">Threads</span><span class="bsm-mini-stat-value">@(_latestMetric?.ThreadCount.ToString() ?? "-")</span></div>
+                                        <div class="bsm-mini-stat"><span class="bsm-mini-stat-label">Last sample</span><span class="bsm-mini-stat-value">@(_latestMetric?.ObservedAt.ToLocalTime().ToString("g") ?? "-")</span></div>
+                                        <div class="bsm-mini-stat bsm-card-map"><span class="bsm-mini-stat-label">Mission / Map</span><span class="bsm-mini-stat-value">@(_server.CurrentMapOrMission ?? "-")</span></div>
+                                    </div>
+                                </div>
                                 <MudStack Row AlignItems="AlignItems.Center" Class="flex-wrap gap-2">
                                     <MudChip T="string" Size="Size.Small" Color="@GetHealthColor(IsProcessHealthy)">Process: @(IsProcessHealthy ? "Running" : "Stopped")</MudChip>
                                     <MudChip T="string" Size="Size.Small" Color="@GetHealthColor(_latestMetric?.QueryResponding == true)">Query: @((_latestMetric?.QueryResponding == true) ? "Responding" : "Unavailable")</MudChip>
                                     <MudChip T="string" Size="Size.Small" Color="@GetHealthColor(_latestMetric?.RconResponding == true)">RCON: @((_latestMetric?.RconResponding == true) ? "Responding" : "Unavailable")</MudChip>
                                 </MudStack>
-                                <MudProgressLinear Value="@(_latestMetric?.CpuPercent ?? 0)" Color="Color.Primary" Rounded="true" />
                             </MudStack>
                         </MudPaper>
                     </MudItem>
@@ -225,7 +239,7 @@ else
                         <MudSpacer />
                         <MudButton StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadConsole">Refresh</MudButton>
                     </MudStack>
-                    <MudPaper Class="pa-3" Style="height:480px;overflow:auto;font-family:Consolas,monospace">
+                    <MudPaper Class="pa-3 bsm-console" Style="height:480px;overflow:auto">
                         <Virtualize @ref="_consoleVirtualize" TItem="SteamCmdOutput" ItemsProvider="LoadConsoleItems" ItemSize="24" Context="line">
                             <div class="@(line.IsError ? "mud-error-text" : "")">[@line.Timestamp.ToLocalTime().ToString("HH:mm:ss")] @line.Line</div>
                         </Virtualize>
@@ -266,7 +280,7 @@ else
                             </MudTable>
                         </MudItem>
                         <MudItem xs="12" md="7">
-                            <MudPaper Class="pa-3" Style="height:360px;overflow:auto;font-family:Consolas,monospace">
+                            <MudPaper Class="pa-3 bsm-console" Style="height:360px;overflow:auto">
                                 @if (string.IsNullOrWhiteSpace(_selectedLogText))
                                 {
                                     <MudText Typo="Typo.body2">Select a log file.</MudText>
@@ -318,7 +332,7 @@ else
                                     <MudSpacer />
                                     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadConsole">Refresh</MudButton>
                                 </MudStack>
-                                <MudPaper Class="pa-3" Style="height:360px;overflow:auto;font-family:Consolas,monospace">
+                                <MudPaper Class="pa-3 bsm-console" Style="height:360px;overflow:auto">
                                     <Virtualize @ref="_updateConsoleVirtualize" TItem="SteamCmdOutput" ItemsProvider="LoadRecentConsoleItems" ItemSize="24" Context="line">
                                         <div class="@(line.IsError ? "mud-error-text" : "")">[@line.Timestamp.ToLocalTime().ToString("HH:mm:ss")] @line.Line</div>
                                     </Virtualize>
@@ -1725,6 +1739,15 @@ else
         ServerRuntimeState.Crashed => Color.Error,
         ServerRuntimeState.Starting or ServerRuntimeState.Stopping => Color.Warning,
         _ => Color.Default
+    };
+
+    private static string GetStatusClass(ServerRuntimeState state) => state switch
+    {
+        ServerRuntimeState.Running => "bsm-status-running",
+        ServerRuntimeState.Updating => "bsm-status-updating",
+        ServerRuntimeState.Crashed => "bsm-status-crashed",
+        ServerRuntimeState.Starting or ServerRuntimeState.Stopping => "bsm-status-transition",
+        _ => "bsm-status-stopped"
     };
 
     private static Color GetUpdateColor(ServerUpdateStatus state) => state switch

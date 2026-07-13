@@ -18,6 +18,7 @@ Recently completed work includes:
 - Editable server settings.
 - Default configuration generation.
 - Dark theme and main UX pass.
+- Full dark-only "server panel" UI redesign (Pterodactyl/AMP-inspired, violet accent) across shell, navigation, and all pages; light mode removed.
 - Persistent operation timelines for server and Workshop updates.
 - Durable Workshop update start actions that continue after navigation.
 - Operations page with stage status, duration, cancellation, and retry actions.

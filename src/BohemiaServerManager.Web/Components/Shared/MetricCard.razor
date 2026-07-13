@@ -1,13 +1,11 @@
-<MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
-    <MudStack Row AlignItems="AlignItems.Center" Spacing="2">
-        <MudAvatar Color="@Color" Variant="Variant.Filled" Size="Size.Medium">
-            <MudIcon Icon="@Icon" />
-        </MudAvatar>
-        <MudStack Spacing="0">
-            <MudText Typo="Typo.caption" Class="bsm-muted">@Title</MudText>
-            <MudText Typo="Typo.h5">@Value</MudText>
-        </MudStack>
-    </MudStack>
+@* Bento-style stat tile: oversized number, icon badge, HUD corner accent. *@
+
+<MudPaper Class="pa-4 bsm-metric-card bsm-bento-tile" Elevation="0">
+    <div class="bsm-bento-icon @ColorClass">
+        <MudIcon Icon="@Icon" Size="Size.Small" />
+    </div>
+    <span class="bsm-stat-label">@Title</span>
+    <span class="bsm-stat-value">@Value</span>
 </MudPaper>
 
 @code {
@@ -15,4 +13,7 @@
     [Parameter] public string Value { get; set; } = "";
     [Parameter] public string Icon { get; set; } = Icons.Material.Filled.Info;
     [Parameter] public Color Color { get; set; } = Color.Primary;
+
+    private string ColorClass => $"bsm-bento-icon-{Color.ToString().ToLowerInvariant()}";
 }
+

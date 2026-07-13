@@ -10,10 +10,10 @@
 <PageTitle>Operations</PageTitle>
 
 <MudStack Spacing="3">
-    <MudStack Row AlignItems="AlignItems.Center">
+    <MudStack Row AlignItems="AlignItems.Center" Class="bsm-page-header">
         <MudStack Spacing="0">
             <MudText Typo="Typo.h4">Operations</MudText>
-            <MudText Typo="Typo.caption">Persistent update timelines and retry actions.</MudText>
+            <MudText Typo="Typo.caption" Class="bsm-muted">Persistent update timelines and retry actions.</MudText>
         </MudStack>
         <MudSpacer />
         <MudButton Variant="Variant.Text" Color="Color.Success" StartIcon="@Icons.Material.Filled.DoneAll" OnClick="ClearSucceededAsync">Clear Succeeded</MudButton>
@@ -21,7 +21,7 @@
         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadAsync">Refresh</MudButton>
     </MudStack>
 
-    <MudPaper Class="pa-3" Elevation="1">
+    <MudPaper Class="pa-3 bsm-metric-card bsm-filter-bar" Elevation="0">
         <MudGrid>
             <MudItem xs="12" md="3">
                 <MudTextField @bind-Value="_serverFilter" Label="Server" Variant="Variant.Outlined" Margin="Margin.Dense" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" />
