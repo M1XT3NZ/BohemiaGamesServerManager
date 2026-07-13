@@ -1118,6 +1118,7 @@ public sealed class ServerPipelineTests
             services.AddSingleton<IServerConsoleBuffer>(consoleBuffer);
             services.AddSingleton<IRealtimeNotifier>(notifier);
             services.AddSingleton<IWorkshopCollectionResolver>(new FixedWorkshopCollectionResolver());
+            services.AddSingleton<IWorkshopFileMetadataResolver>(new FixedWorkshopFileMetadataResolver());
             services.AddSingleton<IOperationLockManager>(new OperationLockManager());
             services.AddSingleton<UpdateOperationCoordinator>();
             services.AddScoped<OperationTimelineService>();
@@ -1354,6 +1355,7 @@ public sealed class ServerPipelineTests
             consoleBuffer ?? new ServerConsoleBuffer(),
             realtimeNotifier ?? new NoopRealtimeNotifier(),
             collectionResolver ?? new FixedWorkshopCollectionResolver(),
+            new FixedWorkshopFileMetadataResolver(),
             locks ?? new OperationLockManager(),
             new ApplicationSettingsService(db));
 
@@ -1489,6 +1491,22 @@ public sealed class ServerPipelineTests
         {
             LastCollection = collectionIdOrUrl;
             return Task.FromResult<IReadOnlyList<string>>(ids);
+        }
+    }
+
+    private sealed class FixedWorkshopFileMetadataResolver : IWorkshopFileMetadataResolver
+    {
+        public Task<IReadOnlyDictionary<string, WorkshopFileMetadata>> ResolveAsync(
+            IEnumerable<string> workshopIds,
+            CancellationToken cancellationToken)
+        {
+            var metadata = workshopIds
+                .Distinct(StringComparer.Ordinal)
+                .ToDictionary(
+                    x => x,
+                    x => new WorkshopFileMetadata(x, $"Resolved {x}", 1000, DateTimeOffset.UtcNow),
+                    StringComparer.Ordinal);
+            return Task.FromResult<IReadOnlyDictionary<string, WorkshopFileMetadata>>(metadata);
         }
     }
 

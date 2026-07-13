@@ -61,6 +61,13 @@ public interface IWorkshopCollectionResolver
     Task<IReadOnlyList<string>> ResolveWorkshopIdsAsync(string collectionIdOrUrl, CancellationToken cancellationToken);
 }
 
+public interface IWorkshopFileMetadataResolver
+{
+    Task<IReadOnlyDictionary<string, WorkshopFileMetadata>> ResolveAsync(
+        IEnumerable<string> workshopIds,
+        CancellationToken cancellationToken);
+}
+
 public interface IServerCommandService
 {
     Task StartAsync(Guid serverId, string? userId, CancellationToken cancellationToken);

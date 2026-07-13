@@ -16,6 +16,7 @@ public sealed class ServerModService(
     IServerConsoleBuffer consoleBuffer,
     IRealtimeNotifier realtimeNotifier,
     IWorkshopCollectionResolver collectionResolver,
+    IWorkshopFileMetadataResolver metadataResolver,
     IOperationLockManager locks,
     ApplicationSettingsService applicationSettings,
     IServiceScopeFactory? scopeFactory = null,
@@ -50,7 +51,8 @@ public sealed class ServerModService(
         bool isClientSide,
         CancellationToken cancellationToken)
     {
-        await AddWorkshopIdAsync(serverId, workshopId, title, localPath, isServerSide, isClientSide, cancellationToken);
+        var metadata = await ResolveMetadataAsync([workshopId], cancellationToken);
+        await AddWorkshopIdAsync(serverId, workshopId, title, localPath, isServerSide, isClientSide, metadata, cancellationToken);
     }
 
     public async Task<int> AddManyAsync(
@@ -66,10 +68,11 @@ public sealed class ServerModService(
             throw new InvalidOperationException("Enter at least one numeric Workshop ID.");
         }
 
+        var metadata = await ResolveMetadataAsync(ids, cancellationToken);
         var added = 0;
         foreach (var id in ids)
         {
-            if (await AddWorkshopIdAsync(serverId, id, null, null, isServerSide, isClientSide, cancellationToken))
+            if (await AddWorkshopIdAsync(serverId, id, null, null, isServerSide, isClientSide, metadata, cancellationToken))
             {
                 added++;
             }
@@ -91,10 +94,11 @@ public sealed class ServerModService(
             throw new InvalidOperationException("No Workshop items were found in that collection.");
         }
 
+        var metadata = await ResolveMetadataAsync(ids, cancellationToken);
         var added = 0;
         foreach (var id in ids)
         {
-            if (await AddWorkshopIdAsync(serverId, id, null, null, isServerSide, isClientSide, cancellationToken))
+            if (await AddWorkshopIdAsync(serverId, id, null, null, isServerSide, isClientSide, metadata, cancellationToken))
             {
                 added++;
             }
@@ -152,6 +156,7 @@ public sealed class ServerModService(
         string? localPath,
         bool isServerSide,
         bool isClientSide,
+        IReadOnlyDictionary<string, WorkshopFileMetadata>? metadata,
         CancellationToken cancellationToken)
     {
         workshopId = workshopId.Trim();
@@ -165,6 +170,8 @@ public sealed class ServerModService(
         var mod = await dbContext.WorkshopMods.FirstOrDefaultAsync(
             x => x.GameDefinitionId == server.GameDefinitionId && x.WorkshopId == workshopId,
             cancellationToken);
+        var resolvedTitle = ResolveTitle(workshopId, title, metadata);
+        var resolvedSize = ResolveSize(workshopId, metadata);
 
         if (mod is null)
         {
@@ -172,8 +179,9 @@ public sealed class ServerModService(
             {
                 GameDefinitionId = server.GameDefinitionId,
                 WorkshopId = workshopId,
-                Title = string.IsNullOrWhiteSpace(title) ? $"Workshop {workshopId}" : title.Trim(),
+                Title = resolvedTitle,
                 LocalPath = string.IsNullOrWhiteSpace(localPath) ? "" : Path.GetFullPath(localPath),
+                InstalledSizeBytes = resolvedSize ?? 0,
                 IsServerSide = isServerSide,
                 IsClientSide = isClientSide
             };
@@ -181,8 +189,13 @@ public sealed class ServerModService(
         }
         else
         {
-            mod.Title = string.IsNullOrWhiteSpace(title) ? mod.Title : title.Trim();
+            if (ShouldReplaceTitle(mod.Title, workshopId, title))
+            {
+                mod.Title = resolvedTitle;
+            }
+
             mod.LocalPath = string.IsNullOrWhiteSpace(localPath) ? mod.LocalPath : Path.GetFullPath(localPath);
+            mod.InstalledSizeBytes = resolvedSize ?? mod.InstalledSizeBytes;
             mod.IsServerSide = isServerSide;
             mod.IsClientSide = isClientSide;
         }
@@ -822,6 +835,55 @@ public sealed class ServerModService(
 
     private static string GetWorkshopItemPath(GameServer server, string workshopId) =>
         Path.Combine(GetWorkshopDownloadRoot(server), "steamapps", "workshop", "content", server.GameDefinition!.SteamWorkshopAppId!.Value.ToString(), workshopId);
+
+    private async Task<IReadOnlyDictionary<string, WorkshopFileMetadata>> ResolveMetadataAsync(
+        IReadOnlyList<string> workshopIds,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await metadataResolver.ResolveAsync(workshopIds, cancellationToken);
+        }
+        catch
+        {
+            return new Dictionary<string, WorkshopFileMetadata>(StringComparer.Ordinal);
+        }
+    }
+
+    private static string ResolveTitle(
+        string workshopId,
+        string? requestedTitle,
+        IReadOnlyDictionary<string, WorkshopFileMetadata>? metadata)
+    {
+        if (!string.IsNullOrWhiteSpace(requestedTitle) && !string.Equals(requestedTitle.Trim(), workshopId, StringComparison.Ordinal))
+        {
+            return requestedTitle.Trim();
+        }
+
+        if (metadata?.TryGetValue(workshopId, out var item) == true && !string.IsNullOrWhiteSpace(item.Title))
+        {
+            return item.Title.Trim();
+        }
+
+        return $"Workshop {workshopId}";
+    }
+
+    private static long? ResolveSize(
+        string workshopId,
+        IReadOnlyDictionary<string, WorkshopFileMetadata>? metadata) =>
+        metadata?.TryGetValue(workshopId, out var item) == true ? item.FileSizeBytes : null;
+
+    private static bool ShouldReplaceTitle(string currentTitle, string workshopId, string? requestedTitle)
+    {
+        if (!string.IsNullOrWhiteSpace(requestedTitle))
+        {
+            return true;
+        }
+
+        return string.IsNullOrWhiteSpace(currentTitle)
+            || string.Equals(currentTitle, workshopId, StringComparison.Ordinal)
+            || string.Equals(currentTitle, $"Workshop {workshopId}", StringComparison.Ordinal);
+    }
 
     private static IReadOnlyList<string> ExtractWorkshopIds(string value) =>
         Regex.Matches(value, @"\d{4,}", RegexOptions.CultureInvariant)

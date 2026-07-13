@@ -258,6 +258,33 @@ public sealed record WorkshopCollectionPreviewItemModel(
     bool IsAlreadyAssigned,
     bool IsDuplicateInCollection);
 
+public sealed record WorkshopFileMetadata(
+    string WorkshopId,
+    string Title,
+    long? FileSizeBytes,
+    DateTimeOffset? UpdatedAt);
+
+public sealed record ModPresetSummaryModel(
+    Guid Id,
+    Guid GameDefinitionId,
+    string Name,
+    string GameName,
+    int EntryCount,
+    int AssignedServerCount);
+
+public sealed record ModPresetDetailModel(
+    Guid Id,
+    Guid GameDefinitionId,
+    string Name,
+    string GameName,
+    IReadOnlyList<ServerModEntryModel> Entries,
+    IReadOnlyList<ModPresetServerAssignmentModel> Servers);
+
+public sealed record ModPresetServerAssignmentModel(
+    Guid ServerId,
+    string ServerName,
+    bool IsAssigned);
+
 public enum WorkshopModUpdateState
 {
     NotDownloaded = 0,

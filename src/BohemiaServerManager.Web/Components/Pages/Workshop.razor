@@ -1,0 +1,465 @@
+@page "/workshop"
+@attribute [Authorize(Policy = "ManageServers")]
+@inject ApplicationDbContext DbContext
+@inject ModPresetService PresetService
+@inject ISnackbar Snackbar
+
+<PageTitle>Workshop</PageTitle>
+
+<MudStack Spacing="3">
+    <MudStack Row AlignItems="AlignItems.Center" Class="bsm-page-header">
+        <MudStack Spacing="0">
+            <MudText Typo="Typo.h4">Workshop</MudText>
+            <MudText Typo="Typo.body2" Class="bsm-muted">Create reusable mod presets and assign them to compatible servers.</MudText>
+        </MudStack>
+        <MudSpacer />
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadAsync">Refresh</MudButton>
+    </MudStack>
+
+    @if (_confirmDelete)
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+            <MudStack Row AlignItems="AlignItems.Center">
+                <MudText>Delete preset "@(_detail?.Name ?? "selected preset")"? Server assignments are removed, but downloaded Workshop folders are not deleted.</MudText>
+                <MudSpacer />
+                <MudButton Color="Color.Error" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeletePresetAsync">Delete</MudButton>
+                <MudButton Variant="Variant.Text" OnClick="@(() => _confirmDelete = false)">Cancel</MudButton>
+            </MudStack>
+        </MudAlert>
+    }
+
+    <MudGrid>
+        <MudItem xs="12" lg="4">
+            <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
+                <MudStack Spacing="3">
+                    <MudText Typo="Typo.h6">Create Preset</MudText>
+                    <MudAlert Severity="Severity.Info" Dense="true">A preset is a reusable ordered mod list. Assign one preset to one or more servers that run the same game.</MudAlert>
+                    <MudSelect T="Guid" @bind-Value="_newPresetGameDefinitionId" Label="Game" Variant="Variant.Outlined" Dense="true">
+                        @foreach (var game in _gameDefinitions)
+                        {
+                            <MudSelectItem T="Guid" Value="@game.Id">@game.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudTextField @bind-Value="_newPresetName" Label="Preset name" Variant="Variant.Outlined" />
+                    <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" OnClick="CreatePresetAsync">Create Preset</MudButton>
+                    <MudDivider />
+                    <MudText Typo="Typo.h6">Presets</MudText>
+                    <MudTable Items="_presets" Dense="true" Hover="true" Elevation="0">
+                        <HeaderContent>
+                            <MudTh>Name</MudTh>
+                            <MudTh>Game</MudTh>
+                            <MudTh></MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>
+                                <MudStack Spacing="0">
+                                    <MudText Typo="Typo.body2">@context.Name</MudText>
+                                    <MudText Typo="Typo.caption">@context.EntryCount mod(s), @context.AssignedServerCount server(s)</MudText>
+                                </MudStack>
+                            </MudTd>
+                            <MudTd>@context.GameName</MudTd>
+                            <MudTd>
+                                <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" Color="Color.Primary" OnClick="@(() => SelectPresetAsync(context.Id))" />
+                            </MudTd>
+                        </RowTemplate>
+                        <NoRecordsContent>
+                            <MudText Typo="Typo.body2">No mod presets exist yet.</MudText>
+                        </NoRecordsContent>
+                    </MudTable>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" lg="8">
+            @if (_detail is null)
+            {
+                <MudPaper Class="pa-6 bsm-metric-card" Elevation="0">
+                    <MudStack AlignItems="AlignItems.Center">
+                        <MudIcon Icon="@Icons.Material.Filled.ExtensionOff" Size="Size.Large" Color="Color.Default" />
+                        <MudText Typo="Typo.h6">Select or create a preset</MudText>
+                        <MudText Typo="Typo.body2" Class="bsm-muted">Presets keep mod ordering, enabled state, and server/client-side flags together.</MudText>
+                    </MudStack>
+                </MudPaper>
+            }
+            else
+            {
+                <MudStack Spacing="3">
+                    <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
+                        <MudStack Spacing="3">
+                            <MudStack Row AlignItems="AlignItems.Center">
+                                <MudStack Spacing="0">
+                                    <MudText Typo="Typo.h6">@_detail.Name</MudText>
+                                    <MudText Typo="Typo.caption">@_detail.GameName</MudText>
+                                </MudStack>
+                                <MudSpacer />
+                                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="DuplicatePresetAsync">Duplicate</MudButton>
+                                <MudButton Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => _confirmDelete = true)">Delete</MudButton>
+                            </MudStack>
+                            <MudGrid>
+                                <MudItem xs="12" md="8">
+                                    <MudTextField @bind-Value="_renamePresetName" Label="Preset name" Variant="Variant.Outlined" />
+                                </MudItem>
+                                <MudItem xs="12" md="4" Class="d-flex align-center">
+                                    <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Save" OnClick="RenamePresetAsync">Save Name</MudButton>
+                                </MudItem>
+                            </MudGrid>
+                        </MudStack>
+                    </MudPaper>
+
+                    <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
+                        <MudStack Spacing="3">
+                            <MudText Typo="Typo.h6">Add Mods</MudText>
+                            <MudAlert Severity="Severity.Info" Dense="true">Paste Workshop IDs or Steam Workshop links. Titles are resolved automatically when Steam returns metadata.</MudAlert>
+                            <MudGrid>
+                                <MudItem xs="12" md="7">
+                                    <MudTextField @bind-Value="_workshopIds" Label="Workshop IDs or links" Lines="4" Variant="Variant.Outlined" />
+                                </MudItem>
+                                <MudItem xs="12" md="5">
+                                    <MudStack Spacing="2">
+                                        <MudCheckBox @bind-Value="_addServerSide" Color="Color.Primary" Label="Server-side mod" />
+                                        <MudCheckBox @bind-Value="_addClientSide" Color="Color.Primary" Label="Client-side mod" />
+                                        <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.PlaylistAdd" OnClick="AddModsAsync">Add IDs</MudButton>
+                                    </MudStack>
+                                </MudItem>
+                                <MudItem xs="12" md="7">
+                                    <MudTextField @bind-Value="_collectionIdOrUrl" Label="Collection ID or URL" Variant="Variant.Outlined" />
+                                </MudItem>
+                                <MudItem xs="12" md="5" Class="d-flex align-center">
+                                    <MudButton Color="Color.Secondary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CollectionsBookmark" OnClick="ImportCollectionAsync">Import Collection</MudButton>
+                                </MudItem>
+                            </MudGrid>
+                        </MudStack>
+                    </MudPaper>
+
+                    <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
+                        <MudStack Spacing="2">
+                            <MudStack Row AlignItems="AlignItems.Center">
+                                <MudText Typo="Typo.h6">Mod Order</MudText>
+                                <MudSpacer />
+                                <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@_detail.Entries.Count mod(s)</MudChip>
+                            </MudStack>
+                            <MudTable Items="_detail.Entries" Dense="true" Hover="true" Elevation="0">
+                                <HeaderContent>
+                                    <MudTh>Enabled</MudTh>
+                                    <MudTh>Order</MudTh>
+                                    <MudTh>Mod</MudTh>
+                                    <MudTh>Type</MudTh>
+                                    <MudTh>Local State</MudTh>
+                                    <MudTh></MudTh>
+                                </HeaderContent>
+                                <RowTemplate>
+                                    <MudTd><MudSwitch Value="@context.IsEnabled" ValueChanged="@((bool value) => ToggleModAsync(context.EntryId, value))" Color="Color.Primary" /></MudTd>
+                                    <MudTd>
+                                        <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowUp" Size="Size.Small" OnClick="@(() => MoveModAsync(context.EntryId, -1))" />
+                                        <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small" OnClick="@(() => MoveModAsync(context.EntryId, 1))" />
+                                    </MudTd>
+                                    <MudTd>
+                                        <MudStack Spacing="0">
+                                            <MudText Typo="Typo.body2">@context.Title</MudText>
+                                            <MudText Typo="Typo.caption">@context.WorkshopId</MudText>
+                                        </MudStack>
+                                    </MudTd>
+                                    <MudTd>
+                                        <MudStack Row Spacing="1">
+                                            @if (context.IsServerSide)
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Color="Color.Warning">Server</MudChip>
+                                            }
+                                            @if (context.IsClientSide)
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Color="Color.Primary">Client</MudChip>
+                                            }
+                                        </MudStack>
+                                    </MudTd>
+                                    <MudTd>
+                                        <MudChip T="string" Size="Size.Small" Color="@GetModStatusColor(context.UpdateState)">@GetModStatusText(context.UpdateState)</MudChip>
+                                    </MudTd>
+                                    <MudTd>
+                                        <MudTooltip Text="Remove from preset">
+                                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => RemoveModAsync(context.EntryId))" />
+                                        </MudTooltip>
+                                    </MudTd>
+                                </RowTemplate>
+                                <NoRecordsContent>
+                                    <MudText Typo="Typo.body2">This preset has no mods yet.</MudText>
+                                </NoRecordsContent>
+                            </MudTable>
+                        </MudStack>
+                    </MudPaper>
+
+                    <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
+                        <MudStack Spacing="3">
+                            <MudStack Row AlignItems="AlignItems.Center">
+                                <MudStack Spacing="0">
+                                    <MudText Typo="Typo.h6">Server Assignment</MudText>
+                                    <MudText Typo="Typo.caption">Assigning replaces the server's current mod preset.</MudText>
+                                </MudStack>
+                                <MudSpacer />
+                                <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Link" Disabled="@(_selectedServerIds.Count == 0)" OnClick="AssignPresetAsync">Assign Selected</MudButton>
+                            </MudStack>
+                            <MudTable Items="_detail.Servers" Dense="true" Hover="true" Elevation="0">
+                                <HeaderContent>
+                                    <MudTh>Selected</MudTh>
+                                    <MudTh>Server</MudTh>
+                                    <MudTh>Current</MudTh>
+                                </HeaderContent>
+                                <RowTemplate>
+                                    <MudTd>
+                                        <MudCheckBox Value="@IsServerSelected(context.ServerId)" ValueChanged="@((bool value) => ToggleServerSelection(context.ServerId, value))" Color="Color.Primary" />
+                                    </MudTd>
+                                    <MudTd>@context.ServerName</MudTd>
+                                    <MudTd>
+                                        <MudChip T="string" Size="Size.Small" Color="@(context.IsAssigned ? Color.Success : Color.Default)">@(context.IsAssigned ? "Assigned" : "Not assigned")</MudChip>
+                                    </MudTd>
+                                </RowTemplate>
+                                <NoRecordsContent>
+                                    <MudText Typo="Typo.body2">No servers for this game exist yet.</MudText>
+                                </NoRecordsContent>
+                            </MudTable>
+                        </MudStack>
+                    </MudPaper>
+                </MudStack>
+            }
+        </MudItem>
+    </MudGrid>
+</MudStack>
+
+@code {
+    private List<GameDefinition> _gameDefinitions = [];
+    private List<ModPresetSummaryModel> _presets = [];
+    private ModPresetDetailModel? _detail;
+    private Guid _newPresetGameDefinitionId;
+    private string _newPresetName = "";
+    private string _renamePresetName = "";
+    private string _workshopIds = "";
+    private string _collectionIdOrUrl = "";
+    private bool _addServerSide;
+    private bool _addClientSide = true;
+    private bool _confirmDelete;
+    private readonly HashSet<Guid> _selectedServerIds = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _gameDefinitions = await DbContext.GameDefinitions
+            .Where(x => x.SupportsWorkshopMods)
+            .OrderBy(x => x.Name)
+            .ToListAsync();
+        _newPresetGameDefinitionId = _newPresetGameDefinitionId == Guid.Empty
+            ? _gameDefinitions.FirstOrDefault()?.Id ?? Guid.Empty
+            : _newPresetGameDefinitionId;
+        _presets = (await PresetService.ListAsync(CancellationToken.None)).ToList();
+
+        if (_detail is not null && _presets.Any(x => x.Id == _detail.Id))
+        {
+            await SelectPresetAsync(_detail.Id);
+        }
+        else if (_detail is null && _presets.Count > 0)
+        {
+            await SelectPresetAsync(_presets[0].Id);
+        }
+        else
+        {
+            _detail = null;
+            _selectedServerIds.Clear();
+        }
+    }
+
+    private async Task SelectPresetAsync(Guid presetId)
+    {
+        _detail = await PresetService.GetAsync(presetId, CancellationToken.None);
+        _renamePresetName = _detail.Name;
+        _selectedServerIds.Clear();
+        foreach (var server in _detail.Servers.Where(x => x.IsAssigned))
+        {
+            _selectedServerIds.Add(server.ServerId);
+        }
+    }
+
+    private async Task CreatePresetAsync()
+    {
+        try
+        {
+            var id = await PresetService.CreateAsync(_newPresetGameDefinitionId, _newPresetName, CancellationToken.None);
+            _newPresetName = "";
+            Snackbar.Add("Preset created.", Severity.Success);
+            await LoadAsync();
+            await SelectPresetAsync(id);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task RenamePresetAsync()
+    {
+        if (_detail is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await PresetService.RenameAsync(_detail.Id, _renamePresetName, CancellationToken.None);
+            Snackbar.Add("Preset renamed.", Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task DuplicatePresetAsync()
+    {
+        if (_detail is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var id = await PresetService.DuplicateAsync(_detail.Id, null, CancellationToken.None);
+            Snackbar.Add("Preset duplicated.", Severity.Success);
+            await LoadAsync();
+            await SelectPresetAsync(id);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task DeletePresetAsync()
+    {
+        if (_detail is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await PresetService.DeleteAsync(_detail.Id, CancellationToken.None);
+            _confirmDelete = false;
+            _detail = null;
+            Snackbar.Add("Preset deleted.", Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task AddModsAsync()
+    {
+        if (_detail is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var added = await PresetService.AddManyAsync(_detail.Id, _workshopIds, _addServerSide, _addClientSide, CancellationToken.None);
+            _workshopIds = "";
+            Snackbar.Add($"Added {added} mod(s).", added == 0 ? Severity.Info : Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task ImportCollectionAsync()
+    {
+        if (_detail is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var added = await PresetService.ImportCollectionAsync(_detail.Id, _collectionIdOrUrl, _addServerSide, _addClientSide, CancellationToken.None);
+            _collectionIdOrUrl = "";
+            Snackbar.Add($"Imported {added} collection item(s).", added == 0 ? Severity.Info : Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task ToggleModAsync(Guid entryId, bool enabled)
+    {
+        await PresetService.ToggleAsync(entryId, enabled, CancellationToken.None);
+        await LoadAsync();
+    }
+
+    private async Task MoveModAsync(Guid entryId, int direction)
+    {
+        await PresetService.MoveAsync(entryId, direction, CancellationToken.None);
+        await LoadAsync();
+    }
+
+    private async Task RemoveModAsync(Guid entryId)
+    {
+        await PresetService.RemoveEntryAsync(entryId, CancellationToken.None);
+        await LoadAsync();
+    }
+
+    private async Task AssignPresetAsync()
+    {
+        if (_detail is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await PresetService.AssignAsync(_detail.Id, _selectedServerIds.ToArray(), CancellationToken.None);
+            Snackbar.Add($"Assigned preset to {_selectedServerIds.Count} server(s).", Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private bool IsServerSelected(Guid serverId) => _selectedServerIds.Contains(serverId);
+
+    private void ToggleServerSelection(Guid serverId, bool selected)
+    {
+        if (selected)
+        {
+            _selectedServerIds.Add(serverId);
+        }
+        else
+        {
+            _selectedServerIds.Remove(serverId);
+        }
+    }
+
+    private static Color GetModStatusColor(WorkshopModUpdateState state) => state switch
+    {
+        WorkshopModUpdateState.Current => Color.Success,
+        WorkshopModUpdateState.Missing => Color.Warning,
+        WorkshopModUpdateState.Failed => Color.Error,
+        _ => Color.Default
+    };
+
+    private static string GetModStatusText(WorkshopModUpdateState state) => state switch
+    {
+        WorkshopModUpdateState.Current => "Found",
+        WorkshopModUpdateState.Missing => "Missing",
+        WorkshopModUpdateState.Failed => "Failed",
+        _ => "Not downloaded"
+    };
+}

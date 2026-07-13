@@ -1,0 +1,219 @@
+using BohemiaServerManager.Core.Abstractions;
+using BohemiaServerManager.Core.Entities;
+using BohemiaServerManager.Core.Models;
+using BohemiaServerManager.Infrastructure.Data;
+using BohemiaServerManager.Infrastructure.Services;
+using FluentAssertions;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+namespace BohemiaServerManager.Tests;
+
+public sealed class ModPresetServiceTests
+{
+    [Fact]
+    public async Task AddManyAsync_uses_workshop_metadata_title()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var service = new ModPresetService(
+            db,
+            new FixedWorkshopFileMetadataResolver(("843425103", "CBA_A3")),
+            new FixedWorkshopCollectionResolver());
+        var presetId = await service.CreateAsync(KnownIds.Arma3Definition, "Main Preset", CancellationToken.None);
+
+        await service.AddManyAsync(presetId, "843425103", isServerSide: false, isClientSide: true, CancellationToken.None);
+
+        var detail = await service.GetAsync(presetId, CancellationToken.None);
+        detail.Entries.Should().ContainSingle();
+        detail.Entries[0].Title.Should().Be("CBA_A3");
+        detail.Entries[0].WorkshopId.Should().Be("843425103");
+    }
+
+    [Fact]
+    public async Task DuplicateAndAssignAsync_copy_entries_and_assign_to_selected_servers()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var host = new ManagedHost
+        {
+            Id = KnownIds.LocalHost,
+            Name = "Local",
+            MachineName = "local",
+            IsLocal = true,
+            IsOnline = true
+        };
+        var server = new GameServer
+        {
+            ManagedHostId = host.Id,
+            GameDefinitionId = KnownIds.Arma3Definition,
+            Name = "Server 1",
+            ProfileName = "default",
+            InstallationDirectory = "server",
+            SteamCmdDirectory = "steamcmd",
+            ProfileDirectory = "profile",
+            ConfigurationDirectory = "config",
+            ConfigurationFileName = "server.cfg",
+            Port = 2302,
+            QueryPort = 2303,
+            RconPort = 2304
+        };
+        db.ManagedHosts.Add(host);
+        db.GameServers.Add(server);
+        await db.SaveChangesAsync();
+
+        var service = new ModPresetService(
+            db,
+            new FixedWorkshopFileMetadataResolver(("843425103", "CBA_A3")),
+            new FixedWorkshopCollectionResolver());
+        var presetId = await service.CreateAsync(KnownIds.Arma3Definition, "Main Preset", CancellationToken.None);
+        await service.AddManyAsync(presetId, "843425103", isServerSide: false, isClientSide: true, CancellationToken.None);
+
+        var copyId = await service.DuplicateAsync(presetId, "Copied Preset", CancellationToken.None);
+        await service.AssignAsync(copyId, [server.Id], CancellationToken.None);
+
+        var copy = await service.GetAsync(copyId, CancellationToken.None);
+        copy.Name.Should().Be("Copied Preset");
+        copy.Entries.Should().ContainSingle(x => x.Title == "CBA_A3");
+        copy.Servers.Should().ContainSingle(x => x.ServerId == server.Id && x.IsAssigned);
+    }
+
+    [Fact]
+    public async Task ServerModService_uses_workshop_metadata_title_when_title_is_empty()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var server = await CreateServerAsync(db);
+        var service = new ServerModService(
+            db,
+            new UnusedSteamCmdService(),
+            new FixedSteamCredentialStore(),
+            new ServerConsoleBuffer(),
+            new NoopRealtimeNotifier(),
+            new FixedWorkshopCollectionResolver(),
+            new FixedWorkshopFileMetadataResolver(("843425103", "CBA_A3")),
+            new OperationLockManager(),
+            new ApplicationSettingsService(db));
+
+        await service.AddAsync(server.Id, "843425103", title: null, localPath: null, isServerSide: false, isClientSide: true, CancellationToken.None);
+
+        var preset = await service.GetAsync(server.Id, CancellationToken.None);
+        preset.Entries.Should().ContainSingle(x => x.Title == "CBA_A3");
+    }
+
+    private static async Task<ApplicationDbContext> CreateDbAsync(SqliteConnection connection)
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        var db = new ApplicationDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        return db;
+    }
+
+    private static async Task<GameServer> CreateServerAsync(ApplicationDbContext db)
+    {
+        var host = new ManagedHost
+        {
+            Id = KnownIds.LocalHost,
+            Name = "Local",
+            MachineName = "local",
+            IsLocal = true,
+            IsOnline = true
+        };
+        var server = new GameServer
+        {
+            ManagedHostId = host.Id,
+            GameDefinitionId = KnownIds.Arma3Definition,
+            Name = "Server 1",
+            ProfileName = "default",
+            InstallationDirectory = "server",
+            SteamCmdDirectory = "steamcmd",
+            ProfileDirectory = "profile",
+            ConfigurationDirectory = "config",
+            ConfigurationFileName = "server.cfg",
+            Port = 2302,
+            QueryPort = 2303,
+            RconPort = 2304
+        };
+        db.ManagedHosts.Add(host);
+        db.GameServers.Add(server);
+        await db.SaveChangesAsync();
+        return server;
+    }
+
+    private sealed class FixedWorkshopFileMetadataResolver(params (string Id, string Title)[] items) : IWorkshopFileMetadataResolver
+    {
+        public Task<IReadOnlyDictionary<string, WorkshopFileMetadata>> ResolveAsync(
+            IEnumerable<string> workshopIds,
+            CancellationToken cancellationToken)
+        {
+            var configured = items.ToDictionary(x => x.Id, x => x.Title, StringComparer.Ordinal);
+            var metadata = workshopIds
+                .Distinct(StringComparer.Ordinal)
+                .ToDictionary(
+                    x => x,
+                    x => new WorkshopFileMetadata(x, configured.GetValueOrDefault(x, $"Resolved {x}"), 1000, DateTimeOffset.UtcNow),
+                    StringComparer.Ordinal);
+            return Task.FromResult<IReadOnlyDictionary<string, WorkshopFileMetadata>>(metadata);
+        }
+    }
+
+    private sealed class FixedWorkshopCollectionResolver(params string[] ids) : IWorkshopCollectionResolver
+    {
+        public Task<IReadOnlyList<string>> ResolveWorkshopIdsAsync(string collectionIdOrUrl, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<string>>(ids);
+    }
+
+    private sealed class FixedSteamCredentialStore : ISteamCredentialStore
+    {
+        public Task<SteamCredentials> GetAsync(CancellationToken cancellationToken) => Task.FromResult(new SteamCredentials("anonymous", null));
+        public Task SetAsync(string loginName, string? password, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task SetSteamGuardCodeAsync(string? code, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<string?> ConsumeSteamGuardCodeAsync(CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+        public Task<SteamSessionStatus> GetSessionStatusAsync(CancellationToken cancellationToken) => Task.FromResult(new SteamSessionStatus("anonymous", null, null));
+        public Task MarkSessionValidatedAsync(string loginName, string steamCmdDirectory, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task InvalidateSessionAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class NoopRealtimeNotifier : IRealtimeNotifier
+    {
+        public Task ServerChangedAsync(Guid serverId, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task DashboardChangedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task ConsoleLineAsync(Guid serverId, SteamCmdOutput output, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class UnusedSteamCmdService : ISteamCmdService
+    {
+        public async IAsyncEnumerable<SteamCmdOutput> InstallOrUpdateAsync(SteamCmdOperationRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public async IAsyncEnumerable<SteamCmdOutput> DownloadWorkshopItemAsync(SteamCmdWorkshopRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public async IAsyncEnumerable<SteamCmdOutput> DownloadWorkshopItemsAsync(SteamCmdWorkshopBatchRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public async IAsyncEnumerable<SteamCmdOutput> TestLoginAsync(SteamCmdLoginTestRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public Task EnsureInstalledAsync(string steamCmdDirectory, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<string?> TryReadInstalledBuildIdAsync(string installationDirectory, int appId, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+    }
+}
