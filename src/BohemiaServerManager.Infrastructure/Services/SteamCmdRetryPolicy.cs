@@ -4,12 +4,12 @@ namespace BohemiaServerManager.Infrastructure.Services;
 
 public static class SteamCmdRetryPolicy
 {
-    public const int MaximumAttempts = 3;
-    public static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(2);
+    public static int DefaultMaximumAttempts => SteamCmdRetrySettings.Default.NormalizedMaximumAttempts;
+    public static TimeSpan DefaultRetryDelay => TimeSpan.FromSeconds(SteamCmdRetrySettings.Default.NormalizedRetryDelaySeconds);
 
-    public static bool ShouldRetry(bool failed, SteamCmdFailure? failure, int attempt)
+    public static bool ShouldRetry(bool failed, SteamCmdFailure? failure, int attempt, SteamCmdRetrySettings settings)
     {
-        if (!failed || attempt >= MaximumAttempts)
+        if (!failed || attempt >= settings.NormalizedMaximumAttempts)
         {
             return false;
         }
@@ -17,12 +17,15 @@ public static class SteamCmdRetryPolicy
         return failure is null || failure.Retryable;
     }
 
-    public static string GetAttemptMessage(string operationName, int attempt) =>
-        MaximumAttempts == 1
+    public static string GetAttemptMessage(string operationName, int attempt, SteamCmdRetrySettings settings) =>
+        settings.NormalizedMaximumAttempts == 1
             ? operationName
-            : $"{operationName} Attempt {attempt} of {MaximumAttempts}.";
+            : $"{operationName} Attempt {attempt} of {settings.NormalizedMaximumAttempts}.";
 
-    public static string GetRetryMessage(SteamCmdFailure? failure, int nextAttempt) =>
-        $"SteamCMD reported a retryable failure. Retrying attempt {nextAttempt} of {MaximumAttempts} in {RetryDelay.TotalSeconds:0} seconds."
+    public static string GetRetryMessage(SteamCmdFailure? failure, int nextAttempt, SteamCmdRetrySettings settings) =>
+        $"SteamCMD reported a retryable failure. Retrying attempt {nextAttempt} of {settings.NormalizedMaximumAttempts} in {settings.NormalizedRetryDelaySeconds} seconds."
         + (failure is null ? "" : $" Last error: {failure.Message}");
+
+    public static TimeSpan GetRetryDelay(SteamCmdRetrySettings settings) =>
+        TimeSpan.FromSeconds(settings.NormalizedRetryDelaySeconds);
 }

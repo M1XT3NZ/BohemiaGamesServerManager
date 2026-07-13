@@ -37,13 +37,16 @@ Recently completed work includes:
 - Workshop collection import-and-update action.
 - SteamCMD retry policy for retryable server update and Workshop update failures.
 - Retry attempt messages shown in operation output.
+- Configurable SteamCMD retry attempts and retry delay in Settings.
+- Structured SteamCMD progress parsing without invented percentages.
+- Persisted bounded operation output for update operations.
+- Operations page filtering by server, action, state, and attention state.
+- Initial EF Core migration and migration-aware startup initialization.
 
 ## Phase 1 Remaining
 
-- Improved SteamCMD progress parsing without fake percentages.
-- Retry policy for SteamCMD operations with configurable retry delay.
-- Live Steam Guard waiting state in Operations and server Update tab.
-- Process re-detection after manager restart using executable path, working directory, and command-line signature.
+- More detailed final retry summaries in Operations.
+- Server Update tab attention state for Steam Guard and interrupted operations.
 - Stronger live console virtualization for large output.
 - Log rotation settings.
 - Query/RCON/player count/current mission monitoring.
@@ -130,7 +133,7 @@ Recently completed work includes:
 
 ## Cross-Cutting Remaining
 
-- Database migrations instead of `EnsureCreated`.
+- PostgreSQL migration verification.
 - PostgreSQL verification.
 - Docker deployment hardening.
 - Production install documentation updates.
@@ -145,47 +148,21 @@ Recently completed work includes:
 
 ## Recommended Next Logical Steps
 
-### 1. SteamCMD Progress Reporting
+### 1. Operations Polish
 
-Improve SteamCMD operation reporting.
-
-Recommended scope:
-
-- Parse SteamCMD progress lines and expose known progress states.
-- Avoid invented percentages when SteamCMD does not provide enough data.
-- Add structured current-operation details for server updates and Workshop updates.
-- Surface final retry summary in the Operations page.
-
-This is the best next step because retryable failures now retry automatically, but progress still needs better structured display.
-
-### 2. Live Steam Guard Waiting State
-
-Make Steam Guard prompts visible as an active operation condition outside the Settings login test.
+Improve operation review and recovery ergonomics.
 
 Recommended scope:
 
-- Add a waiting/attention state for Steam Guard prompts during server and Workshop update operations.
-- Show the waiting state in Operations and server Update tab.
-- Allow saving a Steam Guard code directly from the operation view.
-- Keep the operation timeline explicit about whether it continued after approval.
+- Add final retry summaries to operation headers.
+- Add clear all completed and clear all succeeded actions.
+- Add operation output download.
+- Add server detail Update tab attention state for Steam Guard and interrupted operations.
+- Add pagination once operation history grows.
 
-This will reduce confusion when SteamCMD is waiting for mobile approval or a code.
+This is the best next step because update operations now persist enough data to make the review UI more useful.
 
-### 3. Process Re-Detection After Manager Restart
-
-Make managed server state survive manager restarts more reliably.
-
-Recommended scope:
-
-- Re-detect running servers by executable path, working directory, and command-line signature.
-- Reconcile stored runtime state at startup.
-- Update stale PID records.
-- Record recovery events.
-- Add tests with mocked process snapshots.
-
-This is still an important Phase 1 reliability gap.
-
-### 4. Log Rotation Settings
+### 2. Log Rotation Settings
 
 Add retention controls for console and file logs.
 
@@ -197,9 +174,9 @@ Recommended scope:
 - Add manual cleanup action.
 - Show cleanup results in operation/history events.
 
-This builds on the new restricted log browser.
+This builds on the restricted log browser and persisted operation output.
 
-### 5. Query/RCON Monitoring
+### 3. Query/RCON Monitoring
 
 Start filling the monitoring gaps that make the dashboard more useful.
 
@@ -212,20 +189,18 @@ Recommended scope:
 
 This should be kept small and provider-aware.
 
-### 6. Database Migrations
+### 4. PostgreSQL Migration Verification
 
-Move from `EnsureCreated` to migrations before adding more persistent tables.
+Verify the new migration flow against PostgreSQL.
 
 Recommended scope:
 
-- Add initial EF Core migration.
-- Add startup migration flow.
-- Add migration documentation.
-- Verify SQLite.
-- Verify PostgreSQL separately.
+- Run migrations against a temporary PostgreSQL database.
+- Confirm old SQLite databases still use schema repair.
+- Document migration commands and backup guidance.
 
-This should happen before adding operation-stage tables, scheduler tables, backup details, or file-manager metadata.
+This should happen before adding scheduler, backup, and file-manager metadata tables.
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Current priority: continue Phase 1 by adding SteamCMD progress parsing and a retry policy for retryable classified failures. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
+Continue BohemiaServerManager. Current priority: operations polish, including final retry summaries, operation output download, bulk clear actions, and server detail attention states. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.

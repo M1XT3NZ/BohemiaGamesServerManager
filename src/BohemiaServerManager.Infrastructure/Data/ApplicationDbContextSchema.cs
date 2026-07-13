@@ -4,6 +4,19 @@ namespace BohemiaServerManager.Infrastructure.Data;
 
 public static class ApplicationDbContextSchema
 {
+    public static async Task InitializeSchemaAsync(this ApplicationDbContext dbContext, CancellationToken cancellationToken = default)
+    {
+        var provider = dbContext.Database.ProviderName ?? "";
+        if (await ShouldUseMigrationsAsync(dbContext, provider, cancellationToken))
+        {
+            await dbContext.Database.MigrateAsync(cancellationToken);
+            return;
+        }
+
+        await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+        await dbContext.EnsureOperationalSchemaAsync(cancellationToken);
+    }
+
     public static async Task EnsureOperationalSchemaAsync(this ApplicationDbContext dbContext, CancellationToken cancellationToken = default)
     {
         var provider = dbContext.Database.ProviderName ?? "";
@@ -31,6 +44,28 @@ public static class ApplicationDbContextSchema
             await dbContext.Database.ExecuteSqlRawAsync("""
                 CREATE UNIQUE INDEX IF NOT EXISTS "IX_TaskExecutionStages_TaskExecutionId_StageKind"
                     ON "TaskExecutionStages" ("TaskExecutionId", "StageKind");
+                """, cancellationToken);
+
+            await dbContext.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "TaskExecutionLogEntries" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_TaskExecutionLogEntries" PRIMARY KEY,
+                    "CreatedAt" TEXT NOT NULL,
+                    "UpdatedAt" TEXT NOT NULL,
+                    "TaskExecutionId" TEXT NOT NULL,
+                    "Timestamp" TEXT NOT NULL,
+                    "Sequence" INTEGER NOT NULL,
+                    "IsError" INTEGER NOT NULL,
+                    "Line" TEXT NOT NULL,
+                    "ProgressState" TEXT NOT NULL,
+                    "ProgressPercent" INTEGER NULL,
+                    CONSTRAINT "FK_TaskExecutionLogEntries_TaskExecutions_TaskExecutionId"
+                        FOREIGN KEY ("TaskExecutionId") REFERENCES "TaskExecutions" ("Id") ON DELETE CASCADE
+                );
+                """, cancellationToken);
+
+            await dbContext.Database.ExecuteSqlRawAsync("""
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_TaskExecutionLogEntries_TaskExecutionId_Sequence"
+                    ON "TaskExecutionLogEntries" ("TaskExecutionId", "Sequence");
                 """, cancellationToken);
             return;
         }
@@ -60,6 +95,65 @@ public static class ApplicationDbContextSchema
                 CREATE UNIQUE INDEX IF NOT EXISTS "IX_TaskExecutionStages_TaskExecutionId_StageKind"
                     ON "TaskExecutionStages" ("TaskExecutionId", "StageKind");
                 """, cancellationToken);
+
+            await dbContext.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "TaskExecutionLogEntries" (
+                    "Id" uuid NOT NULL CONSTRAINT "PK_TaskExecutionLogEntries" PRIMARY KEY,
+                    "CreatedAt" timestamp with time zone NOT NULL,
+                    "UpdatedAt" timestamp with time zone NOT NULL,
+                    "TaskExecutionId" uuid NOT NULL,
+                    "Timestamp" timestamp with time zone NOT NULL,
+                    "Sequence" integer NOT NULL,
+                    "IsError" boolean NOT NULL,
+                    "Line" text NOT NULL,
+                    "ProgressState" text NOT NULL,
+                    "ProgressPercent" integer NULL,
+                    CONSTRAINT "FK_TaskExecutionLogEntries_TaskExecutions_TaskExecutionId"
+                        FOREIGN KEY ("TaskExecutionId") REFERENCES "TaskExecutions" ("Id") ON DELETE CASCADE
+                );
+                """, cancellationToken);
+
+            await dbContext.Database.ExecuteSqlRawAsync("""
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_TaskExecutionLogEntries_TaskExecutionId_Sequence"
+                    ON "TaskExecutionLogEntries" ("TaskExecutionId", "Sequence");
+                """, cancellationToken);
         }
+    }
+
+    private static async Task<bool> ShouldUseMigrationsAsync(ApplicationDbContext dbContext, string provider, CancellationToken cancellationToken)
+    {
+        if (provider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
+        {
+            var tableCount = await dbContext.Database
+                .SqlQueryRaw<int>("SELECT COUNT(*) AS \"Value\" FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%';")
+                .SingleAsync(cancellationToken);
+            if (tableCount == 0)
+            {
+                return true;
+            }
+
+            var migrationHistoryCount = await dbContext.Database
+                .SqlQueryRaw<int>("SELECT COUNT(*) AS \"Value\" FROM sqlite_master WHERE type = 'table' AND name = '__EFMigrationsHistory';")
+                .SingleAsync(cancellationToken);
+            return migrationHistoryCount > 0;
+        }
+
+        if (provider.Contains("Npgsql", StringComparison.OrdinalIgnoreCase))
+        {
+            var tableCount = await dbContext.Database
+                .SqlQueryRaw<int>("SELECT COUNT(*)::int AS \"Value\" FROM information_schema.tables WHERE table_schema = 'public';")
+                .SingleAsync(cancellationToken);
+            if (tableCount == 0)
+            {
+                return true;
+            }
+
+            var migrationHistoryCount = await dbContext.Database
+                .SqlQueryRaw<int>("SELECT COUNT(*)::int AS \"Value\" FROM information_schema.tables WHERE table_schema = 'public' AND table_name = '__EFMigrationsHistory';")
+                .SingleAsync(cancellationToken);
+            return migrationHistoryCount > 0;
+        }
+
+        return false;
     }
 }

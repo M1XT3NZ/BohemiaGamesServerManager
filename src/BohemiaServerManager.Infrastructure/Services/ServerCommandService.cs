@@ -19,7 +19,8 @@ public sealed class ServerCommandService(
     IServerConsoleBuffer consoleBuffer,
     IRealtimeNotifier realtimeNotifier,
     UpdateOperationCoordinator updateCoordinator,
-    OperationTimelineService operationTimeline) : IServerCommandService
+    OperationTimelineService operationTimeline,
+    ApplicationSettingsService applicationSettings) : IServerCommandService
 {
     public async Task StartAsync(Guid serverId, string? userId, CancellationToken cancellationToken)
     {
@@ -197,20 +198,22 @@ public sealed class ServerCommandService(
             var failed = false;
             var steamGuardRequired = false;
             SteamCmdFailure? steamCmdFailure = null;
-            for (var attempt = 1; attempt <= SteamCmdRetryPolicy.MaximumAttempts; attempt++)
+            var retrySettings = await applicationSettings.GetSteamCmdRetrySettingsAsync(CancellationToken.None);
+            for (var attempt = 1; attempt <= retrySettings.NormalizedMaximumAttempts; attempt++)
             {
                 failed = false;
                 steamCmdFailure = null;
                 await operationTimeline.StartStageAsync(
                     execution.Id,
                     OperationStageKind.ServerFileUpdate,
-                    SteamCmdRetryPolicy.GetAttemptMessage("Updating server files with SteamCMD.", attempt),
+                    SteamCmdRetryPolicy.GetAttemptMessage("Updating server files with SteamCMD.", attempt, retrySettings),
                     CancellationToken.None);
 
                 await foreach (var output in steamCmdService.InstallOrUpdateAsync(request, operationToken))
                 {
                     consoleBuffer.Append(server.Id, output.Line, output.IsError);
                     await realtimeNotifier.ConsoleLineAsync(server.Id, output, CancellationToken.None);
+                    await operationTimeline.AppendOutputAsync(execution.Id, output.Line, output.IsError, SteamCmdProgressParser.Parse(output.Line), CancellationToken.None);
                     var failure = SteamCmdOutputClassifier.Classify(output.Line);
                     if (failure is not null && failure.Kind != SteamCmdFailureKind.SteamGuardRequired)
                     {
@@ -241,16 +244,17 @@ public sealed class ServerCommandService(
                             || output.Line.Contains("exited with code", StringComparison.OrdinalIgnoreCase));
                 }
 
-                if (!SteamCmdRetryPolicy.ShouldRetry(failed, steamCmdFailure, attempt))
+                if (!SteamCmdRetryPolicy.ShouldRetry(failed, steamCmdFailure, attempt, retrySettings))
                 {
                     break;
                 }
 
-                var retryMessage = SteamCmdRetryPolicy.GetRetryMessage(steamCmdFailure, attempt + 1);
+                var retryMessage = SteamCmdRetryPolicy.GetRetryMessage(steamCmdFailure, attempt + 1, retrySettings);
                 consoleBuffer.Append(server.Id, retryMessage, isError: false);
                 await realtimeNotifier.ConsoleLineAsync(server.Id, new SteamCmdOutput(DateTimeOffset.UtcNow, retryMessage, false), CancellationToken.None);
+                await operationTimeline.AppendOutputAsync(execution.Id, retryMessage, false, null, CancellationToken.None);
                 await operationTimeline.StartStageAsync(execution.Id, OperationStageKind.ServerFileUpdate, retryMessage, CancellationToken.None);
-                await Task.Delay(SteamCmdRetryPolicy.RetryDelay, operationToken);
+                await Task.Delay(SteamCmdRetryPolicy.GetRetryDelay(retrySettings), operationToken);
             }
 
             if (!steamGuardRequired && !string.Equals(steamCredentials.LoginName, "anonymous", StringComparison.OrdinalIgnoreCase))

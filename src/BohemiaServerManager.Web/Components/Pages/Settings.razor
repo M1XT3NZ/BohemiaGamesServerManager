@@ -34,6 +34,14 @@
                 <MudAlert Severity="Severity.Info">Leave the password blank to keep the currently stored password.</MudAlert>
             }
             <MudAlert Severity="Severity.Warning">These credentials are global and used for SteamCMD server updates, installs, and Workshop downloads. Passwords and Steam Guard codes are stored protected and are not written to normal logs. After a successful login test, updates use the cached SteamCMD session for this folder.</MudAlert>
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudNumericField @bind-Value="_steamRetryAttempts" Label="Retry attempts" Min="1" Max="10" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudNumericField @bind-Value="_steamRetryDelaySeconds" Label="Retry delay seconds" Min="0" Max="300" Variant="Variant.Outlined" />
+                </MudItem>
+            </MudGrid>
             @if (_serversUsingDifferentSteamCmd > 0)
             {
                 <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
@@ -116,6 +124,8 @@
     private DateTimeOffset? _sessionValidatedAt;
     private string? _sessionDirectory;
     private int _serversUsingDifferentSteamCmd;
+    private int _steamRetryAttempts = SteamCmdRetrySettings.Default.MaximumAttempts;
+    private int _steamRetryDelaySeconds = SteamCmdRetrySettings.Default.RetryDelaySeconds;
     private TaskCompletionSource<string?>? _steamGuardCodeCompletion;
     private List<SteamCmdOutput> _steamTestLines = [];
 
@@ -137,6 +147,9 @@
         _passwordConfigured = !string.IsNullOrWhiteSpace(credentials.Password);
         _serverRoot = await AppSettings.GetServerRootAsync(CancellationToken.None);
         _steamCmdDirectory = await AppSettings.GetSteamCmdDirectoryAsync(CancellationToken.None);
+        var retrySettings = await AppSettings.GetSteamCmdRetrySettingsAsync(CancellationToken.None);
+        _steamRetryAttempts = retrySettings.NormalizedMaximumAttempts;
+        _steamRetryDelaySeconds = retrySettings.NormalizedRetryDelaySeconds;
         await LoadSteamSessionStatusAsync();
         await LoadSteamCmdMismatchCountAsync();
     }
@@ -159,6 +172,9 @@
                 _useAnonymousSteamLogin ? null : _steamGuardCode,
                 CancellationToken.None);
             await AppSettings.SetSteamCmdDirectoryAsync(_steamCmdDirectory, CancellationToken.None);
+            await AppSettings.SetSteamCmdRetrySettingsAsync(
+                new SteamCmdRetrySettings(_steamRetryAttempts, _steamRetryDelaySeconds),
+                CancellationToken.None);
             _steamPassword = null;
             _steamGuardCode = null;
             await ReloadCredentialStatusAsync();

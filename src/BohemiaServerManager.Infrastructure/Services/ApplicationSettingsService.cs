@@ -1,6 +1,8 @@
 using BohemiaServerManager.Core.Entities;
+using BohemiaServerManager.Core.Models;
 using BohemiaServerManager.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace BohemiaServerManager.Infrastructure.Services;
 
@@ -8,6 +10,7 @@ public sealed class ApplicationSettingsService(ApplicationDbContext dbContext)
 {
     private const string ServerRootKey = "paths:server-root";
     private const string SteamCmdDirectoryKey = "paths:steamcmd-directory";
+    private const string SteamCmdRetrySettingsKey = "steamcmd:retry-settings";
 
     public async Task<string> GetServerRootAsync(CancellationToken cancellationToken)
     {
@@ -78,6 +81,48 @@ public sealed class ApplicationSettingsService(ApplicationDbContext dbContext)
         else
         {
             setting.Value = fullPath;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<SteamCmdRetrySettings> GetSteamCmdRetrySettingsAsync(CancellationToken cancellationToken)
+    {
+        var setting = await dbContext.ApplicationSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Key == SteamCmdRetrySettingsKey, cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(setting?.Value))
+        {
+            return SteamCmdRetrySettings.Default;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<SteamCmdRetrySettings>(setting.Value) ?? SteamCmdRetrySettings.Default;
+        }
+        catch (JsonException)
+        {
+            return SteamCmdRetrySettings.Default;
+        }
+    }
+
+    public async Task SetSteamCmdRetrySettingsAsync(SteamCmdRetrySettings settings, CancellationToken cancellationToken)
+    {
+        var normalized = new SteamCmdRetrySettings(settings.NormalizedMaximumAttempts, settings.NormalizedRetryDelaySeconds);
+        var value = JsonSerializer.Serialize(normalized);
+        var setting = await dbContext.ApplicationSettings.FirstOrDefaultAsync(x => x.Key == SteamCmdRetrySettingsKey, cancellationToken);
+        if (setting is null)
+        {
+            dbContext.ApplicationSettings.Add(new ApplicationSetting
+            {
+                Key = SteamCmdRetrySettingsKey,
+                Value = value
+            });
+        }
+        else
+        {
+            setting.Value = value;
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);

@@ -141,6 +141,16 @@ public sealed record SteamCmdResult(bool Succeeded, int ExitCode, string Summary
 
 public sealed record SteamSessionStatus(string LoginName, string? SteamCmdDirectory, DateTimeOffset? ValidatedAt);
 
+public sealed record SteamCmdRetrySettings(int MaximumAttempts, int RetryDelaySeconds)
+{
+    public static SteamCmdRetrySettings Default { get; } = new(3, 2);
+
+    public int NormalizedMaximumAttempts => Math.Clamp(MaximumAttempts, 1, 10);
+    public int NormalizedRetryDelaySeconds => Math.Clamp(RetryDelaySeconds, 0, 300);
+}
+
+public sealed record SteamCmdProgress(string State, int? Percent);
+
 public enum SteamCmdFailureKind
 {
     None = 0,

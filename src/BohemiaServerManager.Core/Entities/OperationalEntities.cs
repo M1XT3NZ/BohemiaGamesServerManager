@@ -26,6 +26,7 @@ public sealed class TaskExecution : BaseEntity
     public DateTimeOffset? FinishedAt { get; set; }
     public string ResultMessage { get; set; } = "";
     public ICollection<TaskExecutionStage> Stages { get; set; } = [];
+    public ICollection<TaskExecutionLogEntry> Logs { get; set; } = [];
 }
 
 public sealed class TaskExecutionStage : BaseEntity
@@ -40,6 +41,18 @@ public sealed class TaskExecutionStage : BaseEntity
     public string Message { get; set; } = "";
     public string FailureMessage { get; set; } = "";
     public string RetryAction { get; set; } = "";
+}
+
+public sealed class TaskExecutionLogEntry : BaseEntity
+{
+    public Guid TaskExecutionId { get; set; }
+    public TaskExecution? TaskExecution { get; set; }
+    public DateTimeOffset Timestamp { get; set; } = DateTimeOffset.UtcNow;
+    public int Sequence { get; set; }
+    public bool IsError { get; set; }
+    public string Line { get; set; } = "";
+    public string ProgressState { get; set; } = "";
+    public int? ProgressPercent { get; set; }
 }
 
 public sealed class BackupDefinition : BaseEntity

@@ -211,6 +211,7 @@ public sealed class ServerPipelineTests
             var execution = await db.TaskExecutions.SingleAsync(x => x.GameServerId == serverId && x.ActionKind == ScheduledActionKind.UpdateServer);
             execution.State.Should().Be(TaskExecutionState.Succeeded);
             execution.ResultMessage.Should().Be("SteamCMD update completed.");
+            (await db.TaskExecutionLogEntries.CountAsync(x => x.TaskExecutionId == execution.Id)).Should().BeGreaterThan(0);
             var stages = await db.TaskExecutionStages
                 .Where(x => x.TaskExecutionId == execution.Id)
                 .OrderBy(x => x.SortOrder)
@@ -364,6 +365,7 @@ public sealed class ServerPipelineTests
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
+        await db.Database.ExecuteSqlRawAsync("""DROP TABLE "TaskExecutionLogEntries";""");
         await db.Database.ExecuteSqlRawAsync("""DROP TABLE "TaskExecutionStages";""");
 
         await db.EnsureOperationalSchemaAsync(CancellationToken.None);
@@ -385,6 +387,14 @@ public sealed class ServerPipelineTests
         await db.SaveChangesAsync();
 
         (await db.TaskExecutionStages.CountAsync()).Should().Be(1);
+        db.TaskExecutionLogEntries.Add(new TaskExecutionLogEntry
+        {
+            TaskExecutionId = execution.Id,
+            Sequence = 1,
+            Line = "Recovered schema log line."
+        });
+        await db.SaveChangesAsync();
+        (await db.TaskExecutionLogEntries.CountAsync()).Should().Be(1);
     }
 
     [Fact]
@@ -1025,7 +1035,7 @@ public sealed class ServerPipelineTests
 
             await service.UpdateEnabledModsAsync(serverId, CancellationToken.None);
 
-            steamCmd.WorkshopDownloadCount.Should().Be(SteamCmdRetryPolicy.MaximumAttempts);
+            steamCmd.WorkshopDownloadCount.Should().Be(SteamCmdRetryPolicy.DefaultMaximumAttempts);
             steamCmd.LastWorkshopRequest.Should().NotBeNull();
             steamCmd.LastWorkshopRequest!.WorkshopIds.Should().Equal("123", "456");
 
@@ -1111,6 +1121,7 @@ public sealed class ServerPipelineTests
             services.AddSingleton<IOperationLockManager>(new OperationLockManager());
             services.AddSingleton<UpdateOperationCoordinator>();
             services.AddScoped<OperationTimelineService>();
+            services.AddScoped<ApplicationSettingsService>();
             services.AddScoped<ServerModService>();
             using var provider = services.BuildServiceProvider();
 
@@ -1324,7 +1335,8 @@ public sealed class ServerPipelineTests
             consoleBuffer ?? new ServerConsoleBuffer(),
             realtimeNotifier ?? new NoopRealtimeNotifier(),
             updateCoordinator ?? new UpdateOperationCoordinator(),
-            new OperationTimelineService(db));
+            new OperationTimelineService(db),
+            new ApplicationSettingsService(db));
     }
 
     private static ServerModService CreateModService(
@@ -1342,7 +1354,8 @@ public sealed class ServerPipelineTests
             consoleBuffer ?? new ServerConsoleBuffer(),
             realtimeNotifier ?? new NoopRealtimeNotifier(),
             collectionResolver ?? new FixedWorkshopCollectionResolver(),
-            locks ?? new OperationLockManager());
+            locks ?? new OperationLockManager(),
+            new ApplicationSettingsService(db));
 
     private static string CreateTempRoot() =>
         Path.Combine(Path.GetTempPath(), "bsm-tests", Guid.NewGuid().ToString("N"));

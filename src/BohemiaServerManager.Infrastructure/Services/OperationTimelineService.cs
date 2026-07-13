@@ -1,5 +1,6 @@
 using BohemiaServerManager.Core.Entities;
 using BohemiaServerManager.Core.Enums;
+using BohemiaServerManager.Core.Models;
 using BohemiaServerManager.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,6 +8,8 @@ namespace BohemiaServerManager.Infrastructure.Services;
 
 public sealed class OperationTimelineService(ApplicationDbContext dbContext)
 {
+    private const int MaximumPersistedLogEntries = 500;
+
     public static readonly OperationStageKind[] StandardUpdateStages =
     [
         OperationStageKind.SteamLogin,
@@ -165,6 +168,47 @@ public sealed class OperationTimelineService(ApplicationDbContext dbContext)
             {
                 stage.FailureMessage = message;
             }
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task AppendOutputAsync(
+        Guid executionId,
+        string line,
+        bool isError,
+        SteamCmdProgress? progress,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(line))
+        {
+            return;
+        }
+
+        var nextSequence = ((await dbContext.TaskExecutionLogEntries
+            .Where(x => x.TaskExecutionId == executionId)
+            .MaxAsync(x => (int?)x.Sequence, cancellationToken)) ?? 0) + 1;
+
+        dbContext.TaskExecutionLogEntries.Add(new TaskExecutionLogEntry
+        {
+            TaskExecutionId = executionId,
+            Timestamp = DateTimeOffset.UtcNow,
+            Sequence = nextSequence,
+            IsError = isError,
+            Line = line,
+            ProgressState = progress?.State ?? "",
+            ProgressPercent = progress?.Percent
+        });
+
+        var oldIds = await dbContext.TaskExecutionLogEntries
+            .Where(x => x.TaskExecutionId == executionId && x.Sequence <= nextSequence - MaximumPersistedLogEntries)
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+        if (oldIds.Count > 0)
+        {
+            await dbContext.TaskExecutionLogEntries
+                .Where(x => oldIds.Contains(x.Id))
+                .ExecuteDeleteAsync(cancellationToken);
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);

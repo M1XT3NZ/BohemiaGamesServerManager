@@ -17,6 +17,7 @@ public sealed class ServerModService(
     IRealtimeNotifier realtimeNotifier,
     IWorkshopCollectionResolver collectionResolver,
     IOperationLockManager locks,
+    ApplicationSettingsService applicationSettings,
     IServiceScopeFactory? scopeFactory = null,
     UpdateOperationCoordinator? updateCoordinator = null,
     OperationTimelineService? operationTimeline = null)
@@ -549,12 +550,13 @@ public sealed class ServerModService(
         var steamGuardRequired = false;
         SteamCmdFailure? steamCmdFailure = null;
         var failedWorkshopIds = new HashSet<string>(StringComparer.Ordinal);
+        var retrySettings = await applicationSettings.GetSteamCmdRetrySettingsAsync(cancellationToken);
         if (executionId is not null && operationTimeline is not null)
         {
             await operationTimeline.StartStageAsync(executionId.Value, OperationStageKind.WorkshopBatchUpdate, $"Updating {mods.Length} Workshop item(s).", cancellationToken);
         }
 
-        for (var attempt = 1; attempt <= SteamCmdRetryPolicy.MaximumAttempts; attempt++)
+        for (var attempt = 1; attempt <= retrySettings.NormalizedMaximumAttempts; attempt++)
         {
             failed = false;
             steamCmdFailure = null;
@@ -564,7 +566,7 @@ public sealed class ServerModService(
                 await operationTimeline.StartStageAsync(
                     executionId.Value,
                     OperationStageKind.WorkshopBatchUpdate,
-                    SteamCmdRetryPolicy.GetAttemptMessage($"Updating {mods.Length} Workshop item(s).", attempt),
+                    SteamCmdRetryPolicy.GetAttemptMessage($"Updating {mods.Length} Workshop item(s).", attempt, retrySettings),
                     cancellationToken);
             }
 
@@ -572,6 +574,11 @@ public sealed class ServerModService(
             {
                 consoleBuffer.Append(server.Id, output.Line, output.IsError);
                 await realtimeNotifier.ConsoleLineAsync(server.Id, output, cancellationToken);
+                if (executionId is not null && operationTimeline is not null)
+                {
+                    await operationTimeline.AppendOutputAsync(executionId.Value, output.Line, output.IsError, SteamCmdProgressParser.Parse(output.Line), cancellationToken);
+                }
+
                 if (output.IsError)
                 {
                     var failure = SteamCmdOutputClassifier.Classify(output.Line);
@@ -608,20 +615,21 @@ public sealed class ServerModService(
                 }
             }
 
-            if (!SteamCmdRetryPolicy.ShouldRetry(failed, steamCmdFailure, attempt))
+            if (!SteamCmdRetryPolicy.ShouldRetry(failed, steamCmdFailure, attempt, retrySettings))
             {
                 break;
             }
 
-            var retryMessage = SteamCmdRetryPolicy.GetRetryMessage(steamCmdFailure, attempt + 1);
+            var retryMessage = SteamCmdRetryPolicy.GetRetryMessage(steamCmdFailure, attempt + 1, retrySettings);
             consoleBuffer.Append(server.Id, retryMessage, isError: false);
             await realtimeNotifier.ConsoleLineAsync(server.Id, new SteamCmdOutput(DateTimeOffset.UtcNow, retryMessage, false), cancellationToken);
             if (executionId is not null && operationTimeline is not null)
             {
+                await operationTimeline.AppendOutputAsync(executionId.Value, retryMessage, false, null, cancellationToken);
                 await operationTimeline.StartStageAsync(executionId.Value, OperationStageKind.WorkshopBatchUpdate, retryMessage, cancellationToken);
             }
 
-            await Task.Delay(SteamCmdRetryPolicy.RetryDelay, cancellationToken);
+            await Task.Delay(SteamCmdRetryPolicy.GetRetryDelay(retrySettings), cancellationToken);
         }
 
         if (failed)

@@ -19,17 +19,43 @@
         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadAsync">Refresh</MudButton>
     </MudStack>
 
-    @if (_operations.Count == 0)
+    <MudPaper Class="pa-3" Elevation="1">
+        <MudGrid>
+            <MudItem xs="12" md="3">
+                <MudTextField @bind-Value="_serverFilter" Label="Server" Variant="Variant.Outlined" Margin="Margin.Dense" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudSelect T="TaskExecutionState?" @bind-Value="_stateFilter" Label="State" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                    @foreach (var state in Enum.GetValues<TaskExecutionState>())
+                    {
+                        <MudSelectItem T="TaskExecutionState?" Value="@state">@state</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudSelect T="ScheduledActionKind?" @bind-Value="_actionFilter" Label="Action" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                    <MudSelectItem T="ScheduledActionKind?" Value="ScheduledActionKind.UpdateServer">UpdateServer</MudSelectItem>
+                    <MudSelectItem T="ScheduledActionKind?" Value="ScheduledActionKind.UpdateMods">UpdateMods</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudCheckBox @bind-Value="_attentionOnly" Color="Color.Warning" Label="Requires attention" />
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    @if (FilteredOperations.Count == 0)
     {
         <MudAlert Severity="Severity.Info">No operations recorded.</MudAlert>
     }
     else
     {
         <MudExpansionPanels MultiExpansion="true">
-            @foreach (var operation in _operations)
+            @foreach (var operation in FilteredOperations)
             {
                 var currentStage = GetCurrentStage(operation);
                 var failure = GetFailure(operation);
+                var progress = GetLatestProgress(operation);
                 <MudExpansionPanel>
                     <TitleContent>
                         <MudGrid>
@@ -47,10 +73,16 @@
                                 <MudText Typo="Typo.body2">@(currentStage is null ? "-" : GetStageName(currentStage.StageKind))</MudText>
                             </MudItem>
                             <MudItem xs="6" md="2">
+                                <MudText Typo="Typo.caption">Progress</MudText>
+                                <MudStack Row AlignItems="AlignItems.Center">
+                                    <MudChip T="string" Size="Size.Small" Color="@GetProgressColor(progress)">@FormatProgress(progress)</MudChip>
+                                </MudStack>
+                            </MudItem>
+                            <MudItem xs="6" md="2">
                                 <MudText Typo="Typo.caption">Duration</MudText>
                                 <MudText Typo="Typo.body2">@FormatDuration(operation.StartedAt, operation.FinishedAt)</MudText>
                             </MudItem>
-                            <MudItem xs="6" md="3">
+                            <MudItem xs="6" md="1">
                                 <MudStack Row AlignItems="AlignItems.Center" Justify="Justify.FlexEnd">
                                     @if (operation.State is TaskExecutionState.Running or TaskExecutionState.Queued)
                                     {
@@ -109,6 +141,21 @@
                                     <MudTd>@(string.IsNullOrWhiteSpace(context.FailureMessage) ? context.Message : context.FailureMessage)</MudTd>
                                 </RowTemplate>
                             </MudTable>
+                            @if (operation.Logs.Count > 0)
+                            {
+                                <MudExpansionPanels Dense="true">
+                                    <MudExpansionPanel Text="@($"Output ({operation.Logs.Count})")">
+                                        <MudStack Spacing="1">
+                                            @foreach (var line in operation.Logs.OrderBy(x => x.Sequence).TakeLast(120))
+                                            {
+                                                <MudText Typo="Typo.caption" Color="@(line.IsError ? Color.Error : Color.Default)">
+                                                    @line.Timestamp.ToLocalTime().ToString("T") @line.Line
+                                                </MudText>
+                                            }
+                                        </MudStack>
+                                    </MudExpansionPanel>
+                                </MudExpansionPanels>
+                            }
                         </MudStack>
                     </ChildContent>
                 </MudExpansionPanel>
@@ -120,6 +167,18 @@
 @code {
     private List<TaskExecution> _operations = [];
     private readonly Dictionary<Guid, string?> _steamGuardCodes = [];
+    private string _serverFilter = "";
+    private TaskExecutionState? _stateFilter;
+    private ScheduledActionKind? _actionFilter;
+    private bool _attentionOnly;
+
+    private List<TaskExecution> FilteredOperations => _operations
+        .Where(operation => string.IsNullOrWhiteSpace(_serverFilter)
+            || (operation.GameServer?.Name ?? "Server deleted").Contains(_serverFilter, StringComparison.OrdinalIgnoreCase))
+        .Where(operation => _stateFilter is null || operation.State == _stateFilter)
+        .Where(operation => _actionFilter is null || operation.ActionKind == _actionFilter)
+        .Where(operation => !_attentionOnly || RequiresAttention(operation))
+        .ToList();
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -128,6 +187,7 @@
         var rows = await DbContext.TaskExecutions
             .Include(x => x.GameServer)
             .Include(x => x.Stages)
+            .Include(x => x.Logs)
             .Where(x => x.ActionKind == ScheduledActionKind.UpdateServer || x.ActionKind == ScheduledActionKind.UpdateMods)
             .ToListAsync();
 
@@ -234,6 +294,11 @@
     private static bool WasInterrupted(TaskExecution operation) =>
         operation.ResultMessage.Contains("interrupted because the manager stopped", StringComparison.OrdinalIgnoreCase);
 
+    private static bool RequiresAttention(TaskExecution operation) =>
+        operation.State is TaskExecutionState.Failed or TaskExecutionState.Cancelled
+        || WasInterrupted(operation)
+        || RequiresSteamGuard(operation);
+
     private static bool RequiresSteamGuard(TaskExecution operation) =>
         IsSteamGuardMessage(operation.ResultMessage)
         || operation.Stages.Any(stage => IsSteamGuardMessage(stage.Message) || IsSteamGuardMessage(stage.FailureMessage));
@@ -241,6 +306,33 @@
     private static bool IsSteamGuardMessage(string? message) =>
         !string.IsNullOrWhiteSpace(message)
         && SteamCmdOutputClassifier.Classify(message)?.Kind == SteamCmdFailureKind.SteamGuardRequired;
+
+    private static TaskExecutionLogEntry? GetLatestProgress(TaskExecution operation) =>
+        operation.Logs
+            .Where(x => !string.IsNullOrWhiteSpace(x.ProgressState))
+            .OrderByDescending(x => x.Sequence)
+            .FirstOrDefault();
+
+    private static string FormatProgress(TaskExecutionLogEntry? progress)
+    {
+        if (progress is null)
+        {
+            return "-";
+        }
+
+        return progress.ProgressPercent is null
+            ? progress.ProgressState
+            : $"{progress.ProgressState} {progress.ProgressPercent}%";
+    }
+
+    private static Color GetProgressColor(TaskExecutionLogEntry? progress) =>
+        progress?.ProgressState switch
+        {
+            "Completed" => Color.Success,
+            "Failed" => Color.Error,
+            "Downloading" or "Validating" or "Checking updates" or "Working" => Color.Info,
+            _ => Color.Default
+        };
 
     private static DateTimeOffset GetOperationSortTime(TaskExecution operation) =>
         operation.FinishedAt ?? operation.StartedAt;
