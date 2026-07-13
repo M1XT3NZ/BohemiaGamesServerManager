@@ -661,6 +661,166 @@ public sealed class ServerPipelineTests
     }
 
     [Fact]
+    public async Task ConfigurationService_game_form_updates_arma3_cfg_values()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var service = new ServerConfigurationService(db);
+
+            var result = await service.SaveGameFormAsync(serverId, new GameConfigurationFormModel(
+                GameKind.Arma3,
+                new Arma3ConfigurationModel(
+                    "Changed Arma",
+                    "join",
+                    "admin",
+                    80,
+                    Persistent: false,
+                    BattleEye: true,
+                    VerifySignatures: 2,
+                    AllowedFilePatching: 1,
+                    VoteMissionPlayers: 2,
+                    VoteThreshold: 0.5,
+                    VonEnabled: false,
+                    VonCodecQuality: 15,
+                    MotdText: "Read the rules",
+                    MotdInterval: 10,
+                    Difficulty: "custom",
+                    MissionTemplate: "Altis"),
+                null,
+                null), "test-user", CancellationToken.None);
+
+            result.IsValid.Should().BeTrue();
+            var content = await service.ReadAsync(serverId, CancellationToken.None);
+            content.Should().Contain("hostname = \"Changed Arma\";");
+            content.Should().Contain("persistent = 0;");
+            content.Should().Contain("allowedFilePatching = 1;");
+            content.Should().Contain("disableVoN = 1;");
+            content.Should().Contain("difficulty = \"custom\";");
+            content.Should().Contain("Read the rules");
+            var form = await service.ReadGameFormAsync(serverId, CancellationToken.None);
+            form.Arma3!.ServerName.Should().Be("Changed Arma");
+            form.Arma3.VonEnabled.Should().BeFalse();
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task ConfigurationService_game_form_updates_dayz_cfg_values()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.DayZ, ReleaseBranch.Stable, "DayZ local"), CancellationToken.None);
+            var service = new ServerConfigurationService(db);
+
+            var result = await service.SaveGameFormAsync(serverId, new GameConfigurationFormModel(
+                GameKind.DayZ,
+                null,
+                new DayZConfigurationModel(
+                    "Changed DayZ",
+                    "join",
+                    "admin",
+                    55,
+                    QueryPort: 27018,
+                    VerifySignatures: 2,
+                    ForceSameBuild: true,
+                    VonEnabled: false,
+                    VonCodecQuality: 12,
+                    ThirdPersonEnabled: false,
+                    CrosshairEnabled: false,
+                    ServerTime: "2026/07/13/12/00",
+                    ServerTimeAcceleration: 4,
+                    ServerNightTimeAcceleration: 8,
+                    ServerTimePersistent: true,
+                    LoginQueueConcurrentPlayers: 7,
+                    LoginQueueMaxPlayers: 900,
+                    InstanceId: 42,
+                    StorageAutoFix: false,
+                    MissionTemplate: "dayzOffline.enoch"),
+                null), "test-user", CancellationToken.None);
+
+            result.IsValid.Should().BeTrue();
+            var content = await service.ReadAsync(serverId, CancellationToken.None);
+            content.Should().Contain("hostname = \"Changed DayZ\";");
+            content.Should().Contain("steamQueryPort = 27018;");
+            content.Should().Contain("disableVoN = 1;");
+            content.Should().Contain("disable3rdPerson = 1;");
+            content.Should().Contain("template = \"dayzOffline.enoch\";");
+            var form = await service.ReadGameFormAsync(serverId, CancellationToken.None);
+            form.DayZ!.MissionTemplate.Should().Be("dayzOffline.enoch");
+            form.DayZ.ThirdPersonEnabled.Should().BeFalse();
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task ConfigurationService_game_form_updates_reforger_json_values()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.ArmaReforger, ReleaseBranch.Stable, "Reforger local"), CancellationToken.None);
+            var service = new ServerConfigurationService(db);
+
+            var result = await service.SaveGameFormAsync(serverId, new GameConfigurationFormModel(
+                GameKind.ArmaReforger,
+                null,
+                null,
+                new ReforgerConfigurationModel(
+                    "Changed Reforger",
+                    "join",
+                    "admin",
+                    48,
+                    "0.0.0.0",
+                    2101,
+                    "example.test",
+                    2101,
+                    "0.0.0.0",
+                    2102,
+                    "127.0.0.1",
+                    2103,
+                    2,
+                    "{abc}Missions/test.conf",
+                    Visible: false,
+                    "PLATFORM_PC, PLATFORM_XBL")), "test-user", CancellationToken.None);
+
+            result.IsValid.Should().BeTrue();
+            var content = await service.ReadAsync(serverId, CancellationToken.None);
+            content.Should().Contain("\"bindPort\": 2101");
+            content.Should().Contain("\"publicAddress\": \"example.test\"");
+            content.Should().Contain("\"scenarioId\": \"{abc}Missions/test.conf\"");
+            content.Should().Contain("\"visible\": false");
+            var form = await service.ReadGameFormAsync(serverId, CancellationToken.None);
+            form.Reforger!.ScenarioId.Should().Be("{abc}Missions/test.conf");
+            form.Reforger.RconMaxClients.Should().Be(2);
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
     public async Task ReadinessService_reports_missing_executable_before_start()
     {
         var root = CreateTempRoot();

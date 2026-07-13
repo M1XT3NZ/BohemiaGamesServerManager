@@ -391,19 +391,77 @@ else
                         }
                         <MudTabs Elevation="0" Rounded="true">
                             <MudTabPanel Text="Form">
-                                <MudGrid Class="mt-3">
-                                    <MudItem xs="12" md="6"><MudTextField @bind-Value="_configurationForm.ServerName" Label="Server name" Variant="Variant.Outlined" /></MudItem>
-                                    <MudItem xs="12" md="6"><MudNumericField @bind-Value="_configurationForm.MaxPlayers" Label="Maximum players" Min="1" Max="256" Variant="Variant.Outlined" /></MudItem>
-                                    <MudItem xs="12" md="6"><MudTextField @bind-Value="_configurationForm.Password" Label="Server password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
-                                    <MudItem xs="12" md="6"><MudTextField @bind-Value="_configurationForm.AdminPassword" Label="Admin password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
-                                    <MudItem xs="12" md="4"><MudNumericField @bind-Value="_configurationForm.Port" Label="Game port" Min="1024" Max="65535" Variant="Variant.Outlined" Disabled="@(!IsReforger)" /></MudItem>
-                                    <MudItem xs="12" md="4"><MudNumericField @bind-Value="_configurationForm.QueryPort" Label="Query port" Min="1024" Max="65535" Variant="Variant.Outlined" Disabled="@(!SupportsConfigQueryPort)" /></MudItem>
-                                    <MudItem xs="12" md="4"><MudNumericField @bind-Value="_configurationForm.RconPort" Label="RCON port" Min="1024" Max="65535" Variant="Variant.Outlined" Disabled="@(!IsReforger)" /></MudItem>
-                                </MudGrid>
+                                @if (IsReforger)
+                                {
+                                    <MudGrid Class="mt-3">
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_reforgerConfiguration.ServerName" Label="Server name" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudNumericField @bind-Value="_reforgerConfiguration.MaxPlayers" Label="Maximum players" Min="1" Max="128" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_reforgerConfiguration.Password" Label="Server password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_reforgerConfiguration.AdminPassword" Label="Admin/RCON password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="8"><MudTextField @bind-Value="_reforgerConfiguration.ScenarioId" Label="Scenario ID" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudSwitch @bind-Value="_reforgerConfiguration.Visible" Color="Color.Primary" Label="Publicly visible" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_reforgerConfiguration.BindAddress" Label="Bind address" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudNumericField @bind-Value="_reforgerConfiguration.BindPort" Label="Bind port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_reforgerConfiguration.PublicAddress" Label="Public address" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudNumericField @bind-Value="_reforgerConfiguration.PublicPort" Label="Public port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_reforgerConfiguration.QueryAddress" Label="Query address" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudNumericField @bind-Value="_reforgerConfiguration.QueryPort" Label="Query port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_reforgerConfiguration.RconAddress" Label="RCON address" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="3"><MudNumericField @bind-Value="_reforgerConfiguration.RconPort" Label="RCON port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="3"><MudNumericField @bind-Value="_reforgerConfiguration.RconMaxClients" Label="RCON clients" Min="1" Max="16" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12"><MudTextField @bind-Value="_reforgerConfiguration.SupportedPlatformsCsv" Label="Supported platforms" Variant="Variant.Outlined" /></MudItem>
+                                    </MudGrid>
+                                }
+                                else if (IsDayZ)
+                                {
+                                    <MudGrid Class="mt-3">
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_dayZConfiguration.ServerName" Label="Server name" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudNumericField @bind-Value="_dayZConfiguration.MaxPlayers" Label="Maximum players" Min="1" Max="128" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_dayZConfiguration.Password" Label="Server password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_dayZConfiguration.AdminPassword" Label="Admin password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_dayZConfiguration.MissionTemplate" Label="Mission template" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="3"><MudNumericField @bind-Value="_dayZConfiguration.QueryPort" Label="Query port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="3"><MudNumericField @bind-Value="_dayZConfiguration.VerifySignatures" Label="Verify signatures" Min="0" Max="3" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudSwitch @bind-Value="_dayZConfiguration.ForceSameBuild" Color="Color.Primary" Label="Force same build" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudSwitch @bind-Value="_dayZConfiguration.VonEnabled" Color="Color.Primary" Label="Voice enabled" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudNumericField @bind-Value="_dayZConfiguration.VonCodecQuality" Label="Voice quality" Min="1" Max="30" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudSwitch @bind-Value="_dayZConfiguration.ThirdPersonEnabled" Color="Color.Primary" Label="Third person" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudSwitch @bind-Value="_dayZConfiguration.CrosshairEnabled" Color="Color.Primary" Label="Crosshair" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudSwitch @bind-Value="_dayZConfiguration.StorageAutoFix" Color="Color.Primary" Label="Storage auto fix" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudTextField @bind-Value="_dayZConfiguration.ServerTime" Label="Server time" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudNumericField @bind-Value="_dayZConfiguration.ServerTimeAcceleration" Label="Time acceleration" Min="0" Max="64" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudNumericField @bind-Value="_dayZConfiguration.ServerNightTimeAcceleration" Label="Night acceleration" Min="0" Max="64" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudSwitch @bind-Value="_dayZConfiguration.ServerTimePersistent" Color="Color.Primary" Label="Persistent time" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudNumericField @bind-Value="_dayZConfiguration.LoginQueueConcurrentPlayers" Label="Queue concurrent" Min="1" Max="100" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudNumericField @bind-Value="_dayZConfiguration.LoginQueueMaxPlayers" Label="Queue maximum" Min="1" Max="5000" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudNumericField @bind-Value="_dayZConfiguration.InstanceId" Label="Instance ID" Min="1" Max="999999" Variant="Variant.Outlined" /></MudItem>
+                                    </MudGrid>
+                                }
+                                else
+                                {
+                                    <MudGrid Class="mt-3">
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.ServerName" Label="Server name" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudNumericField @bind-Value="_arma3Configuration.MaxPlayers" Label="Maximum players" Min="1" Max="256" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.Password" Label="Server password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.AdminPassword" Label="Admin password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.MissionTemplate" Label="Mission template" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.Difficulty" Label="Difficulty" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.Persistent" Color="Color.Primary" Label="Persistent battlefield" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.BattleEye" Color="Color.Primary" Label="BattlEye" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.VonEnabled" Color="Color.Primary" Label="Voice enabled" /></MudItem>
+                                        <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.VerifySignatures" Label="Verify signatures" Min="0" Max="3" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.AllowedFilePatching" Label="File patching" Min="0" Max="2" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.VoteMissionPlayers" Label="Vote mission players" Min="0" Max="64" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.VoteThreshold" Label="Vote threshold" Min="0" Max="1" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.VonCodecQuality" Label="Voice quality" Min="1" Max="30" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="8"><MudTextField @bind-Value="_arma3Configuration.MotdText" Label="Message of the day" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.MotdInterval" Label="MOTD interval" Min="1" Max="3600" Variant="Variant.Outlined" /></MudItem>
+                                    </MudGrid>
+                                }
                                 <MudStack Row AlignItems="AlignItems.Center" Class="mt-3">
                                     <MudAlert Severity="Severity.Info" Dense="true">Form saves update the configuration file and create a revision before overwriting it.</MudAlert>
                                     <MudSpacer />
-                                    <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveConfigurationFormAsync">Save Form</MudButton>
+                                    <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveGameConfigurationFormAsync">Save Form</MudButton>
                                 </MudStack>
                             </MudTabPanel>
                             <MudTabPanel Text="Raw">
@@ -704,7 +762,9 @@ else
     private List<BreadcrumbItem> _breadcrumbs = [];
     private string _configurationPath = "";
     private string _configurationText = "";
-    private ConfigurationEditModel _configurationForm = new();
+    private Arma3ConfigurationEditModel _arma3Configuration = new();
+    private DayZConfigurationEditModel _dayZConfiguration = new();
+    private ReforgerConfigurationEditModel _reforgerConfiguration = new();
     private string? _configurationError;
     private List<TaskExecution> _taskExecutions = [];
     private List<ServerEvent> _events = [];
@@ -745,6 +805,7 @@ else
     private bool CanUpdate => _server is not null && !IsBusy;
     private bool CanConfirmDelete => string.Equals(_deleteConfirmation, _server?.Name, StringComparison.Ordinal);
     private bool IsReforger => _server?.GameDefinition?.Kind == GameKind.ArmaReforger;
+    private bool IsDayZ => _server?.GameDefinition?.Kind is GameKind.DayZ or GameKind.DayZExperimental;
     private bool SupportsConfigQueryPort => _server?.GameDefinition?.Kind is GameKind.ArmaReforger or GameKind.DayZ or GameKind.DayZExperimental;
     private bool HasFailedMods => _modPreset?.Entries.Any(x => x.UpdateState == WorkshopModUpdateState.Failed) == true;
     private bool HasRunningWorkshopUpdate => _taskExecutions.Any(x => x.ActionKind == ScheduledActionKind.UpdateMods && x.State is TaskExecutionState.Queued or TaskExecutionState.Running);
@@ -1164,17 +1225,19 @@ else
         try
         {
             _configurationText = await ConfigurationService.ReadAsync(Id, CancellationToken.None);
-            var common = await ConfigurationService.ReadCommonAsync(Id, CancellationToken.None);
-            _configurationForm = new ConfigurationEditModel
+            var form = await ConfigurationService.ReadGameFormAsync(Id, CancellationToken.None);
+            if (form.Arma3 is not null)
             {
-                ServerName = common.ServerName,
-                Password = common.Password,
-                AdminPassword = common.AdminPassword,
-                MaxPlayers = common.MaxPlayers,
-                Port = common.Port,
-                QueryPort = common.QueryPort,
-                RconPort = common.RconPort
-            };
+                _arma3Configuration = Arma3ConfigurationEditModel.From(form.Arma3);
+            }
+            if (form.DayZ is not null)
+            {
+                _dayZConfiguration = DayZConfigurationEditModel.From(form.DayZ);
+            }
+            if (form.Reforger is not null)
+            {
+                _reforgerConfiguration = ReforgerConfigurationEditModel.From(form.Reforger);
+            }
             _configurationRevisions = (await ConfigurationService.GetRevisionsAsync(Id, CancellationToken.None)).ToList();
         }
         catch (Exception ex)
@@ -1183,18 +1246,16 @@ else
         }
     }
 
-    private async Task SaveConfigurationFormAsync()
+    private async Task SaveGameConfigurationFormAsync()
     {
         try
         {
-            var result = await ConfigurationService.SaveCommonAsync(Id, new ConfigurationCommonModel(
-                _configurationForm.ServerName,
-                _configurationForm.Password,
-                _configurationForm.AdminPassword,
-                _configurationForm.MaxPlayers,
-                _configurationForm.Port,
-                _configurationForm.QueryPort,
-                _configurationForm.RconPort), null, CancellationToken.None);
+            var model = IsReforger
+                ? new GameConfigurationFormModel(GameKind.ArmaReforger, null, null, _reforgerConfiguration.ToModel())
+                : IsDayZ
+                    ? new GameConfigurationFormModel(_server!.GameDefinition!.Kind, null, _dayZConfiguration.ToModel(), null)
+                    : new GameConfigurationFormModel(GameKind.Arma3, _arma3Configuration.ToModel(), null, null);
+            var result = await ConfigurationService.SaveGameFormAsync(Id, model, null, CancellationToken.None);
             if (!result.IsValid)
             {
                 _configurationError = string.Join(" ", result.Errors);
@@ -1748,14 +1809,189 @@ else
         public bool CreateMissingDirectories { get; set; } = true;
     }
 
-    private sealed class ConfigurationEditModel
+    private sealed class Arma3ConfigurationEditModel
     {
         public string ServerName { get; set; } = "";
         public string? Password { get; set; }
         public string? AdminPassword { get; set; }
-        public int MaxPlayers { get; set; }
-        public int Port { get; set; }
+        public int MaxPlayers { get; set; } = 32;
+        public bool Persistent { get; set; } = true;
+        public bool BattleEye { get; set; } = true;
+        public int VerifySignatures { get; set; } = 2;
+        public int AllowedFilePatching { get; set; }
+        public int VoteMissionPlayers { get; set; } = 1;
+        public double VoteThreshold { get; set; } = 0.33;
+        public bool VonEnabled { get; set; } = true;
+        public int VonCodecQuality { get; set; } = 20;
+        public string MotdText { get; set; } = "";
+        public int MotdInterval { get; set; } = 5;
+        public string Difficulty { get; set; } = "";
+        public string MissionTemplate { get; set; } = "";
+
+        public static Arma3ConfigurationEditModel From(Arma3ConfigurationModel model) => new()
+        {
+            ServerName = model.ServerName,
+            Password = model.Password,
+            AdminPassword = model.AdminPassword,
+            MaxPlayers = model.MaxPlayers,
+            Persistent = model.Persistent,
+            BattleEye = model.BattleEye,
+            VerifySignatures = model.VerifySignatures,
+            AllowedFilePatching = model.AllowedFilePatching,
+            VoteMissionPlayers = model.VoteMissionPlayers,
+            VoteThreshold = model.VoteThreshold,
+            VonEnabled = model.VonEnabled,
+            VonCodecQuality = model.VonCodecQuality,
+            MotdText = model.MotdText,
+            MotdInterval = model.MotdInterval,
+            Difficulty = model.Difficulty,
+            MissionTemplate = model.MissionTemplate
+        };
+
+        public Arma3ConfigurationModel ToModel() => new(
+            ServerName,
+            Password,
+            AdminPassword,
+            MaxPlayers,
+            Persistent,
+            BattleEye,
+            VerifySignatures,
+            AllowedFilePatching,
+            VoteMissionPlayers,
+            VoteThreshold,
+            VonEnabled,
+            VonCodecQuality,
+            MotdText,
+            MotdInterval,
+            Difficulty,
+            MissionTemplate);
+    }
+
+    private sealed class DayZConfigurationEditModel
+    {
+        public string ServerName { get; set; } = "";
+        public string? Password { get; set; }
+        public string? AdminPassword { get; set; }
+        public int MaxPlayers { get; set; } = 32;
         public int QueryPort { get; set; }
+        public int VerifySignatures { get; set; } = 2;
+        public bool ForceSameBuild { get; set; } = true;
+        public bool VonEnabled { get; set; } = true;
+        public int VonCodecQuality { get; set; } = 20;
+        public bool ThirdPersonEnabled { get; set; } = true;
+        public bool CrosshairEnabled { get; set; } = true;
+        public string ServerTime { get; set; } = "SystemTime";
+        public double ServerTimeAcceleration { get; set; } = 1;
+        public double ServerNightTimeAcceleration { get; set; } = 1;
+        public bool ServerTimePersistent { get; set; }
+        public int LoginQueueConcurrentPlayers { get; set; } = 5;
+        public int LoginQueueMaxPlayers { get; set; } = 500;
+        public int InstanceId { get; set; } = 1;
+        public bool StorageAutoFix { get; set; } = true;
+        public string MissionTemplate { get; set; } = "dayzOffline.chernarusplus";
+
+        public static DayZConfigurationEditModel From(DayZConfigurationModel model) => new()
+        {
+            ServerName = model.ServerName,
+            Password = model.Password,
+            AdminPassword = model.AdminPassword,
+            MaxPlayers = model.MaxPlayers,
+            QueryPort = model.QueryPort,
+            VerifySignatures = model.VerifySignatures,
+            ForceSameBuild = model.ForceSameBuild,
+            VonEnabled = model.VonEnabled,
+            VonCodecQuality = model.VonCodecQuality,
+            ThirdPersonEnabled = model.ThirdPersonEnabled,
+            CrosshairEnabled = model.CrosshairEnabled,
+            ServerTime = model.ServerTime,
+            ServerTimeAcceleration = model.ServerTimeAcceleration,
+            ServerNightTimeAcceleration = model.ServerNightTimeAcceleration,
+            ServerTimePersistent = model.ServerTimePersistent,
+            LoginQueueConcurrentPlayers = model.LoginQueueConcurrentPlayers,
+            LoginQueueMaxPlayers = model.LoginQueueMaxPlayers,
+            InstanceId = model.InstanceId,
+            StorageAutoFix = model.StorageAutoFix,
+            MissionTemplate = model.MissionTemplate
+        };
+
+        public DayZConfigurationModel ToModel() => new(
+            ServerName,
+            Password,
+            AdminPassword,
+            MaxPlayers,
+            QueryPort,
+            VerifySignatures,
+            ForceSameBuild,
+            VonEnabled,
+            VonCodecQuality,
+            ThirdPersonEnabled,
+            CrosshairEnabled,
+            ServerTime,
+            ServerTimeAcceleration,
+            ServerNightTimeAcceleration,
+            ServerTimePersistent,
+            LoginQueueConcurrentPlayers,
+            LoginQueueMaxPlayers,
+            InstanceId,
+            StorageAutoFix,
+            MissionTemplate);
+    }
+
+    private sealed class ReforgerConfigurationEditModel
+    {
+        public string ServerName { get; set; } = "";
+        public string? Password { get; set; }
+        public string? AdminPassword { get; set; }
+        public int MaxPlayers { get; set; } = 32;
+        public string BindAddress { get; set; } = "0.0.0.0";
+        public int BindPort { get; set; }
+        public string PublicAddress { get; set; } = "";
+        public int PublicPort { get; set; }
+        public string QueryAddress { get; set; } = "0.0.0.0";
+        public int QueryPort { get; set; }
+        public string RconAddress { get; set; } = "0.0.0.0";
         public int RconPort { get; set; }
+        public int RconMaxClients { get; set; } = 1;
+        public string ScenarioId { get; set; } = "";
+        public bool Visible { get; set; } = true;
+        public string SupportedPlatformsCsv { get; set; } = "PLATFORM_PC";
+
+        public static ReforgerConfigurationEditModel From(ReforgerConfigurationModel model) => new()
+        {
+            ServerName = model.ServerName,
+            Password = model.Password,
+            AdminPassword = model.AdminPassword,
+            MaxPlayers = model.MaxPlayers,
+            BindAddress = model.BindAddress,
+            BindPort = model.BindPort,
+            PublicAddress = model.PublicAddress,
+            PublicPort = model.PublicPort,
+            QueryAddress = model.QueryAddress,
+            QueryPort = model.QueryPort,
+            RconAddress = model.RconAddress,
+            RconPort = model.RconPort,
+            RconMaxClients = model.RconMaxClients,
+            ScenarioId = model.ScenarioId,
+            Visible = model.Visible,
+            SupportedPlatformsCsv = model.SupportedPlatformsCsv
+        };
+
+        public ReforgerConfigurationModel ToModel() => new(
+            ServerName,
+            Password,
+            AdminPassword,
+            MaxPlayers,
+            BindAddress,
+            BindPort,
+            PublicAddress,
+            PublicPort,
+            QueryAddress,
+            QueryPort,
+            RconAddress,
+            RconPort,
+            RconMaxClients,
+            ScenarioId,
+            Visible,
+            SupportedPlatformsCsv);
     }
 }

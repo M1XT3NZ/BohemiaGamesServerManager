@@ -78,4 +78,45 @@ public sealed class ApplicationDbContextTests
 
         await act.Should().NotThrowAsync();
     }
+
+    [Fact]
+    public async Task InitializeSchemaAsync_adds_missing_workshop_remote_update_column_to_legacy_sqlite_schema()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                CREATE TABLE "WorkshopMods" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_WorkshopMods" PRIMARY KEY,
+                    "CreatedAt" TEXT NOT NULL,
+                    "UpdatedAt" TEXT NOT NULL,
+                    "GameDefinitionId" TEXT NOT NULL,
+                    "WorkshopId" TEXT NOT NULL,
+                    "Title" TEXT NOT NULL,
+                    "LocalPath" TEXT NOT NULL,
+                    "InstalledSizeBytes" INTEGER NULL,
+                    "LastUpdatedAt" TEXT NULL,
+                    "IsServerSide" INTEGER NOT NULL,
+                    "IsClientSide" INTEGER NOT NULL
+                );
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        await using var db = new ApplicationDbContext(options);
+
+        await db.InitializeSchemaAsync(CancellationToken.None);
+
+        await using var verifyCommand = connection.CreateCommand();
+        verifyCommand.CommandText = "SELECT COUNT(*) FROM pragma_table_info('WorkshopMods') WHERE name = 'RemoteUpdatedAt'";
+        var columnCount = Convert.ToInt32(await verifyCommand.ExecuteScalarAsync());
+
+        columnCount.Should().Be(1);
+    }
 }

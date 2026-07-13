@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using System.Data;
 
 namespace BohemiaServerManager.Infrastructure.Data;
 
@@ -10,11 +11,13 @@ public static class ApplicationDbContextSchema
         if (await ShouldUseMigrationsAsync(dbContext, provider, cancellationToken))
         {
             await dbContext.Database.MigrateAsync(cancellationToken);
+            await dbContext.EnsureCompatibilitySchemaAsync(cancellationToken);
             return;
         }
 
         await dbContext.Database.EnsureCreatedAsync(cancellationToken);
         await dbContext.EnsureOperationalSchemaAsync(cancellationToken);
+        await dbContext.EnsureCompatibilitySchemaAsync(cancellationToken);
     }
 
     public static async Task EnsureOperationalSchemaAsync(this ApplicationDbContext dbContext, CancellationToken cancellationToken = default)
@@ -120,6 +123,43 @@ public static class ApplicationDbContextSchema
         }
     }
 
+    public static async Task EnsureCompatibilitySchemaAsync(this ApplicationDbContext dbContext, CancellationToken cancellationToken = default)
+    {
+        var provider = dbContext.Database.ProviderName ?? "";
+        if (provider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
+        {
+            if (await SqliteTableExistsAsync(dbContext, "WorkshopMods", cancellationToken)
+                && !await SqliteColumnExistsAsync(dbContext, "WorkshopMods", "RemoteUpdatedAt", cancellationToken))
+            {
+                await dbContext.Database.ExecuteSqlRawAsync(
+                    """ALTER TABLE "WorkshopMods" ADD COLUMN "RemoteUpdatedAt" TEXT NULL;""",
+                    cancellationToken);
+            }
+
+            return;
+        }
+
+        if (provider.Contains("Npgsql", StringComparison.OrdinalIgnoreCase))
+        {
+            await dbContext.Database.ExecuteSqlRawAsync(
+                """
+                DO $$
+                BEGIN
+                    IF EXISTS (
+                        SELECT 1
+                        FROM information_schema.tables
+                        WHERE table_schema = current_schema()
+                            AND table_name = 'WorkshopMods'
+                    ) THEN
+                        ALTER TABLE "WorkshopMods"
+                            ADD COLUMN IF NOT EXISTS "RemoteUpdatedAt" timestamp with time zone NULL;
+                    END IF;
+                END $$;
+                """,
+                cancellationToken);
+        }
+    }
+
     private static async Task<bool> ShouldUseMigrationsAsync(ApplicationDbContext dbContext, string provider, CancellationToken cancellationToken)
     {
         if (provider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
@@ -144,5 +184,66 @@ public static class ApplicationDbContextSchema
         }
 
         return false;
+    }
+
+    private static async Task<bool> SqliteTableExistsAsync(
+        ApplicationDbContext dbContext,
+        string tableName,
+        CancellationToken cancellationToken)
+    {
+        var count = await ExecuteSqliteScalarAsync(
+            dbContext,
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = $name",
+            ("$name", tableName),
+            cancellationToken);
+
+        return Convert.ToInt32(count) > 0;
+    }
+
+    private static async Task<bool> SqliteColumnExistsAsync(
+        ApplicationDbContext dbContext,
+        string tableName,
+        string columnName,
+        CancellationToken cancellationToken)
+    {
+        var count = await ExecuteSqliteScalarAsync(
+            dbContext,
+            $"SELECT COUNT(*) FROM pragma_table_info('{tableName}') WHERE name = $name",
+            ("$name", columnName),
+            cancellationToken);
+
+        return Convert.ToInt32(count) > 0;
+    }
+
+    private static async Task<object?> ExecuteSqliteScalarAsync(
+        ApplicationDbContext dbContext,
+        string commandText,
+        (string Name, object Value) parameter,
+        CancellationToken cancellationToken)
+    {
+        var connection = dbContext.Database.GetDbConnection();
+        var shouldClose = connection.State == ConnectionState.Closed;
+        if (shouldClose)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = commandText;
+            var dbParameter = command.CreateParameter();
+            dbParameter.ParameterName = parameter.Name;
+            dbParameter.Value = parameter.Value;
+            command.Parameters.Add(dbParameter);
+            return await command.ExecuteScalarAsync(cancellationToken);
+        }
+        finally
+        {
+            if (shouldClose)
+            {
+                await connection.CloseAsync();
+            }
+        }
     }
 }

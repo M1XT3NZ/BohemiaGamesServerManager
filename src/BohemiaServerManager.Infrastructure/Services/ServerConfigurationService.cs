@@ -77,6 +77,47 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
         return await SaveAsync(serverId, content, userId, cancellationToken);
     }
 
+    public async Task<GameConfigurationFormModel> ReadGameFormAsync(Guid serverId, CancellationToken cancellationToken)
+    {
+        var server = await LoadServerAsync(serverId, cancellationToken);
+        var content = await ReadAsync(serverId, cancellationToken);
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            content = DefaultConfigurationTemplateBuilder.Build(server, null, null);
+        }
+
+        return server.GameDefinition?.Kind switch
+        {
+            GameKind.ArmaReforger => new GameConfigurationFormModel(GameKind.ArmaReforger, null, null, ReadReforger(content, server)),
+            GameKind.DayZ => new GameConfigurationFormModel(GameKind.DayZ, null, ReadDayZ(content, server), null),
+            GameKind.DayZExperimental => new GameConfigurationFormModel(GameKind.DayZExperimental, null, ReadDayZ(content, server), null),
+            _ => new GameConfigurationFormModel(GameKind.Arma3, ReadArma3(content, server), null, null)
+        };
+    }
+
+    public async Task<ConfigurationValidationResult> SaveGameFormAsync(
+        Guid serverId,
+        GameConfigurationFormModel model,
+        string? userId,
+        CancellationToken cancellationToken)
+    {
+        var server = await LoadServerAsync(serverId, cancellationToken);
+        var content = await ReadAsync(serverId, cancellationToken);
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            content = DefaultConfigurationTemplateBuilder.Build(server, null, null);
+        }
+
+        content = server.GameDefinition?.Kind switch
+        {
+            GameKind.ArmaReforger => ApplyReforger(content, model.Reforger ?? throw new InvalidOperationException("Reforger configuration form is missing.")),
+            GameKind.DayZ or GameKind.DayZExperimental => ApplyDayZ(content, model.DayZ ?? throw new InvalidOperationException("DayZ configuration form is missing.")),
+            _ => ApplyArma3(content, model.Arma3 ?? throw new InvalidOperationException("Arma 3 configuration form is missing."))
+        };
+
+        return await SaveAsync(serverId, content, userId, cancellationToken);
+    }
+
     public async Task<ConfigurationValidationResult> SaveAsync(Guid serverId, string content, string? userId, CancellationToken cancellationToken)
     {
         var server = await LoadServerAsync(serverId, cancellationToken);
@@ -271,6 +312,48 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
         return int.TryParse(value, out var parsed) ? parsed : null;
     }
 
+    private static double? ReadCfgDouble(string content, string key)
+    {
+        var value = ReadCfgString(content, key);
+        return double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : null;
+    }
+
+    private static bool? ReadCfgBool(string content, string key)
+    {
+        var value = ReadCfgString(content, key);
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        return value.Trim().ToLowerInvariant() switch
+        {
+            "1" or "true" or "yes" => true,
+            "0" or "false" or "no" => false,
+            _ => null
+        };
+    }
+
+    private static string? ReadCfgArrayFirstString(string content, string key)
+    {
+        var match = Regex.Match(content, $@"^\s*{Regex.Escape(key)}\[\]\s*=\s*\{{(?<body>.*?)\}}\s*;", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.IgnoreCase);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var item = Regex.Match(match.Groups["body"].Value, @"""(?<value>(?:\\""|[^""])*)""", RegexOptions.Singleline);
+        return item.Success ? item.Groups["value"].Value.Replace("\\\"", "\"", StringComparison.Ordinal) : null;
+    }
+
+    private static string? ReadMissionTemplate(string content)
+    {
+        var match = Regex.Match(content, @"template\s*=\s*""?(?<value>[^"";]+)""?\s*;", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+        return match.Success ? match.Groups["value"].Value.Trim() : null;
+    }
+
     private static string ApplyCfgCommon(string content, ConfigurationCommonModel model, GameKind? gameKind)
     {
         content = ReplaceCfgAssignment(content, "hostname", QuoteCfg(model.ServerName));
@@ -283,6 +366,195 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
         }
 
         return content;
+    }
+
+    private static Arma3ConfigurationModel ReadArma3(string content, GameServer server) =>
+        new(
+            ReadCfgString(content, "hostname") ?? server.Name,
+            ReadCfgString(content, "password"),
+            ReadCfgString(content, "passwordAdmin"),
+            ReadCfgInt(content, "maxPlayers") ?? server.MaxPlayers,
+            ReadCfgBool(content, "persistent") ?? true,
+            ReadCfgBool(content, "BattlEye") ?? true,
+            ReadCfgInt(content, "verifySignatures") ?? 2,
+            ReadCfgInt(content, "allowedFilePatching") ?? 0,
+            ReadCfgInt(content, "voteMissionPlayers") ?? 1,
+            ReadCfgDouble(content, "voteThreshold") ?? 0.33,
+            !(ReadCfgBool(content, "disableVoN") ?? false),
+            ReadCfgInt(content, "vonCodecQuality") ?? 20,
+            ReadCfgArrayFirstString(content, "motd") ?? $"Welcome to {server.Name}",
+            ReadCfgInt(content, "motdInterval") ?? 5,
+            ReadCfgString(content, "difficulty") ?? "",
+            ReadMissionTemplate(content) ?? "");
+
+    private static DayZConfigurationModel ReadDayZ(string content, GameServer server) =>
+        new(
+            ReadCfgString(content, "hostname") ?? server.Name,
+            ReadCfgString(content, "password"),
+            ReadCfgString(content, "passwordAdmin"),
+            ReadCfgInt(content, "maxPlayers") ?? server.MaxPlayers,
+            ReadCfgInt(content, "steamQueryPort") ?? server.QueryPort,
+            ReadCfgInt(content, "verifySignatures") ?? 2,
+            ReadCfgBool(content, "forceSameBuild") ?? true,
+            !(ReadCfgBool(content, "disableVoN") ?? false),
+            ReadCfgInt(content, "vonCodecQuality") ?? 20,
+            !(ReadCfgBool(content, "disable3rdPerson") ?? false),
+            !(ReadCfgBool(content, "disableCrosshair") ?? false),
+            ReadCfgString(content, "serverTime") ?? "SystemTime",
+            ReadCfgDouble(content, "serverTimeAcceleration") ?? 1,
+            ReadCfgDouble(content, "serverNightTimeAcceleration") ?? 1,
+            ReadCfgBool(content, "serverTimePersistent") ?? false,
+            ReadCfgInt(content, "loginQueueConcurrentPlayers") ?? 5,
+            ReadCfgInt(content, "loginQueueMaxPlayers") ?? 500,
+            ReadCfgInt(content, "instanceId") ?? 1,
+            ReadCfgBool(content, "storageAutoFix") ?? true,
+            ReadMissionTemplate(content) ?? "dayzOffline.chernarusplus");
+
+    private static ReforgerConfigurationModel ReadReforger(string content, GameServer server)
+    {
+        try
+        {
+            var root = JsonNode.Parse(content)?.AsObject() ?? new JsonObject();
+            var game = root["game"] as JsonObject ?? new JsonObject();
+            var a2s = root["a2s"] as JsonObject ?? new JsonObject();
+            var rcon = root["rcon"] as JsonObject ?? new JsonObject();
+            var platforms = game["supportedGameClientTypes"]?.AsArray()
+                .Select(x => x?.GetValue<string>())
+                .Where(x => !string.IsNullOrWhiteSpace(x));
+
+            return new ReforgerConfigurationModel(
+                game["name"]?.GetValue<string>() ?? server.Name,
+                game["password"]?.GetValue<string>(),
+                rcon["password"]?.GetValue<string>() ?? game["passwordAdmin"]?.GetValue<string>(),
+                game["maxPlayers"]?.GetValue<int>() ?? server.MaxPlayers,
+                root["bindAddress"]?.GetValue<string>() ?? "0.0.0.0",
+                root["bindPort"]?.GetValue<int>() ?? server.Port,
+                root["publicAddress"]?.GetValue<string>() ?? "",
+                root["publicPort"]?.GetValue<int>() ?? server.Port,
+                a2s["address"]?.GetValue<string>() ?? "0.0.0.0",
+                a2s["port"]?.GetValue<int>() ?? server.QueryPort,
+                rcon["address"]?.GetValue<string>() ?? "0.0.0.0",
+                rcon["port"]?.GetValue<int>() ?? server.RconPort,
+                rcon["maxClients"]?.GetValue<int>() ?? 1,
+                game["scenarioId"]?.GetValue<string>() ?? "{59AD59368755F41A}Missions/21_GM_Eden.conf",
+                game["visible"]?.GetValue<bool>() ?? true,
+                string.Join(", ", platforms ?? ["PLATFORM_PC"]));
+        }
+        catch (JsonException)
+        {
+            return new ReforgerConfigurationModel(
+                server.Name,
+                null,
+                null,
+                server.MaxPlayers,
+                "0.0.0.0",
+                server.Port,
+                "",
+                server.Port,
+                "0.0.0.0",
+                server.QueryPort,
+                "0.0.0.0",
+                server.RconPort,
+                1,
+                "{59AD59368755F41A}Missions/21_GM_Eden.conf",
+                true,
+                "PLATFORM_PC");
+        }
+    }
+
+    private static string ApplyArma3(string content, Arma3ConfigurationModel model)
+    {
+        content = ReplaceCfgAssignment(content, "hostname", QuoteCfg(model.ServerName));
+        content = ReplaceCfgAssignment(content, "password", QuoteCfg(model.Password));
+        content = ReplaceCfgAssignment(content, "passwordAdmin", QuoteCfg(model.AdminPassword));
+        content = ReplaceCfgAssignment(content, "maxPlayers", model.MaxPlayers.ToString());
+        content = ReplaceCfgAssignment(content, "persistent", ToCfgBool(model.Persistent));
+        content = ReplaceCfgAssignment(content, "BattlEye", ToCfgBool(model.BattleEye));
+        content = ReplaceCfgAssignment(content, "verifySignatures", model.VerifySignatures.ToString());
+        content = ReplaceCfgAssignment(content, "allowedFilePatching", model.AllowedFilePatching.ToString());
+        content = ReplaceCfgAssignment(content, "voteMissionPlayers", model.VoteMissionPlayers.ToString());
+        content = ReplaceCfgAssignment(content, "voteThreshold", model.VoteThreshold.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        content = ReplaceCfgAssignment(content, "disableVoN", ToCfgBool(!model.VonEnabled));
+        content = ReplaceCfgAssignment(content, "vonCodecQuality", model.VonCodecQuality.ToString());
+        content = ReplaceCfgArray(content, "motd", [model.MotdText]);
+        content = ReplaceCfgAssignment(content, "motdInterval", model.MotdInterval.ToString());
+        if (!string.IsNullOrWhiteSpace(model.Difficulty))
+        {
+            content = ReplaceCfgAssignment(content, "difficulty", QuoteCfg(model.Difficulty));
+        }
+
+        return ReplaceMissionTemplate(content, model.MissionTemplate);
+    }
+
+    private static string ApplyDayZ(string content, DayZConfigurationModel model)
+    {
+        content = ReplaceCfgAssignment(content, "hostname", QuoteCfg(model.ServerName));
+        content = ReplaceCfgAssignment(content, "password", QuoteCfg(model.Password));
+        content = ReplaceCfgAssignment(content, "passwordAdmin", QuoteCfg(model.AdminPassword));
+        content = ReplaceCfgAssignment(content, "maxPlayers", model.MaxPlayers.ToString());
+        content = ReplaceCfgAssignment(content, "steamQueryPort", model.QueryPort.ToString());
+        content = ReplaceCfgAssignment(content, "verifySignatures", model.VerifySignatures.ToString());
+        content = ReplaceCfgAssignment(content, "forceSameBuild", ToCfgBool(model.ForceSameBuild));
+        content = ReplaceCfgAssignment(content, "disableVoN", ToCfgBool(!model.VonEnabled));
+        content = ReplaceCfgAssignment(content, "vonCodecQuality", model.VonCodecQuality.ToString());
+        content = ReplaceCfgAssignment(content, "disable3rdPerson", ToCfgBool(!model.ThirdPersonEnabled));
+        content = ReplaceCfgAssignment(content, "disableCrosshair", ToCfgBool(!model.CrosshairEnabled));
+        content = ReplaceCfgAssignment(content, "serverTime", QuoteCfg(model.ServerTime));
+        content = ReplaceCfgAssignment(content, "serverTimeAcceleration", model.ServerTimeAcceleration.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        content = ReplaceCfgAssignment(content, "serverNightTimeAcceleration", model.ServerNightTimeAcceleration.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        content = ReplaceCfgAssignment(content, "serverTimePersistent", ToCfgBool(model.ServerTimePersistent));
+        content = ReplaceCfgAssignment(content, "loginQueueConcurrentPlayers", model.LoginQueueConcurrentPlayers.ToString());
+        content = ReplaceCfgAssignment(content, "loginQueueMaxPlayers", model.LoginQueueMaxPlayers.ToString());
+        content = ReplaceCfgAssignment(content, "instanceId", model.InstanceId.ToString());
+        content = ReplaceCfgAssignment(content, "storageAutoFix", ToCfgBool(model.StorageAutoFix));
+        return ReplaceMissionTemplate(content, model.MissionTemplate);
+    }
+
+    private static string ApplyReforger(string content, ReforgerConfigurationModel model)
+    {
+        var root = JsonNode.Parse(content)?.AsObject() ?? new JsonObject();
+        root["bindAddress"] = model.BindAddress;
+        root["bindPort"] = model.BindPort;
+        root["publicAddress"] = model.PublicAddress;
+        root["publicPort"] = model.PublicPort;
+
+        var a2s = root["a2s"] as JsonObject ?? new JsonObject();
+        if (a2s.Parent is null)
+        {
+            root["a2s"] = a2s;
+        }
+
+        a2s["address"] = model.QueryAddress;
+        a2s["port"] = model.QueryPort;
+
+        var rcon = root["rcon"] as JsonObject ?? new JsonObject();
+        if (rcon.Parent is null)
+        {
+            root["rcon"] = rcon;
+        }
+
+        rcon["address"] = model.RconAddress;
+        rcon["port"] = model.RconPort;
+        rcon["password"] = model.AdminPassword ?? "";
+        rcon["maxClients"] = model.RconMaxClients;
+
+        var game = root["game"] as JsonObject ?? new JsonObject();
+        if (game.Parent is null)
+        {
+            root["game"] = game;
+        }
+
+        game["name"] = model.ServerName;
+        game["password"] = model.Password ?? "";
+        game["passwordAdmin"] = model.AdminPassword ?? "";
+        game["maxPlayers"] = model.MaxPlayers;
+        game["scenarioId"] = model.ScenarioId;
+        game["visible"] = model.Visible;
+        game["supportedGameClientTypes"] = new JsonArray(model.SupportedPlatformsCsv
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => JsonValue.Create(x))
+            .ToArray<JsonNode?>());
+        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
 
     private static string ApplyReforgerCommon(string content, ConfigurationCommonModel model)
@@ -328,6 +600,32 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
             ? Regex.Replace(content, pattern, replacement, RegexOptions.Multiline | RegexOptions.IgnoreCase)
             : replacement + Environment.NewLine + content;
     }
+
+    private static string ReplaceCfgArray(string content, string key, IReadOnlyList<string> values)
+    {
+        var escaped = values.Select(x => $"\"{x.Replace("\"", "\\\"", StringComparison.Ordinal)}\"");
+        var replacement = $"{key}[] = {{{Environment.NewLine}    {string.Join($",{Environment.NewLine}    ", escaped)}{Environment.NewLine}}};";
+        var pattern = $@"^\s*{Regex.Escape(key)}\[\]\s*=\s*\{{.*?\}}\s*;";
+        return Regex.IsMatch(content, pattern, RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.IgnoreCase)
+            ? Regex.Replace(content, pattern, replacement, RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.IgnoreCase)
+            : replacement + Environment.NewLine + content;
+    }
+
+    private static string ReplaceMissionTemplate(string content, string missionTemplate)
+    {
+        if (string.IsNullOrWhiteSpace(missionTemplate))
+        {
+            return content;
+        }
+
+        var pattern = @"template\s*=\s*""?[^"";]+""?\s*;";
+        var replacement = $"template = \"{missionTemplate.Replace("\"", "\\\"", StringComparison.Ordinal)}\";";
+        return Regex.IsMatch(content, pattern, RegexOptions.IgnoreCase | RegexOptions.Multiline)
+            ? Regex.Replace(content, pattern, replacement, RegexOptions.IgnoreCase | RegexOptions.Multiline)
+            : content;
+    }
+
+    private static string ToCfgBool(bool value) => value ? "1" : "0";
 
     private static string QuoteCfg(string? value) =>
         "\"" + (value ?? "").Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";

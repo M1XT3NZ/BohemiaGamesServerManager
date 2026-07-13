@@ -224,6 +224,70 @@ public sealed record ConfigurationCommonModel(
     int QueryPort,
     int RconPort);
 
+public sealed record Arma3ConfigurationModel(
+    string ServerName,
+    string? Password,
+    string? AdminPassword,
+    int MaxPlayers,
+    bool Persistent,
+    bool BattleEye,
+    int VerifySignatures,
+    int AllowedFilePatching,
+    int VoteMissionPlayers,
+    double VoteThreshold,
+    bool VonEnabled,
+    int VonCodecQuality,
+    string MotdText,
+    int MotdInterval,
+    string Difficulty,
+    string MissionTemplate);
+
+public sealed record DayZConfigurationModel(
+    string ServerName,
+    string? Password,
+    string? AdminPassword,
+    int MaxPlayers,
+    int QueryPort,
+    int VerifySignatures,
+    bool ForceSameBuild,
+    bool VonEnabled,
+    int VonCodecQuality,
+    bool ThirdPersonEnabled,
+    bool CrosshairEnabled,
+    string ServerTime,
+    double ServerTimeAcceleration,
+    double ServerNightTimeAcceleration,
+    bool ServerTimePersistent,
+    int LoginQueueConcurrentPlayers,
+    int LoginQueueMaxPlayers,
+    int InstanceId,
+    bool StorageAutoFix,
+    string MissionTemplate);
+
+public sealed record ReforgerConfigurationModel(
+    string ServerName,
+    string? Password,
+    string? AdminPassword,
+    int MaxPlayers,
+    string BindAddress,
+    int BindPort,
+    string PublicAddress,
+    int PublicPort,
+    string QueryAddress,
+    int QueryPort,
+    string RconAddress,
+    int RconPort,
+    int RconMaxClients,
+    string ScenarioId,
+    bool Visible,
+    string SupportedPlatformsCsv);
+
+public sealed record GameConfigurationFormModel(
+    GameKind GameKind,
+    Arma3ConfigurationModel? Arma3,
+    DayZConfigurationModel? DayZ,
+    ReforgerConfigurationModel? Reforger);
+
 public sealed record ServerModPresetModel(
     Guid PresetId,
     string PresetName,

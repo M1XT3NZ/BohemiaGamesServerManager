@@ -42,6 +42,7 @@ Recently completed work includes:
 - Persisted bounded operation output for update operations.
 - Operations page filtering by server, action, state, and attention state.
 - Initial EF Core migration and migration-aware startup initialization.
+- Legacy SQLite schema compatibility checks for existing local databases without EF migration history.
 - Operations page retry count chips, bulk clear actions, and output download.
 - Server detail attention state for Steam Guard and interrupted operations.
 - Query/RCON health probes and status chips.
@@ -71,6 +72,8 @@ Recently completed work includes:
 - Metadata-only Workshop update checks.
 - Remote Workshop update timestamp storage.
 - Update-available mod state without starting SteamCMD downloads.
+- Detailed game-specific configuration form editors for Arma 3, DayZ, DayZ Experimental, and Arma Reforger.
+- Game-aware configuration save/load path that preserves raw unknown settings where possible.
 
 ## Phase 1 Remaining
 
@@ -100,15 +103,11 @@ Recently completed work includes:
 
 ## Phase 3 Remaining
 
-- Detailed game-specific configuration editors.
 - Strongly typed forms for:
-  - Arma 3 server configuration
-  - Arma 3 basic configuration
+  - Arma 3 basic configuration beyond the current server form
   - Arma 3 difficulty settings
-  - Arma 3 mission rotation
-  - DayZ server configuration
+  - Arma 3 full mission rotation
   - DayZ profile and economy paths
-  - Reforger JSON configuration
   - BattlEye and RCON settings
 - Raw editor integration with Monaco or CodeMirror.
 - Search and replace in raw editor.
