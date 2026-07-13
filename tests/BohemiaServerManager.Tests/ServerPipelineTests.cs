@@ -259,10 +259,10 @@ public sealed class ServerPipelineTests
 
             var execution = await db.TaskExecutions.SingleAsync(x => x.GameServerId == serverId && x.ActionKind == ScheduledActionKind.UpdateServer);
             execution.State.Should().Be(TaskExecutionState.Failed);
-            execution.ResultMessage.Should().Be("SteamCMD update failed.");
+            execution.ResultMessage.Should().Contain("SteamCMD reported a failure");
             var fileUpdateStage = await db.TaskExecutionStages.SingleAsync(x => x.TaskExecutionId == execution.Id && x.StageKind == OperationStageKind.ServerFileUpdate);
             fileUpdateStage.State.Should().Be(TaskExecutionState.Failed);
-            fileUpdateStage.FailureMessage.Should().Contain("failed");
+            fileUpdateStage.FailureMessage.Should().Contain("SteamCMD reported a failure");
             (await db.ServerEvents.AnyAsync(x => x.GameServerId == serverId && x.EventType == "UpdateFailed")).Should().BeTrue();
         }
         finally
@@ -638,6 +638,40 @@ public sealed class ServerPipelineTests
     }
 
     [Fact]
+    public async Task ServerLogService_lists_and_reads_logs_only_inside_server_roots()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var server = await db.GameServers.SingleAsync(x => x.Id == serverId);
+            var logPath = Path.Combine(server.ProfileDirectory, "server.rpt");
+            var blockedPath = Path.Combine(root, "outside.log");
+            await File.WriteAllTextAsync(logPath, "line one\nline two");
+            await File.WriteAllTextAsync(blockedPath, "outside");
+            var service = new ServerLogService(db);
+
+            var logs = await service.GetLogFilesAsync(serverId, CancellationToken.None);
+            var content = await service.ReadLogFileAsync(serverId, logPath, 1024, CancellationToken.None);
+            var readOutside = () => service.ReadLogFileAsync(serverId, blockedPath, 1024, CancellationToken.None);
+
+            logs.Should().ContainSingle(x => x.FullPath == Path.GetFullPath(logPath));
+            logs.Should().NotContain(x => x.FullPath == Path.GetFullPath(blockedPath));
+            content.Should().Contain("line two");
+            await readOutside.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*outside the approved server folders*");
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
     public async Task ServerSettingsService_updates_editable_server_settings_and_installation()
     {
         var root = CreateTempRoot();
@@ -968,7 +1002,7 @@ public sealed class ServerPipelineTests
             var preset = await service.GetAsync(serverId, CancellationToken.None);
             preset.Entries.Single(x => x.WorkshopId == "123").UpdateState.Should().Be(WorkshopModUpdateState.Current);
             preset.Entries.Single(x => x.WorkshopId == "456").UpdateState.Should().Be(WorkshopModUpdateState.Failed);
-            preset.Entries.Single(x => x.WorkshopId == "456").LastUpdateMessage.Should().Contain("failed");
+            preset.Entries.Single(x => x.WorkshopId == "456").LastUpdateMessage.Should().Contain("could not be downloaded");
             var events = await db.ServerEvents
                 .Where(x => x.GameServerId == serverId && x.EventType == "ModUpdateFailed")
                 .ToListAsync();

@@ -505,6 +505,7 @@ public sealed class ServerModService(
 
         var failed = false;
         var steamGuardRequired = false;
+        SteamCmdFailure? steamCmdFailure = null;
         var failedWorkshopIds = new HashSet<string>(StringComparer.Ordinal);
         if (executionId is not null && operationTimeline is not null)
         {
@@ -517,24 +518,36 @@ public sealed class ServerModService(
             await realtimeNotifier.ConsoleLineAsync(server.Id, output, cancellationToken);
             if (output.IsError)
             {
-                failed = true;
-                foreach (var workshopId in ExtractFailedWorkshopIds(output.Line))
+                var failure = SteamCmdOutputClassifier.Classify(output.Line);
+                if (failure is not null && failure.Kind != SteamCmdFailureKind.SteamGuardRequired)
                 {
-                    failedWorkshopIds.Add(workshopId);
+                    steamCmdFailure ??= failure;
+                    if (!string.IsNullOrWhiteSpace(failure.WorkshopId))
+                    {
+                        failedWorkshopIds.Add(failure.WorkshopId);
+                    }
                 }
 
-                if (IsSteamGuardRequired(output.Line))
+                if (failure?.Kind == SteamCmdFailureKind.SteamGuardRequired)
                 {
                     steamGuardRequired = true;
                     await steamCredentialStore.InvalidateSessionAsync(cancellationToken);
                     if (executionId is not null && operationTimeline is not null)
                     {
-                        await operationTimeline.FailStageAsync(
+                        await operationTimeline.CompleteStageAsync(
                             executionId.Value,
                             OperationStageKind.SteamLogin,
-                            "Steam Guard code required. Save a code in Settings and retry the update.",
+                            failure.Message,
                             cancellationToken);
                     }
+
+                    continue;
+                }
+
+                failed = true;
+                foreach (var workshopId in ExtractFailedWorkshopIds(output.Line))
+                {
+                    failedWorkshopIds.Add(workshopId);
                 }
             }
         }
@@ -561,7 +574,9 @@ public sealed class ServerModService(
                     GameServerId = server.Id,
                     EventType = "ModUpdateFailed",
                     Severity = "Error",
-                    Message = $"Workshop item {mod.WorkshopId} failed to update."
+                    Message = steamCmdFailure?.WorkshopId == mod.WorkshopId
+                        ? steamCmdFailure.Message
+                        : $"Workshop item {mod.WorkshopId} failed to update."
                 });
                 continue;
             }
@@ -583,7 +598,11 @@ public sealed class ServerModService(
         {
             if (failedCount > 0)
             {
-                await operationTimeline.FailStageAsync(executionId.Value, OperationStageKind.WorkshopBatchUpdate, $"{failedCount} Workshop item(s) failed to update.", cancellationToken);
+                await operationTimeline.FailStageAsync(
+                    executionId.Value,
+                    OperationStageKind.WorkshopBatchUpdate,
+                    steamCmdFailure?.Message ?? $"{failedCount} Workshop item(s) failed to update.",
+                    cancellationToken);
             }
             else
             {

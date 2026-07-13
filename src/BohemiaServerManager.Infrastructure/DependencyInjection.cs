@@ -56,6 +56,7 @@ public static class DependencyInjection
         services.AddScoped<ServerConfigurationService>();
         services.AddScoped<ServerReadinessService>();
         services.AddScoped<ServerSettingsService>();
+        services.AddScoped<ServerLogService>();
         services.AddScoped<ServerModService>();
         services.AddScoped<OperationTimelineService>();
         services.AddScoped<ApplicationSettingsService>();

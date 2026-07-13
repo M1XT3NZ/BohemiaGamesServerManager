@@ -53,6 +53,25 @@
                     <MudProgressCircular Size="Size.Small" Indeterminate="true" />
                 }
             </MudStack>
+            @if (_steamGuardPromptActive)
+            {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+                    <MudStack Spacing="2">
+                        <MudText Typo="Typo.body2">@SteamGuardPromptText</MudText>
+                        <MudStack Row AlignItems="AlignItems.Center">
+                            <MudTextField @bind-Value="_steamGuardCode" Label="Steam Guard code" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            @if (_testingSteamLogin)
+                            {
+                                <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Send" OnClick="SubmitSteamGuardCodeToRunningTestAsync">Submit Code</MudButton>
+                            }
+                            else
+                            {
+                                <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Filled.VerifiedUser" OnClick="TestSteamLoginAsync">Retry Login Test</MudButton>
+                            }
+                        </MudStack>
+                    </MudStack>
+                </MudAlert>
+            }
             @if (_steamTestLines.Count > 0)
             {
                 <MudExpansionPanels Dense="true">
@@ -94,15 +113,20 @@
     private string _steamCmdDirectory = "";
     private bool _passwordConfigured;
     private bool _testingSteamLogin;
+    private bool _steamGuardPromptActive;
     private DateTimeOffset? _sessionValidatedAt;
     private string? _sessionDirectory;
     private int _serversUsingDifferentSteamCmd;
+    private TaskCompletionSource<string?>? _steamGuardCodeCompletion;
     private List<SteamCmdOutput> _steamTestLines = [];
 
     private string SteamLoginStatus => _useAnonymousSteamLogin ? "Anonymous" : _steamLoginName;
     private string SteamSessionStatusText => _sessionValidatedAt is null
         ? "Not validated"
         : $"{_sessionValidatedAt.Value.LocalDateTime:g}";
+    private string SteamGuardPromptText => _testingSteamLogin
+        ? "If Steam sends an email code or asks for Steam Guard, enter the code here and submit it to the running login test. Steam Mobile approval can also complete the login."
+        : "Steam Guard is required. Enter the emailed code or approve Steam Mobile, then retry the login test.";
 
     protected override async Task OnInitializedAsync()
     {
@@ -179,6 +203,8 @@
 
         _testingSteamLogin = true;
         _steamTestLines = [];
+        _steamGuardPromptActive = true;
+        _steamGuardCodeCompletion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
             await SteamCredentialStore.SetAsync(_steamLoginName, _steamPassword, CancellationToken.None);
@@ -186,16 +212,28 @@
             var credentials = await SteamCredentialStore.GetAsync(CancellationToken.None);
             if (string.IsNullOrWhiteSpace(credentials.Password))
             {
+                _steamGuardPromptActive = false;
                 Snackbar.Add("A Steam password is required for the first login test.", Severity.Warning);
                 return;
             }
 
             var failed = false;
-            var request = new SteamCmdLoginTestRequest(_steamCmdDirectory, credentials.LoginName, credentials.Password, _steamGuardCode);
+            var request = new SteamCmdLoginTestRequest(
+                _steamCmdDirectory,
+                credentials.LoginName,
+                credentials.Password,
+                _steamGuardCode,
+                WaitForSteamGuardCodeAsync);
             await foreach (var output in SteamCmd.TestLoginAsync(request, CancellationToken.None))
             {
                 _steamTestLines.Add(output);
-                failed |= output.IsError;
+                var failure = SteamCmdOutputClassifier.Classify(output.Line);
+                if (failure?.Kind == SteamCmdFailureKind.SteamGuardRequired)
+                {
+                    _steamGuardPromptActive = true;
+                }
+
+                failed |= output.IsError && failure?.Kind != SteamCmdFailureKind.SteamGuardRequired;
                 await InvokeAsync(StateHasChanged);
             }
 
@@ -208,10 +246,15 @@
             {
                 await SteamCredentialStore.MarkSessionValidatedAsync(credentials.LoginName, _steamCmdDirectory, CancellationToken.None);
                 Snackbar.Add("SteamCMD login validated. Updates will use the cached session for this folder.", Severity.Success);
+                _steamGuardPromptActive = false;
             }
 
             _steamPassword = null;
-            _steamGuardCode = null;
+            if (!failed)
+            {
+                _steamGuardCode = null;
+            }
+
             await ReloadCredentialStatusAsync();
         }
         catch (Exception ex)
@@ -221,8 +264,41 @@
         }
         finally
         {
+            _steamGuardCodeCompletion?.TrySetResult(null);
+            _steamGuardCodeCompletion = null;
             _testingSteamLogin = false;
         }
+    }
+
+    private async Task<string?> WaitForSteamGuardCodeAsync(CancellationToken cancellationToken)
+    {
+        _steamGuardPromptActive = true;
+        await InvokeAsync(StateHasChanged);
+        _steamGuardCodeCompletion ??= new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = cancellationToken.Register(
+            static state => ((TaskCompletionSource<string?>)state!).TrySetCanceled(),
+            _steamGuardCodeCompletion);
+        return await _steamGuardCodeCompletion.Task;
+    }
+
+    private Task SubmitSteamGuardCodeToRunningTestAsync()
+    {
+        if (_steamGuardCodeCompletion is null)
+        {
+            Snackbar.Add("No running Steam Guard prompt was found.", Severity.Info);
+            return Task.CompletedTask;
+        }
+
+        if (string.IsNullOrWhiteSpace(_steamGuardCode))
+        {
+            Snackbar.Add("Enter the Steam Guard code first.", Severity.Warning);
+            return Task.CompletedTask;
+        }
+
+        _steamGuardCodeCompletion.TrySetResult(_steamGuardCode);
+        _steamGuardPromptActive = false;
+        Snackbar.Add("Steam Guard code submitted to the running login test.", Severity.Info);
+        return Task.CompletedTask;
     }
 
     private async Task ReloadCredentialStatusAsync()

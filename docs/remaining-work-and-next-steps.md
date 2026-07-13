@@ -18,25 +18,21 @@ Recently completed work includes:
 - Editable server settings.
 - Default configuration generation.
 - Dark theme and main UX pass.
+- Persistent operation timelines for server and Workshop updates.
+- Durable Workshop update start actions that continue after navigation.
+- Operations page with stage status, duration, cancellation, and retry actions.
+- SteamCMD failure classification with safer user-facing summaries.
+- Restricted per-server log file browser in the Console tab.
+- Steam Guard code submission during a running Settings login test.
+- Email-code Steam Guard detection for Settings login tests.
 
 ## Phase 1 Remaining
 
-- Persistent operation view for server updates and mod updates.
-- Move Workshop mod updates fully off page lifetime.
-- Store update stages durably so navigation and browser refreshes do not hide progress.
-- Better SteamCMD failure classification:
-  - Steam Guard required
-  - invalid credentials
-  - missing license or access
-  - private or removed Workshop item
-  - network failure
-  - disk or permission failure
 - Improved SteamCMD progress parsing without fake percentages.
 - Retry policy for SteamCMD operations with configurable retry delay.
-- Live Steam Guard waiting state in the UI.
+- Live Steam Guard waiting state in Operations and server Update tab.
 - Process re-detection after manager restart using executable path, working directory, and command-line signature.
 - Stronger live console virtualization for large output.
-- Log file browser.
 - Log rotation settings.
 - Query/RCON/player count/current mission monitoring.
 - Historical metric charts.
@@ -137,56 +133,76 @@ Recently completed work includes:
 
 ## Recommended Next Logical Steps
 
-### 1. Persistent Operation View
+### 1. SteamCMD Progress and Retry Policy
 
-Build a durable operation model and UI before adding more update features.
-
-Recommended scope:
-
-- Add operation stage records or structured task detail records.
-- Track stages for:
-  - Steam login/session
-  - server file update
-  - Workshop batch update
-  - key synchronization
-  - configuration validation
-  - optional restart
-- Show current stage, status, duration, and failure message.
-- Show the latest operation on the server detail page.
-- Add an operations/history detail view.
-
-This is the best next step because server and mod updates already work better, but the user still needs a clear, persistent view of what happened.
-
-### 2. Background Workshop Update Execution
-
-Move mod updates out of direct page actions.
+Improve SteamCMD operation reporting and recovery.
 
 Recommended scope:
 
-- Add a hosted background queue for Workshop update jobs.
-- Start mod updates from the UI and immediately return.
-- Keep running after navigation.
-- Persist task execution records.
-- Stream output through the existing console buffer and SignalR.
-- Support cancellation through a stored operation token.
+- Parse SteamCMD progress lines and expose known progress states.
+- Avoid invented percentages when SteamCMD does not provide enough data.
+- Add retry settings for server updates and Workshop updates.
+- Retry only retryable classified failures by default.
+- Record retry attempts in the operation timeline.
+- Surface final retry summary in the Operations page.
 
-This should reuse the current batched SteamCMD and per-mod status implementation.
+This is the best next step because operations are now durable, but failures still require manual retry decisions.
 
-### 3. SteamCMD Failure Classification
+### 2. Live Steam Guard Waiting State
 
-Convert raw SteamCMD output into clearer failure categories.
+Make Steam Guard prompts visible as an active operation condition outside the Settings login test.
 
 Recommended scope:
 
-- Add a parser/classifier service.
-- Map known output lines to stable failure codes.
-- Store a short failure summary on the operation.
-- Keep raw output available separately.
-- Show actionable messages in the UI.
+- Add a waiting/attention state for Steam Guard prompts during server and Workshop update operations.
+- Show the waiting state in Operations and server Update tab.
+- Allow saving a Steam Guard code directly from the operation view.
+- Keep the operation timeline explicit about whether it continued after approval.
 
-This will make failed Workshop downloads and login problems easier to understand.
+This will reduce confusion when SteamCMD is waiting for mobile approval or a code.
 
-### 4. Workshop Collection Import Preview
+### 3. Process Re-Detection After Manager Restart
+
+Make managed server state survive manager restarts more reliably.
+
+Recommended scope:
+
+- Re-detect running servers by executable path, working directory, and command-line signature.
+- Reconcile stored runtime state at startup.
+- Update stale PID records.
+- Record recovery events.
+- Add tests with mocked process snapshots.
+
+This is still an important Phase 1 reliability gap.
+
+### 4. Log Rotation Settings
+
+Add retention controls for console and file logs.
+
+Recommended scope:
+
+- Add per-server log retention settings.
+- Add maximum retained log size.
+- Add retained days setting.
+- Add manual cleanup action.
+- Show cleanup results in operation/history events.
+
+This builds on the new restricted log browser.
+
+### 5. Query/RCON Monitoring
+
+Start filling the monitoring gaps that make the dashboard more useful.
+
+Recommended scope:
+
+- Add query health state separate from process state.
+- Add RCON health state where supported.
+- Add player count/current mission fields when query data is available.
+- Record query timeout events without crashing monitoring.
+
+This should be kept small and provider-aware.
+
+### 6. Workshop Collection Import Preview
 
 Improve collection import before expanding mod preset features.
 
@@ -199,7 +215,7 @@ Recommended scope:
 
 This reduces accidental bad imports and pairs well with the new batch update pipeline.
 
-### 5. Database Migrations
+### 7. Database Migrations
 
 Move from `EnsureCreated` to migrations before adding more persistent tables.
 
@@ -215,4 +231,4 @@ This should happen before adding operation-stage tables, scheduler tables, backu
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Current priority: implement a persistent operation view and move Workshop mod updates off page lifetime so updates keep running after navigation. Do not start or leave any app instances running. First inspect the repo and current implementation, then implement the smallest durable operation model needed for server updates and Workshop updates.
+Continue BohemiaServerManager. Current priority: continue Phase 1 by adding SteamCMD progress parsing and a retry policy for retryable classified failures. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.

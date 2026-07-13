@@ -196,15 +196,22 @@ public sealed class ServerCommandService(
 
             var failed = false;
             var steamGuardRequired = false;
+            SteamCmdFailure? steamCmdFailure = null;
             await operationTimeline.StartStageAsync(execution.Id, OperationStageKind.ServerFileUpdate, "Updating server files with SteamCMD.", CancellationToken.None);
             await foreach (var output in steamCmdService.InstallOrUpdateAsync(request, operationToken))
             {
                 consoleBuffer.Append(server.Id, output.Line, output.IsError);
                 await realtimeNotifier.ConsoleLineAsync(server.Id, output, CancellationToken.None);
-                if (IsSteamGuardRequired(output.Line))
+                var failure = SteamCmdOutputClassifier.Classify(output.Line);
+                if (failure is not null && failure.Kind != SteamCmdFailureKind.SteamGuardRequired)
+                {
+                    steamCmdFailure ??= failure;
+                }
+
+                if (failure?.Kind == SteamCmdFailureKind.SteamGuardRequired)
                 {
                     steamGuardRequired = true;
-                    execution.ResultMessage = "Steam Guard code required. Save a code in Settings and retry the update.";
+                    execution.ResultMessage = failure.Message;
                     dbContext.ServerEvents.Add(new ServerEvent
                     {
                         GameServerId = server.Id,
@@ -214,12 +221,14 @@ public sealed class ServerCommandService(
                     });
                     await steamCredentialStore.InvalidateSessionAsync(CancellationToken.None);
                     await dbContext.SaveChangesAsync(CancellationToken.None);
-                    await operationTimeline.FailStageAsync(execution.Id, OperationStageKind.SteamLogin, execution.ResultMessage, CancellationToken.None);
+                    await operationTimeline.CompleteStageAsync(execution.Id, OperationStageKind.SteamLogin, execution.ResultMessage, CancellationToken.None);
                     await realtimeNotifier.ServerChangedAsync(server.Id, CancellationToken.None);
                 }
 
                 failed |= output.IsError
-                    && (output.Line.Contains("failed", StringComparison.OrdinalIgnoreCase)
+                    && (failure?.Kind is not SteamCmdFailureKind.SteamGuardRequired)
+                    && (failure is not null
+                        || output.Line.Contains("failed", StringComparison.OrdinalIgnoreCase)
                         || output.Line.Contains("exited with code", StringComparison.OrdinalIgnoreCase));
             }
 
@@ -230,7 +239,11 @@ public sealed class ServerCommandService(
 
             if (failed)
             {
-                await operationTimeline.FailStageAsync(execution.Id, OperationStageKind.ServerFileUpdate, "SteamCMD server file update failed.", CancellationToken.None);
+                await operationTimeline.FailStageAsync(
+                    execution.Id,
+                    OperationStageKind.ServerFileUpdate,
+                    steamCmdFailure?.Message ?? "SteamCMD server file update failed.",
+                    CancellationToken.None);
             }
             else
             {
@@ -271,7 +284,7 @@ public sealed class ServerCommandService(
             server.RuntimeState = ServerRuntimeState.Stopped;
             server.StartedAt = null;
             server.LastKnownProcessId = null;
-            var resultMessage = failed ? "SteamCMD update failed." : "SteamCMD update completed.";
+            var resultMessage = failed ? steamCmdFailure?.Message ?? "SteamCMD update failed." : "SteamCMD update completed.";
 
             if (!failed)
             {

@@ -261,6 +261,13 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
                 var stdout = ReadLinesAsync(process.StandardOutput, false, cancellationToken);
                 var stderr = ReadLinesAsync(process.StandardError, true, cancellationToken);
                 var failed = false;
+                using var steamGuardCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                var steamGuardSubmission = request.SteamGuardCodeProvider is null
+                    ? null
+                    : SubmitSteamGuardCodeWhenAvailableAsync(
+                        process,
+                        request.SteamGuardCodeProvider,
+                        steamGuardCancellation.Token);
                 await foreach (var line in MergeAsync(stdout, stderr, cancellationToken))
                 {
                     if (!string.IsNullOrWhiteSpace(request.SteamGuardCode) && RequestsSteamGuardCode(line.Line))
@@ -273,6 +280,12 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
                 }
 
                 await process.WaitForExitAsync(cancellationToken);
+                await steamGuardCancellation.CancelAsync();
+                if (steamGuardSubmission is not null)
+                {
+                    await steamGuardSubmission;
+                }
+
                 failed |= process.ExitCode != 0;
                 yield return new SteamCmdOutput(DateTimeOffset.UtcNow,
                     failed
@@ -354,6 +367,30 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
         return buildLine?.Split('"', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
     }
 
+    private static async Task SubmitSteamGuardCodeWhenAvailableAsync(
+        Process process,
+        Func<CancellationToken, Task<string?>> provider,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var code = await provider(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(code) && !process.HasExited)
+            {
+                await process.StandardInput.WriteLineAsync(code.Trim().AsMemory(), cancellationToken);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (IOException)
+        {
+        }
+    }
+
     private static string GetSteamCmdExecutable(string directory) =>
         Path.Combine(directory, OperatingSystem.IsWindows() ? "steamcmd.exe" : "steamcmd.sh");
 
@@ -431,6 +468,15 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
                     : "Steam Guard code required.";
         }
 
+        if (line.Contains("password", StringComparison.OrdinalIgnoreCase)
+            && (line.Contains("invalid", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("incorrect", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("failed", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("failure", StringComparison.OrdinalIgnoreCase)))
+        {
+            return "Steam password was rejected.";
+        }
+
         return line.Contains("password", StringComparison.OrdinalIgnoreCase)
             || line.Contains("token", StringComparison.OrdinalIgnoreCase)
                 ? "[redacted]"
@@ -440,7 +486,11 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
     private static bool RequestsSteamGuardCode(string line) =>
         line.Contains("steam guard", StringComparison.OrdinalIgnoreCase)
         || line.Contains("two-factor", StringComparison.OrdinalIgnoreCase)
-        || line.Contains("2fa", StringComparison.OrdinalIgnoreCase);
+        || line.Contains("2fa", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("check your email", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("this computer has not been authenticated", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("auth code", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("enter the code", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSteamCmdFailure(string line) =>
         line.Contains("ERROR!", StringComparison.OrdinalIgnoreCase)

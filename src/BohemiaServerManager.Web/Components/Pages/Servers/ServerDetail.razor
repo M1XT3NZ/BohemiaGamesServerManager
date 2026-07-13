@@ -9,6 +9,7 @@
 @inject ServerReadinessService ReadinessService
 @inject ServerSettingsService SettingsService
 @inject ApplicationSettingsService AppSettings
+@inject ServerLogService LogService
 @inject ServerModService ModService
 @inject ISteamCredentialStore SteamCredentialStore
 @inject ISnackbar Snackbar
@@ -167,6 +168,51 @@ else
                             Last update @_latestUpdate.State.ToString().ToLowerInvariant(): @_latestUpdate.ResultMessage
                         </MudAlert>
                     }
+                    <MudDivider />
+                    <MudStack Row AlignItems="AlignItems.Center">
+                        <MudText Typo="Typo.h6">Log Files</MudText>
+                        <MudSpacer />
+                        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadLogFilesAsync">Refresh Logs</MudButton>
+                    </MudStack>
+                    <MudGrid>
+                        <MudItem xs="12" md="5">
+                            <MudTable Items="_logFiles" Dense="true" Hover="true" Elevation="0">
+                                <HeaderContent>
+                                    <MudTh>File</MudTh>
+                                    <MudTh>Size</MudTh>
+                                    <MudTh></MudTh>
+                                </HeaderContent>
+                                <RowTemplate>
+                                    <MudTd>
+                                        <MudStack Spacing="0">
+                                            <MudText Typo="Typo.body2">@context.DisplayPath</MudText>
+                                            <MudText Typo="Typo.caption">@context.LastWriteTime.ToLocalTime().ToString("g")</MudText>
+                                        </MudStack>
+                                    </MudTd>
+                                    <MudTd>@FormatBytes(context.SizeBytes)</MudTd>
+                                    <MudTd><MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => ViewLogFileAsync(context.FullPath))">Open</MudButton></MudTd>
+                                </RowTemplate>
+                                <NoRecordsContent><MudText Typo="Typo.body2">No log files found in approved server folders.</MudText></NoRecordsContent>
+                            </MudTable>
+                        </MudItem>
+                        <MudItem xs="12" md="7">
+                            <MudPaper Class="pa-3" Style="height:360px;overflow:auto;font-family:Consolas,monospace">
+                                @if (string.IsNullOrWhiteSpace(_selectedLogText))
+                                {
+                                    <MudText Typo="Typo.body2">Select a log file.</MudText>
+                                }
+                                else
+                                {
+                                    <MudStack Row AlignItems="AlignItems.Center" Class="mb-2">
+                                        <MudText Typo="Typo.caption">@_selectedLogPath</MudText>
+                                        <MudSpacer />
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => CopyAsync(_selectedLogText))">Copy</MudButton>
+                                    </MudStack>
+                                    <pre style="white-space:pre-wrap;margin:0">@_selectedLogText</pre>
+                                }
+                            </MudPaper>
+                        </MudItem>
+                    </MudGrid>
                 </MudStack>
             </MudTabPanel>
             <MudTabPanel Text="Update">
@@ -533,6 +579,9 @@ else
     private string _launchPreview = "";
     private string? _filter;
     private List<SteamCmdOutput> _console = [];
+    private List<ServerLogFileModel> _logFiles = [];
+    private string _selectedLogText = "";
+    private string _selectedLogPath = "";
     private List<BreadcrumbItem> _breadcrumbs = [];
     private string _configurationPath = "";
     private string _configurationText = "";
@@ -615,10 +664,36 @@ else
         await LoadReadinessAsync();
         await LoadSteamCredentialStatusAsync();
         await LoadModsAsync();
+        await LoadLogFilesAsync();
         LoadSettingsModel();
     }
 
     private void LoadConsole() => _console = ConsoleBuffer.GetRecent(Id, 1000).ToList();
+
+    private async Task LoadLogFilesAsync()
+    {
+        try
+        {
+            _logFiles = (await LogService.GetLogFilesAsync(Id, CancellationToken.None)).ToList();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task ViewLogFileAsync(string path)
+    {
+        try
+        {
+            _selectedLogText = await LogService.ReadLogFileAsync(Id, path, 512 * 1024, CancellationToken.None);
+            _selectedLogPath = path;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
 
     private async Task LoadSteamCredentialStatusAsync()
     {

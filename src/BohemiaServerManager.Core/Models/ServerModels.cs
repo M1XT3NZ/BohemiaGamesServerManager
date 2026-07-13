@@ -132,7 +132,8 @@ public sealed record SteamCmdLoginTestRequest(
     string SteamCmdDirectory,
     string LoginName,
     string? Password,
-    string? SteamGuardCode);
+    string? SteamGuardCode,
+    Func<CancellationToken, Task<string?>>? SteamGuardCodeProvider = null);
 
 public sealed record SteamCmdOutput(DateTimeOffset Timestamp, string Line, bool IsError);
 
@@ -161,6 +162,12 @@ public sealed record SteamCmdFailure(
     string? WorkshopId = null);
 
 public sealed record ServerReadinessItem(string Name, bool IsReady, string Message);
+
+public sealed record ServerLogFileModel(
+    string FullPath,
+    string DisplayPath,
+    long SizeBytes,
+    DateTimeOffset LastWriteTime);
 
 public sealed record ConfigurationRevisionModel(
     Guid Id,
