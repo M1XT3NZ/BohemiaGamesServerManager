@@ -207,6 +207,19 @@ public sealed record ServerModEntryModel(
     string? LastUpdateMessage,
     DateTimeOffset? LastUpdateEventAt);
 
+public sealed record WorkshopCollectionPreviewModel(
+    string CollectionIdOrUrl,
+    int TotalItems,
+    int NewItems,
+    int DuplicateItems,
+    IReadOnlyList<WorkshopCollectionPreviewItemModel> Items);
+
+public sealed record WorkshopCollectionPreviewItemModel(
+    int SortOrder,
+    string WorkshopId,
+    bool IsAlreadyAssigned,
+    bool IsDuplicateInCollection);
+
 public enum WorkshopModUpdateState
 {
     NotDownloaded = 0,

@@ -102,6 +102,48 @@ public sealed class ServerModService(
         return added;
     }
 
+    public async Task<WorkshopCollectionPreviewModel> PreviewCollectionAsync(
+        Guid serverId,
+        string collectionIdOrUrl,
+        CancellationToken cancellationToken)
+    {
+        var ids = await collectionResolver.ResolveWorkshopIdsAsync(collectionIdOrUrl, cancellationToken);
+        if (ids.Count == 0)
+        {
+            throw new InvalidOperationException("No Workshop items were found in that collection.");
+        }
+
+        var preset = await EnsurePresetAsync(serverId, cancellationToken);
+        await dbContext.Entry(preset)
+            .Collection(x => x.Entries)
+            .Query()
+            .Include(x => x.WorkshopMod)
+            .LoadAsync(cancellationToken);
+
+        var assignedIds = preset.Entries
+            .Select(x => x.WorkshopMod?.WorkshopId)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .ToHashSet(StringComparer.Ordinal);
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
+        var items = ids.Select((id, index) =>
+        {
+            var duplicateInCollection = !seenIds.Add(id);
+            return new WorkshopCollectionPreviewItemModel(
+                index + 1,
+                id,
+                assignedIds.Contains(id),
+                duplicateInCollection);
+        }).ToArray();
+
+        var duplicateItems = items.Count(x => x.IsAlreadyAssigned || x.IsDuplicateInCollection);
+        return new WorkshopCollectionPreviewModel(
+            collectionIdOrUrl,
+            items.Length,
+            items.Length - duplicateItems,
+            duplicateItems,
+            items);
+    }
+
     private async Task<bool> AddWorkshopIdAsync(
         Guid serverId,
         string workshopId,

@@ -31,6 +31,10 @@ Recently completed work includes:
 - SQLite-safe Operations ordering that avoids server-side `DateTimeOffset` sorting.
 - Startup recovery for operations interrupted by a manager restart.
 - Recovery of servers left in stale transient states after manager restart.
+- Operations page Steam Guard code entry with save-and-retry.
+- Operations page clear action for completed operation records.
+- Workshop collection preview with duplicate detection before import.
+- Workshop collection import-and-update action.
 
 ## Phase 1 Remaining
 
@@ -208,20 +212,7 @@ Recommended scope:
 
 This should be kept small and provider-aware.
 
-### 6. Workshop Collection Import Preview
-
-Improve collection import before expanding mod preset features.
-
-Recommended scope:
-
-- Resolve collection IDs into preview rows.
-- Show new, duplicate, and invalid entries.
-- Add `Import` and `Import and Update`.
-- Preserve ordering from the collection where possible.
-
-This reduces accidental bad imports and pairs well with the new batch update pipeline.
-
-### 7. Database Migrations
+### 6. Database Migrations
 
 Move from `EnsureCreated` to migrations before adding more persistent tables.
 

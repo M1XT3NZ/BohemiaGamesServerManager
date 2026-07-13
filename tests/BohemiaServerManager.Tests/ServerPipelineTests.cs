@@ -1164,9 +1164,14 @@ public sealed class ServerPipelineTests
             var service = CreateModService(db, collectionResolver: resolver);
 
             var bulkAdded = await service.AddManyAsync(serverId, "1111, 2222 https://steamcommunity.com/sharedfiles/filedetails/?id=1111", isServerSide: false, isClientSide: true, CancellationToken.None);
+            var preview = await service.PreviewCollectionAsync(serverId, "https://steamcommunity.com/sharedfiles/filedetails/?id=9999", CancellationToken.None);
             var collectionAdded = await service.ImportCollectionAsync(serverId, "https://steamcommunity.com/sharedfiles/filedetails/?id=9999", isServerSide: true, isClientSide: false, CancellationToken.None);
 
             bulkAdded.Should().Be(2);
+            preview.TotalItems.Should().Be(3);
+            preview.NewItems.Should().Be(2);
+            preview.DuplicateItems.Should().Be(1);
+            preview.Items.Single(x => x.WorkshopId == "2222").IsAlreadyAssigned.Should().BeTrue();
             collectionAdded.Should().Be(2);
             resolver.LastCollection.Should().Be("https://steamcommunity.com/sharedfiles/filedetails/?id=9999");
             var preset = await service.GetAsync(serverId, CancellationToken.None);

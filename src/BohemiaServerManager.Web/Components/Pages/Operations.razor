@@ -4,6 +4,7 @@
 @inject ApplicationDbContext DbContext
 @inject IServerCommandService Commands
 @inject ServerModService ModService
+@inject ISteamCredentialStore SteamCredentialStore
 @inject ISnackbar Snackbar
 
 <PageTitle>Operations</PageTitle>
@@ -55,16 +56,38 @@
                                     {
                                         <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Cancel" OnClick="@(() => CancelAsync(operation))">Cancel</MudButton>
                                     }
-                                    else if (CanRetry(operation))
-                                    {
-                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info" StartIcon="@Icons.Material.Filled.Replay" OnClick="@(() => RetryAsync(operation))">Retry</MudButton>
-                                    }
-                                </MudStack>
-                            </MudItem>
-                        </MudGrid>
+                            else if (CanRetry(operation))
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info" StartIcon="@Icons.Material.Filled.Replay" OnClick="@(() => RetryAsync(operation))">Retry</MudButton>
+                            }
+                            @if (operation.State is not (TaskExecutionState.Running or TaskExecutionState.Queued))
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Default" StartIcon="@Icons.Material.Filled.Clear" OnClick="@(() => ClearAsync(operation))">Clear</MudButton>
+                            }
+                        </MudStack>
+                    </MudItem>
+                </MudGrid>
                     </TitleContent>
                     <ChildContent>
                         <MudStack Spacing="2">
+                            @if (WasInterrupted(operation))
+                            {
+                                <MudAlert Severity="Severity.Warning" Dense="true">
+                                    This operation was interrupted when the manager stopped. Review the last stage, then retry if the server files need to be updated again.
+                                </MudAlert>
+                            }
+                            @if (RequiresSteamGuard(operation))
+                            {
+                                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true">
+                                    <MudStack Spacing="2">
+                                        <MudText Typo="Typo.body2">Steam Guard is required for this operation. Enter the emailed code, then save it and retry.</MudText>
+                                        <MudStack Row AlignItems="AlignItems.Center">
+                                            <MudTextField Value="@GetSteamGuardCode(operation.Id)" ValueChanged="@((string? value) => SetSteamGuardCode(operation.Id, value))" Label="Steam Guard code" Variant="Variant.Outlined" Margin="Margin.Dense" InputType="InputType.Password" />
+                                            <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Filled.VerifiedUser" OnClick="@(() => SaveSteamGuardAndRetryAsync(operation))" Disabled="@(!CanRetry(operation))">Save Code and Retry</MudButton>
+                                        </MudStack>
+                                    </MudStack>
+                                </MudAlert>
+                            }
                             @if (!string.IsNullOrWhiteSpace(failure))
                             {
                                 <MudAlert Severity="Severity.Error" Dense="true">@failure</MudAlert>
@@ -96,6 +119,7 @@
 
 @code {
     private List<TaskExecution> _operations = [];
+    private readonly Dictionary<Guid, string?> _steamGuardCodes = [];
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -141,6 +165,42 @@
         }
     }
 
+    private async Task SaveSteamGuardAndRetryAsync(TaskExecution operation)
+    {
+        var code = GetSteamGuardCode(operation.Id);
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            Snackbar.Add("Enter the Steam Guard code first.", Severity.Warning);
+            return;
+        }
+
+        try
+        {
+            await SteamCredentialStore.SetSteamGuardCodeAsync(code, CancellationToken.None);
+            Snackbar.Add("Steam Guard code saved for the next SteamCMD operation.", Severity.Info);
+            await RetryAsync(operation);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task ClearAsync(TaskExecution operation)
+    {
+        if (operation.State is TaskExecutionState.Running or TaskExecutionState.Queued)
+        {
+            Snackbar.Add("Running operations cannot be cleared.", Severity.Warning);
+            return;
+        }
+
+        DbContext.TaskExecutions.Remove(operation);
+        await DbContext.SaveChangesAsync();
+        _steamGuardCodes.Remove(operation.Id);
+        await LoadAsync();
+        Snackbar.Add("Operation cleared.", Severity.Success);
+    }
+
     private async Task CancelAsync(TaskExecution operation)
     {
         if (operation.GameServerId is not { } serverId)
@@ -164,6 +224,23 @@
         operation.GameServerId is not null
         && operation.ActionKind is ScheduledActionKind.UpdateServer or ScheduledActionKind.UpdateMods
         && operation.State is TaskExecutionState.Failed or TaskExecutionState.Cancelled;
+
+    private string? GetSteamGuardCode(Guid operationId) =>
+        _steamGuardCodes.TryGetValue(operationId, out var code) ? code : null;
+
+    private void SetSteamGuardCode(Guid operationId, string? code) =>
+        _steamGuardCodes[operationId] = code;
+
+    private static bool WasInterrupted(TaskExecution operation) =>
+        operation.ResultMessage.Contains("interrupted because the manager stopped", StringComparison.OrdinalIgnoreCase);
+
+    private static bool RequiresSteamGuard(TaskExecution operation) =>
+        IsSteamGuardMessage(operation.ResultMessage)
+        || operation.Stages.Any(stage => IsSteamGuardMessage(stage.Message) || IsSteamGuardMessage(stage.FailureMessage));
+
+    private static bool IsSteamGuardMessage(string? message) =>
+        !string.IsNullOrWhiteSpace(message)
+        && SteamCmdOutputClassifier.Classify(message)?.Kind == SteamCmdFailureKind.SteamGuardRequired;
 
     private static DateTimeOffset GetOperationSortTime(TaskExecution operation) =>
         operation.FinishedAt ?? operation.StartedAt;

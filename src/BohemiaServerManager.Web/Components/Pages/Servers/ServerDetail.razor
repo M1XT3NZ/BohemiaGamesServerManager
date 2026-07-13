@@ -444,7 +444,34 @@ else
                                 <MudDivider />
                                 <MudText Typo="Typo.subtitle2">Workshop Collection</MudText>
                                 <MudTextField @bind-Value="_collectionIdOrUrl" Label="Collection ID or URL" Variant="Variant.Outlined" />
-                                <MudButton Color="Color.Secondary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CollectionsBookmark" OnClick="ImportCollectionAsync">Import Collection</MudButton>
+                                <MudStack Row AlignItems="AlignItems.Center">
+                                    <MudButton Color="Color.Secondary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Preview" OnClick="PreviewCollectionAsync">Preview</MudButton>
+                                    <MudButton Color="Color.Secondary" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.CollectionsBookmark" OnClick="@(() => ImportCollectionAsync(false))">Import</MudButton>
+                                </MudStack>
+                                @if (_collectionPreview is not null)
+                                {
+                                    <MudAlert Severity="Severity.Info" Dense="true">
+                                        @_collectionPreview.TotalItems item(s), @_collectionPreview.NewItems new, @_collectionPreview.DuplicateItems duplicate.
+                                    </MudAlert>
+                                    <MudTable Items="@_collectionPreview.Items" Dense="true" Hover="true" Elevation="0">
+                                        <HeaderContent>
+                                            <MudTh>#</MudTh>
+                                            <MudTh>Workshop ID</MudTh>
+                                            <MudTh>Status</MudTh>
+                                        </HeaderContent>
+                                        <RowTemplate>
+                                            <MudTd>@context.SortOrder</MudTd>
+                                            <MudTd>@context.WorkshopId</MudTd>
+                                            <MudTd>
+                                                <MudChip T="string" Size="Size.Small" Color="@GetCollectionPreviewColor(context)">@GetCollectionPreviewStatus(context)</MudChip>
+                                            </MudTd>
+                                        </RowTemplate>
+                                    </MudTable>
+                                    <MudStack Row AlignItems="AlignItems.Center">
+                                        <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.CollectionsBookmark" OnClick="@(() => ImportCollectionAsync(false))">Import Preview</MudButton>
+                                        <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.SystemUpdateAlt" Disabled="@HasRunningWorkshopUpdate" OnClick="@(() => ImportCollectionAsync(true))">Import and Update</MudButton>
+                                    </MudStack>
+                                }
                             </MudStack>
                         </MudPaper>
                     </MudItem>
@@ -606,6 +633,7 @@ else
     private string _newModLocalPath = "";
     private string _bulkWorkshopIds = "";
     private string _collectionIdOrUrl = "";
+    private WorkshopCollectionPreviewModel? _collectionPreview;
     private bool _newModServerSide;
     private bool _newModClientSide = true;
     private ServerMetric? _latestMetric;
@@ -1021,13 +1049,33 @@ else
         }
     }
 
-    private async Task ImportCollectionAsync()
+    private async Task PreviewCollectionAsync()
+    {
+        try
+        {
+            _collectionPreview = await ModService.PreviewCollectionAsync(Id, _collectionIdOrUrl, CancellationToken.None);
+            Snackbar.Add($"Resolved {_collectionPreview.TotalItems} collection item(s).", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task ImportCollectionAsync(bool updateAfterImport)
     {
         try
         {
             var added = await ModService.ImportCollectionAsync(Id, _collectionIdOrUrl, _newModServerSide, _newModClientSide, CancellationToken.None);
-            _collectionIdOrUrl = "";
             Snackbar.Add($"Imported {added} mod(s) from collection.", added == 0 ? Severity.Info : Severity.Success);
+            if (updateAfterImport && added > 0)
+            {
+                await ModService.StartUpdateEnabledModsAsync(Id, null, CancellationToken.None);
+                Snackbar.Add("Enabled mod update started.", Severity.Info);
+            }
+
+            _collectionIdOrUrl = "";
+            _collectionPreview = null;
             await LoadAsync();
         }
         catch (Exception ex)
@@ -1215,6 +1263,19 @@ else
         string.IsNullOrWhiteSpace(entry.LastUpdateMessage)
             ? GetModStatusText(entry.UpdateState)
             : entry.LastUpdateMessage;
+
+    private static Color GetCollectionPreviewColor(WorkshopCollectionPreviewItemModel item) =>
+        item.IsAlreadyAssigned || item.IsDuplicateInCollection ? Color.Warning : Color.Success;
+
+    private static string GetCollectionPreviewStatus(WorkshopCollectionPreviewItemModel item)
+    {
+        if (item.IsAlreadyAssigned)
+        {
+            return "Already assigned";
+        }
+
+        return item.IsDuplicateInCollection ? "Duplicate" : "New";
+    }
 
     private static string FormatBytes(long bytes) => bytes <= 0 ? "-" : $"{bytes / 1024d / 1024d:0} MB";
 
