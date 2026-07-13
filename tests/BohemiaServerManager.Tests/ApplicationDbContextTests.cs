@@ -56,4 +56,26 @@ public sealed class ApplicationDbContextTests
         definitions.Should().Contain(x => x.Kind == GameKind.DayZ);
         definitions.Should().Contain(x => x.Kind == GameKind.DayZExperimental);
     }
+
+    [Fact]
+    public async Task InitializeSchemaAsync_handles_existing_sqlite_schema_without_migration_history()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        await using (var setupDb = new ApplicationDbContext(options))
+        {
+            await setupDb.Database.EnsureCreatedAsync();
+        }
+
+        await using var db = new ApplicationDbContext(options);
+
+        var act = () => db.InitializeSchemaAsync(CancellationToken.None);
+
+        await act.Should().NotThrowAsync();
+    }
 }

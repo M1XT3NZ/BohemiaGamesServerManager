@@ -1,5 +1,4 @@
 @page "/servers/{Id:guid}"
-@rendermode InteractiveServer
 @attribute [Authorize(Policy = "ViewServers")]
 @inject ApplicationDbContext DbContext
 @inject IServerCommandService Commands
@@ -17,10 +16,6 @@
 @inject IJSRuntime JS
 
 <PageTitle>@(_server?.Name ?? "Server")</PageTitle>
-
-<MudPopoverProvider />
-<MudDialogProvider />
-<MudSnackbarProvider />
 
 @if (_server is null)
 {

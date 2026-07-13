@@ -125,7 +125,7 @@ public static class ApplicationDbContextSchema
         if (provider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
         {
             var tableCount = await dbContext.Database
-                .SqlQueryRaw<int>("SELECT COUNT(*) AS \"Value\" FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%';")
+                .SqlQueryRaw<int>("SELECT COUNT(*) AS \"Value\" FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
                 .SingleAsync(cancellationToken);
             if (tableCount == 0)
             {
@@ -133,7 +133,7 @@ public static class ApplicationDbContextSchema
             }
 
             var migrationHistoryCount = await dbContext.Database
-                .SqlQueryRaw<int>("SELECT COUNT(*) AS \"Value\" FROM sqlite_master WHERE type = 'table' AND name = '__EFMigrationsHistory';")
+                .SqlQueryRaw<int>("SELECT COUNT(*) AS \"Value\" FROM sqlite_master WHERE type = 'table' AND name = '__EFMigrationsHistory'")
                 .SingleAsync(cancellationToken);
             return migrationHistoryCount > 0;
         }

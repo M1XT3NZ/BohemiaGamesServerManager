@@ -1,5 +1,4 @@
 @page "/servers/create"
-@rendermode InteractiveServer
 @attribute [Authorize(Policy = "ManageServers")]
 @inject ApplicationDbContext DbContext
 @inject ServerProvisioningService Provisioning
@@ -8,10 +7,6 @@
 @inject ISnackbar Snackbar
 
 <PageTitle>Create Server</PageTitle>
-
-<MudPopoverProvider />
-<MudDialogProvider />
-<MudSnackbarProvider />
 
 <MudStack Spacing="3">
     <MudBreadcrumbs Items="_breadcrumbs" />

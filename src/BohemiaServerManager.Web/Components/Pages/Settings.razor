@@ -1,5 +1,4 @@
 @page "/settings"
-@rendermode InteractiveServer
 @attribute [Authorize(Policy = "ManageServers")]
 @inject ISteamCredentialStore SteamCredentialStore
 @inject ISteamCmdService SteamCmd
@@ -9,10 +8,6 @@
 @inject ISnackbar Snackbar
 
 <PageTitle>Settings</PageTitle>
-
-<MudPopoverProvider />
-<MudDialogProvider />
-<MudSnackbarProvider />
 
 <MudStack Spacing="3">
     <MudText Typo="Typo.h4">Settings</MudText>

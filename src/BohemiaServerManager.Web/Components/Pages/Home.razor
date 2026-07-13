@@ -1,5 +1,4 @@
 @page "/"
-@rendermode InteractiveServer
 @attribute [Authorize(Policy = "ViewServers")]
 @inject IDashboardService DashboardService
 @inject IServerCommandService Commands
@@ -7,10 +6,6 @@
 @implements IAsyncDisposable
 
 <PageTitle>Dashboard</PageTitle>
-
-<MudPopoverProvider />
-<MudDialogProvider />
-<MudSnackbarProvider />
 
 <MudStack Spacing="3">
     <MudStack Row AlignItems="AlignItems.Center" Class="bsm-page-header">

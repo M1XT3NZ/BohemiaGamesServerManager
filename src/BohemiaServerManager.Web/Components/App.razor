@@ -12,11 +12,11 @@
     <link rel="stylesheet" href="@Assets["BohemiaServerManager.Web.styles.css"]" />
     <ImportMap />
     <link rel="icon" type="image/ico" href="favicon.ico" />
-    <HeadOutlet />
+    <HeadOutlet @rendermode="InteractiveServer" />
 </head>
 
 <body>
-    <Routes />
+    <Routes @rendermode="InteractiveServer" />
     <ReconnectModal />
     <script>
         window.bsmPrefersDark = () => window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
