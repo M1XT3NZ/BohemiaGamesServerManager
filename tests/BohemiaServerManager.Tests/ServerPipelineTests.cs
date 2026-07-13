@@ -806,7 +806,7 @@ public sealed class ServerPipelineTests
 
             steamCmd.LastWorkshopRequest.Should().NotBeNull();
             steamCmd.LastWorkshopRequest!.WorkshopAppId.Should().Be(server.GameDefinition!.SteamWorkshopAppId);
-            steamCmd.LastWorkshopRequest.WorkshopId.Should().Be("123");
+            steamCmd.LastWorkshopRequest.WorkshopIds.Should().Equal("123");
             steamCmd.LastWorkshopRequest.DownloadDirectory.Should().Be(Path.Combine(server.InstallationDirectory, "workshop"));
             steamCmd.LastWorkshopRequest.LoginName.Should().Be("steam-user");
             steamCmd.LastWorkshopRequest.Password.Should().Be("steam-password");
@@ -818,6 +818,77 @@ public sealed class ServerPipelineTests
             consoleBuffer.GetRecent(serverId, 10).Should().Contain(x => x.Line == "Workshop success");
             notifier.ConsoleLines.Should().ContainSingle(x => x.Line == "Workshop success");
             (await db.ServerEvents.AnyAsync(x => x.GameServerId == serverId && x.EventType == "ModUpdated")).Should().BeTrue();
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task ServerModService_updates_enabled_workshop_mods_in_one_steamcmd_session_and_records_item_failures()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var server = await db.GameServers.Include(x => x.GameDefinition).SingleAsync(x => x.Id == serverId);
+            var steamCmd = new RecordingSteamCmdService(null) { FailedWorkshopId = "456" };
+            var service = CreateModService(db, steamCmd);
+
+            await service.AddAsync(serverId, "123", "Mod One", null, isServerSide: false, isClientSide: true, CancellationToken.None);
+            await service.AddAsync(serverId, "456", "Mod Two", null, isServerSide: false, isClientSide: true, CancellationToken.None);
+
+            await service.UpdateEnabledModsAsync(serverId, CancellationToken.None);
+
+            steamCmd.WorkshopDownloadCount.Should().Be(1);
+            steamCmd.LastWorkshopRequest.Should().NotBeNull();
+            steamCmd.LastWorkshopRequest!.WorkshopIds.Should().Equal("123", "456");
+
+            var first = await db.WorkshopMods.SingleAsync(x => x.WorkshopId == "123");
+            first.LocalPath.Should().Be(Path.Combine(server.InstallationDirectory, "workshop", "steamapps", "workshop", "content", server.GameDefinition!.SteamWorkshopAppId!.Value.ToString(), "123"));
+            first.LastUpdatedAt.Should().NotBeNull();
+
+            var second = await db.WorkshopMods.SingleAsync(x => x.WorkshopId == "456");
+            second.LocalPath.Should().BeEmpty();
+            second.LastUpdatedAt.Should().BeNull();
+            var events = await db.ServerEvents
+                .Where(x => x.GameServerId == serverId && x.EventType == "ModUpdateFailed")
+                .ToListAsync();
+            events.Should().Contain(x => x.Message.Contains("456", StringComparison.Ordinal));
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task ServerModService_prefers_cached_steam_login_after_session_is_validated()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var server = await db.GameServers.SingleAsync(x => x.Id == serverId);
+            var steamCmd = new RecordingSteamCmdService(null);
+            var credentials = new FixedSteamCredentialStore("steam-user", "steam-password", null);
+            await credentials.MarkSessionValidatedAsync("steam-user", server.SteamCmdDirectory, CancellationToken.None);
+            var service = CreateModService(db, steamCmd, credentials);
+
+            await service.AddAsync(serverId, "123", "Mod One", null, isServerSide: false, isClientSide: true, CancellationToken.None);
+            await service.UpdateEnabledModsAsync(serverId, CancellationToken.None);
+
+            steamCmd.LastWorkshopRequest.Should().NotBeNull();
+            steamCmd.LastWorkshopRequest!.PreferCachedLogin.Should().BeTrue();
         }
         finally
         {
@@ -1026,15 +1097,46 @@ public sealed class ServerPipelineTests
                 : new SteamCmdOutput(DateTimeOffset.UtcNow, "Success", false);
         }
 
-        public SteamCmdWorkshopRequest? LastWorkshopRequest { get; private set; }
+        public SteamCmdWorkshopBatchRequest? LastWorkshopRequest { get; private set; }
         public int WorkshopDownloadCount { get; private set; }
+        public string? FailedWorkshopId { get; init; }
 
         public async IAsyncEnumerable<SteamCmdOutput> DownloadWorkshopItemAsync(SteamCmdWorkshopRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            var batchRequest = new SteamCmdWorkshopBatchRequest(
+                request.ServerId,
+                request.SteamCmdDirectory,
+                request.WorkshopAppId,
+                [request.WorkshopId],
+                request.DownloadDirectory,
+                request.LoginName,
+                request.Password,
+                request.SteamGuardCode,
+                request.AdditionalArguments);
+
+            await foreach (var output in DownloadWorkshopItemsAsync(batchRequest, cancellationToken))
+            {
+                yield return output;
+            }
+        }
+
+        public async IAsyncEnumerable<SteamCmdOutput> DownloadWorkshopItemsAsync(SteamCmdWorkshopBatchRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
             LastWorkshopRequest = request;
             WorkshopDownloadCount++;
             await Task.Yield();
+            if (!string.IsNullOrWhiteSpace(FailedWorkshopId))
+            {
+                yield return new SteamCmdOutput(DateTimeOffset.UtcNow, $"ERROR! Download item {FailedWorkshopId} failed (Failure).", true);
+            }
+
             yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "Workshop success", false);
+        }
+
+        public async IAsyncEnumerable<SteamCmdOutput> TestLoginAsync(SteamCmdLoginTestRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "SteamCMD login test completed.", false);
         }
 
         public Task EnsureInstalledAsync(string steamCmdDirectory, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -1054,10 +1156,24 @@ public sealed class ServerPipelineTests
 
     private sealed class FixedSteamCredentialStore(string loginName, string? password, string? steamGuardCode) : ISteamCredentialStore
     {
+        private SteamSessionStatus _sessionStatus = new(loginName, null, null);
+
         public Task<SteamCredentials> GetAsync(CancellationToken cancellationToken) => Task.FromResult(new SteamCredentials(loginName, password));
         public Task SetAsync(string loginName, string? password, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task SetSteamGuardCodeAsync(string? code, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<string?> ConsumeSteamGuardCodeAsync(CancellationToken cancellationToken) => Task.FromResult(steamGuardCode);
+        public Task<SteamSessionStatus> GetSessionStatusAsync(CancellationToken cancellationToken) => Task.FromResult(_sessionStatus);
+        public Task MarkSessionValidatedAsync(string loginName, string steamCmdDirectory, CancellationToken cancellationToken)
+        {
+            _sessionStatus = new SteamSessionStatus(loginName, Path.GetFullPath(steamCmdDirectory), DateTimeOffset.UtcNow);
+            return Task.CompletedTask;
+        }
+
+        public Task InvalidateSessionAsync(CancellationToken cancellationToken)
+        {
+            _sessionStatus = new SteamSessionStatus(loginName, null, null);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class NoopRealtimeNotifier : IRealtimeNotifier

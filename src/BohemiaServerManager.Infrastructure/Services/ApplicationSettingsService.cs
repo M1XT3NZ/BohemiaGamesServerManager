@@ -7,6 +7,7 @@ namespace BohemiaServerManager.Infrastructure.Services;
 public sealed class ApplicationSettingsService(ApplicationDbContext dbContext)
 {
     private const string ServerRootKey = "paths:server-root";
+    private const string SteamCmdDirectoryKey = "paths:steamcmd-directory";
 
     public async Task<string> GetServerRootAsync(CancellationToken cancellationToken)
     {
@@ -34,6 +35,43 @@ public sealed class ApplicationSettingsService(ApplicationDbContext dbContext)
             dbContext.ApplicationSettings.Add(new ApplicationSetting
             {
                 Key = ServerRootKey,
+                Value = fullPath
+            });
+        }
+        else
+        {
+            setting.Value = fullPath;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<string> GetSteamCmdDirectoryAsync(CancellationToken cancellationToken)
+    {
+        var setting = await dbContext.ApplicationSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Key == SteamCmdDirectoryKey, cancellationToken);
+
+        return string.IsNullOrWhiteSpace(setting?.Value)
+            ? Path.Combine(await GetServerRootAsync(cancellationToken), "steamcmd")
+            : Path.GetFullPath(setting.Value);
+    }
+
+    public async Task SetSteamCmdDirectoryAsync(string path, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path))
+        {
+            throw new InvalidOperationException("SteamCMD folder must be an absolute path.");
+        }
+
+        var fullPath = Path.GetFullPath(path);
+        Directory.CreateDirectory(fullPath);
+        var setting = await dbContext.ApplicationSettings.FirstOrDefaultAsync(x => x.Key == SteamCmdDirectoryKey, cancellationToken);
+        if (setting is null)
+        {
+            dbContext.ApplicationSettings.Add(new ApplicationSetting
+            {
+                Key = SteamCmdDirectoryKey,
                 Value = fullPath
             });
         }

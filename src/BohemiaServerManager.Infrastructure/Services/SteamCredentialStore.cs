@@ -1,5 +1,6 @@
 using BohemiaServerManager.Core.Abstractions;
 using BohemiaServerManager.Core.Entities;
+using BohemiaServerManager.Core.Models;
 using BohemiaServerManager.Infrastructure.Data;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -27,6 +28,10 @@ public sealed class SteamCredentialStore(ApplicationDbContext dbContext, IDataPr
     public async Task SetAsync(string loginName, string? password, CancellationToken cancellationToken)
     {
         var normalizedLogin = string.IsNullOrWhiteSpace(loginName) ? "anonymous" : loginName.Trim();
+        var current = await GetAsync(cancellationToken);
+        var credentialsChanged = !string.Equals(current.LoginName, normalizedLogin, StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrWhiteSpace(password);
+
         await UpsertAsync(LoginKey, normalizedLogin, isSecret: false, cancellationToken);
 
         if (string.Equals(normalizedLogin, "anonymous", StringComparison.OrdinalIgnoreCase))
@@ -36,6 +41,13 @@ public sealed class SteamCredentialStore(ApplicationDbContext dbContext, IDataPr
         else if (!string.IsNullOrWhiteSpace(password))
         {
             await UpsertAsync(PasswordKey, _protector.Protect(password), isSecret: true, cancellationToken);
+        }
+
+        if (credentialsChanged)
+        {
+            await DeleteAsync(SessionLoginKey, cancellationToken);
+            await DeleteAsync(SessionDirectoryKey, cancellationToken);
+            await DeleteAsync(SessionValidatedAtKey, cancellationToken);
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -69,6 +81,40 @@ public sealed class SteamCredentialStore(ApplicationDbContext dbContext, IDataPr
         return code;
     }
 
+    public async Task<SteamSessionStatus> GetSessionStatusAsync(CancellationToken cancellationToken)
+    {
+        var credentials = await GetAsync(cancellationToken);
+        var loginName = await GetValueAsync(SessionLoginKey, cancellationToken);
+        var directory = await GetValueAsync(SessionDirectoryKey, cancellationToken);
+        var validatedAtValue = await GetValueAsync(SessionValidatedAtKey, cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(loginName)
+            || string.IsNullOrWhiteSpace(directory)
+            || !string.Equals(loginName, credentials.LoginName, StringComparison.OrdinalIgnoreCase)
+            || !DateTimeOffset.TryParse(validatedAtValue, out var validatedAt))
+        {
+            return new SteamSessionStatus(credentials.LoginName, null, null);
+        }
+
+        return new SteamSessionStatus(credentials.LoginName, Path.GetFullPath(directory), validatedAt);
+    }
+
+    public async Task MarkSessionValidatedAsync(string loginName, string steamCmdDirectory, CancellationToken cancellationToken)
+    {
+        await UpsertAsync(SessionLoginKey, loginName.Trim(), isSecret: false, cancellationToken);
+        await UpsertAsync(SessionDirectoryKey, Path.GetFullPath(steamCmdDirectory), isSecret: false, cancellationToken);
+        await UpsertAsync(SessionValidatedAtKey, DateTimeOffset.UtcNow.ToString("O"), isSecret: false, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task InvalidateSessionAsync(CancellationToken cancellationToken)
+    {
+        await DeleteAsync(SessionLoginKey, cancellationToken);
+        await DeleteAsync(SessionDirectoryKey, cancellationToken);
+        await DeleteAsync(SessionValidatedAtKey, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
     private async Task<string?> GetValueAsync(string key, CancellationToken cancellationToken) =>
         await dbContext.ApplicationSettings
             .Where(x => x.Key == key)
@@ -100,4 +146,7 @@ public sealed class SteamCredentialStore(ApplicationDbContext dbContext, IDataPr
     private const string LoginKey = "steamcmd:login";
     private const string PasswordKey = "steamcmd:password";
     private const string SteamGuardCodeKey = "steamcmd:steamguard-code";
+    private const string SessionLoginKey = "steamcmd:session-login";
+    private const string SessionDirectoryKey = "steamcmd:session-directory";
+    private const string SessionValidatedAtKey = "steamcmd:session-validated-at";
 }

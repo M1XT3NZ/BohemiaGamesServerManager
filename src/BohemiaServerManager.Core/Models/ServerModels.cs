@@ -101,7 +101,8 @@ public sealed record SteamCmdOperationRequest(
     string LoginName,
     string? Password,
     string? SteamGuardCode,
-    IReadOnlyList<string> AdditionalArguments);
+    IReadOnlyList<string> AdditionalArguments,
+    bool PreferCachedLogin = false);
 
 public sealed record SteamCmdWorkshopRequest(
     Guid ServerId,
@@ -112,11 +113,32 @@ public sealed record SteamCmdWorkshopRequest(
     string LoginName,
     string? Password,
     string? SteamGuardCode,
-    IReadOnlyList<string> AdditionalArguments);
+    IReadOnlyList<string> AdditionalArguments,
+    bool PreferCachedLogin = false);
+
+public sealed record SteamCmdWorkshopBatchRequest(
+    Guid ServerId,
+    string SteamCmdDirectory,
+    int WorkshopAppId,
+    IReadOnlyList<string> WorkshopIds,
+    string DownloadDirectory,
+    string LoginName,
+    string? Password,
+    string? SteamGuardCode,
+    IReadOnlyList<string> AdditionalArguments,
+    bool PreferCachedLogin = false);
+
+public sealed record SteamCmdLoginTestRequest(
+    string SteamCmdDirectory,
+    string LoginName,
+    string? Password,
+    string? SteamGuardCode);
 
 public sealed record SteamCmdOutput(DateTimeOffset Timestamp, string Line, bool IsError);
 
 public sealed record SteamCmdResult(bool Succeeded, int ExitCode, string Summary, string? BuildId);
+
+public sealed record SteamSessionStatus(string LoginName, string? SteamCmdDirectory, DateTimeOffset? ValidatedAt);
 
 public sealed record ServerReadinessItem(string Name, bool IsReady, string Message);
 

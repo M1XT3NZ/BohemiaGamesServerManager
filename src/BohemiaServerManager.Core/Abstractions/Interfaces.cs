@@ -37,6 +37,8 @@ public interface ISteamCmdService
 {
     IAsyncEnumerable<SteamCmdOutput> InstallOrUpdateAsync(SteamCmdOperationRequest request, CancellationToken cancellationToken);
     IAsyncEnumerable<SteamCmdOutput> DownloadWorkshopItemAsync(SteamCmdWorkshopRequest request, CancellationToken cancellationToken);
+    IAsyncEnumerable<SteamCmdOutput> DownloadWorkshopItemsAsync(SteamCmdWorkshopBatchRequest request, CancellationToken cancellationToken);
+    IAsyncEnumerable<SteamCmdOutput> TestLoginAsync(SteamCmdLoginTestRequest request, CancellationToken cancellationToken);
     Task EnsureInstalledAsync(string steamCmdDirectory, CancellationToken cancellationToken);
     Task<string?> TryReadInstalledBuildIdAsync(string installationDirectory, int appId, CancellationToken cancellationToken);
 }
@@ -49,6 +51,9 @@ public interface ISteamCredentialStore
     Task SetAsync(string loginName, string? password, CancellationToken cancellationToken);
     Task SetSteamGuardCodeAsync(string? code, CancellationToken cancellationToken);
     Task<string?> ConsumeSteamGuardCodeAsync(CancellationToken cancellationToken);
+    Task<SteamSessionStatus> GetSessionStatusAsync(CancellationToken cancellationToken);
+    Task MarkSessionValidatedAsync(string loginName, string steamCmdDirectory, CancellationToken cancellationToken);
+    Task InvalidateSessionAsync(CancellationToken cancellationToken);
 }
 
 public interface IWorkshopCollectionResolver

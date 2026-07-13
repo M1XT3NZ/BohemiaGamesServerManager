@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize(Policy = "ManageServers")]
 @inject ISteamCredentialStore SteamCredentialStore
+@inject ISteamCmdService SteamCmd
 @inject ApplicationSettingsService AppSettings
 @inject ISnackbar Snackbar
 
@@ -17,16 +18,42 @@
     <MudPaper Class="pa-4" Elevation="1">
         <MudStack Spacing="3">
             <MudText Typo="Typo.h6">SteamCMD</MudText>
+            <PathField Label="Global SteamCMD folder" @bind-Value="_steamCmdDirectory" />
+            <MudStack Row AlignItems="AlignItems.Center" Class="flex-wrap gap-2">
+                <MudChip T="string" Color="@(_useAnonymousSteamLogin ? Color.Info : Color.Primary)">Login: @SteamLoginStatus</MudChip>
+                <MudChip T="string" Color="@(_passwordConfigured ? Color.Success : Color.Warning)">Password: @(_passwordConfigured ? "Configured" : "Not configured")</MudChip>
+                <MudChip T="string" Color="@(_sessionValidatedAt is null ? Color.Warning : Color.Success)">Session: @SteamSessionStatusText</MudChip>
+            </MudStack>
             <MudSwitch @bind-Value="_useAnonymousSteamLogin" Color="Color.Primary" Label="Use anonymous SteamCMD login" />
             @if (!_useAnonymousSteamLogin)
             {
                 <MudTextField @bind-Value="_steamLoginName" Label="Steam username" Required="true" Variant="Variant.Outlined" />
                 <MudTextField @bind-Value="_steamPassword" Label="New Steam password" InputType="InputType.Password" Variant="Variant.Outlined" />
-                <MudTextField @bind-Value="_steamGuardCode" Label="Steam Guard code for next update" InputType="InputType.Password" Variant="Variant.Outlined" />
+                <MudTextField @bind-Value="_steamGuardCode" Label="Steam Guard code or mobile approval code" InputType="InputType.Password" Variant="Variant.Outlined" />
                 <MudAlert Severity="Severity.Info">Leave the password blank to keep the currently stored password.</MudAlert>
             }
-            <MudAlert Severity="Severity.Warning">These credentials are global and used for SteamCMD server updates and installs. Passwords and Steam Guard codes are stored protected and are not written to normal logs. Steam Guard codes are cleared after the next SteamCMD operation uses them.</MudAlert>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">Save SteamCMD Settings</MudButton>
+            <MudAlert Severity="Severity.Warning">These credentials are global and used for SteamCMD server updates, installs, and Workshop downloads. Passwords and Steam Guard codes are stored protected and are not written to normal logs. After a successful login test, updates use the cached SteamCMD session for this folder.</MudAlert>
+            <MudStack Row AlignItems="AlignItems.Center">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="@_testingSteamLogin">Save SteamCMD Settings</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.VerifiedUser" OnClick="TestSteamLoginAsync" Disabled="@(_testingSteamLogin || _useAnonymousSteamLogin)">Save and Test Login</MudButton>
+                @if (_testingSteamLogin)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                }
+            </MudStack>
+            @if (_steamTestLines.Count > 0)
+            {
+                <MudExpansionPanels Dense="true">
+                    <MudExpansionPanel Text="Last SteamCMD login test">
+                        <MudStack Spacing="1">
+                            @foreach (var line in _steamTestLines.TakeLast(20))
+                            {
+                                <MudText Typo="Typo.caption" Color="@(line.IsError ? Color.Error : Color.Default)">@line.Line</MudText>
+                            }
+                        </MudStack>
+                    </MudExpansionPanel>
+                </MudExpansionPanels>
+            }
         </MudStack>
     </MudPaper>
 
@@ -52,13 +79,27 @@
     private string? _steamPassword;
     private string? _steamGuardCode;
     private string _serverRoot = "";
+    private string _steamCmdDirectory = "";
+    private bool _passwordConfigured;
+    private bool _testingSteamLogin;
+    private DateTimeOffset? _sessionValidatedAt;
+    private string? _sessionDirectory;
+    private List<SteamCmdOutput> _steamTestLines = [];
+
+    private string SteamLoginStatus => _useAnonymousSteamLogin ? "Anonymous" : _steamLoginName;
+    private string SteamSessionStatusText => _sessionValidatedAt is null
+        ? "Not validated"
+        : $"{_sessionValidatedAt.Value.LocalDateTime:g}";
 
     protected override async Task OnInitializedAsync()
     {
         var credentials = await SteamCredentialStore.GetAsync(CancellationToken.None);
         _useAnonymousSteamLogin = string.Equals(credentials.LoginName, "anonymous", StringComparison.OrdinalIgnoreCase);
         _steamLoginName = _useAnonymousSteamLogin ? "" : credentials.LoginName;
+        _passwordConfigured = !string.IsNullOrWhiteSpace(credentials.Password);
         _serverRoot = await AppSettings.GetServerRootAsync(CancellationToken.None);
+        _steamCmdDirectory = await AppSettings.GetSteamCmdDirectoryAsync(CancellationToken.None);
+        await LoadSteamSessionStatusAsync();
     }
 
     private async Task SaveAsync()
@@ -78,8 +119,10 @@
             await SteamCredentialStore.SetSteamGuardCodeAsync(
                 _useAnonymousSteamLogin ? null : _steamGuardCode,
                 CancellationToken.None);
+            await AppSettings.SetSteamCmdDirectoryAsync(_steamCmdDirectory, CancellationToken.None);
             _steamPassword = null;
             _steamGuardCode = null;
+            await ReloadCredentialStatusAsync();
             Snackbar.Add("SteamCMD settings saved.", Severity.Success);
         }
         catch (Exception ex)
@@ -93,7 +136,9 @@
         try
         {
             await AppSettings.SetServerRootAsync(_serverRoot, CancellationToken.None);
+            await AppSettings.SetSteamCmdDirectoryAsync(_steamCmdDirectory, CancellationToken.None);
             _serverRoot = await AppSettings.GetServerRootAsync(CancellationToken.None);
+            _steamCmdDirectory = await AppSettings.GetSteamCmdDirectoryAsync(CancellationToken.None);
             Snackbar.Add("Storage settings saved.", Severity.Success);
         }
         catch (Exception ex)
@@ -105,5 +150,83 @@
     private void ResetServerRoot()
     {
         _serverRoot = ApplicationSettingsService.GetDefaultServerRoot();
+        _steamCmdDirectory = Path.Combine(_serverRoot, "steamcmd");
+    }
+
+    private async Task TestSteamLoginAsync()
+    {
+        if (_useAnonymousSteamLogin)
+        {
+            Snackbar.Add("Anonymous SteamCMD login does not need a session test.", Severity.Info);
+            return;
+        }
+
+        _testingSteamLogin = true;
+        _steamTestLines = [];
+        try
+        {
+            await SteamCredentialStore.SetAsync(_steamLoginName, _steamPassword, CancellationToken.None);
+            await AppSettings.SetSteamCmdDirectoryAsync(_steamCmdDirectory, CancellationToken.None);
+            var credentials = await SteamCredentialStore.GetAsync(CancellationToken.None);
+            if (string.IsNullOrWhiteSpace(credentials.Password))
+            {
+                Snackbar.Add("A Steam password is required for the first login test.", Severity.Warning);
+                return;
+            }
+
+            var failed = false;
+            var request = new SteamCmdLoginTestRequest(_steamCmdDirectory, credentials.LoginName, credentials.Password, _steamGuardCode);
+            await foreach (var output in SteamCmd.TestLoginAsync(request, CancellationToken.None))
+            {
+                _steamTestLines.Add(output);
+                failed |= output.IsError;
+                await InvokeAsync(StateHasChanged);
+            }
+
+            if (failed)
+            {
+                await SteamCredentialStore.InvalidateSessionAsync(CancellationToken.None);
+                Snackbar.Add("SteamCMD login test failed. Check the output and try again.", Severity.Error);
+            }
+            else
+            {
+                await SteamCredentialStore.MarkSessionValidatedAsync(credentials.LoginName, _steamCmdDirectory, CancellationToken.None);
+                Snackbar.Add("SteamCMD login validated. Updates will use the cached session for this folder.", Severity.Success);
+            }
+
+            _steamPassword = null;
+            _steamGuardCode = null;
+            await ReloadCredentialStatusAsync();
+        }
+        catch (Exception ex)
+        {
+            await SteamCredentialStore.InvalidateSessionAsync(CancellationToken.None);
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _testingSteamLogin = false;
+        }
+    }
+
+    private async Task ReloadCredentialStatusAsync()
+    {
+        var credentials = await SteamCredentialStore.GetAsync(CancellationToken.None);
+        _useAnonymousSteamLogin = string.Equals(credentials.LoginName, "anonymous", StringComparison.OrdinalIgnoreCase);
+        _steamLoginName = _useAnonymousSteamLogin ? "" : credentials.LoginName;
+        _passwordConfigured = !string.IsNullOrWhiteSpace(credentials.Password);
+        await LoadSteamSessionStatusAsync();
+    }
+
+    private async Task LoadSteamSessionStatusAsync()
+    {
+        var session = await SteamCredentialStore.GetSessionStatusAsync(CancellationToken.None);
+        _sessionValidatedAt = session.ValidatedAt;
+        _sessionDirectory = session.SteamCmdDirectory;
+        if (!string.IsNullOrWhiteSpace(_sessionDirectory)
+            && !string.Equals(Path.GetFullPath(_sessionDirectory), Path.GetFullPath(_steamCmdDirectory), StringComparison.OrdinalIgnoreCase))
+        {
+            _sessionValidatedAt = null;
+        }
     }
 }

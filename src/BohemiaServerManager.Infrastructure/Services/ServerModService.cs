@@ -218,7 +218,7 @@ public sealed class ServerModService(
             .FirstOrDefaultAsync(x => x.Id == entryId, cancellationToken)
             ?? throw new InvalidOperationException("Mod entry was not found.");
 
-        await DownloadAndUpdateEntryAsync(server, entry, cancellationToken);
+        await DownloadAndUpdateEntriesAsync(server, [entry], cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
@@ -233,11 +233,7 @@ public sealed class ServerModService(
             .OrderBy(x => x.SortOrder)
             .ToListAsync(cancellationToken);
 
-        foreach (var entry in entries)
-        {
-            await DownloadAndUpdateEntryAsync(server, entry, cancellationToken);
-        }
-
+        await DownloadAndUpdateEntriesAsync(server, entries, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
@@ -277,58 +273,99 @@ public sealed class ServerModService(
         return copied;
     }
 
-    private async Task DownloadAndUpdateEntryAsync(GameServer server, ModPresetEntry entry, CancellationToken cancellationToken)
+    private async Task DownloadAndUpdateEntriesAsync(GameServer server, IReadOnlyList<ModPresetEntry> entries, CancellationToken cancellationToken)
     {
         if (server.GameDefinition?.SteamWorkshopAppId is null)
         {
             throw new InvalidOperationException("This game does not have a Steam Workshop application ID configured.");
         }
 
-        var mod = entry.WorkshopMod ?? throw new InvalidOperationException("Mod entry is missing Workshop data.");
+        var mods = entries
+            .Select(x => x.WorkshopMod ?? throw new InvalidOperationException("Mod entry is missing Workshop data."))
+            .Where(x => !string.IsNullOrWhiteSpace(x.WorkshopId))
+            .DistinctBy(x => x.WorkshopId)
+            .ToArray();
+        if (mods.Length == 0)
+        {
+            return;
+        }
+
         var credentials = await steamCredentialStore.GetAsync(cancellationToken);
         var steamGuardCode = await steamCredentialStore.ConsumeSteamGuardCodeAsync(cancellationToken);
-        var request = new SteamCmdWorkshopRequest(
+        var steamSession = await steamCredentialStore.GetSessionStatusAsync(cancellationToken);
+        var preferCachedLogin = ShouldUseCachedSteamLogin(credentials, steamGuardCode, steamSession, server.SteamCmdDirectory);
+        var request = new SteamCmdWorkshopBatchRequest(
             server.Id,
             server.SteamCmdDirectory,
             server.GameDefinition.SteamWorkshopAppId.Value,
-            mod.WorkshopId,
+            mods.Select(x => x.WorkshopId).ToArray(),
             GetWorkshopDownloadRoot(server),
             credentials.LoginName,
             credentials.Password,
             steamGuardCode,
-            []);
+            [],
+            PreferCachedLogin: preferCachedLogin);
 
         var failed = false;
-        await foreach (var output in steamCmdService.DownloadWorkshopItemAsync(request, cancellationToken))
+        var steamGuardRequired = false;
+        var failedWorkshopIds = new HashSet<string>(StringComparer.Ordinal);
+        await foreach (var output in steamCmdService.DownloadWorkshopItemsAsync(request, cancellationToken))
         {
             consoleBuffer.Append(server.Id, output.Line, output.IsError);
             await realtimeNotifier.ConsoleLineAsync(server.Id, output, cancellationToken);
-            failed |= output.IsError
-                && (output.Line.Contains("failed", StringComparison.OrdinalIgnoreCase)
-                    || output.Line.Contains("exited with code", StringComparison.OrdinalIgnoreCase));
+            if (output.IsError)
+            {
+                failed = true;
+                foreach (var workshopId in ExtractFailedWorkshopIds(output.Line))
+                {
+                    failedWorkshopIds.Add(workshopId);
+                }
+
+                if (IsSteamGuardRequired(output.Line))
+                {
+                    steamGuardRequired = true;
+                    await steamCredentialStore.InvalidateSessionAsync(cancellationToken);
+                }
+            }
         }
 
-        if (failed)
+        if (!steamGuardRequired && !string.Equals(credentials.LoginName, "anonymous", StringComparison.OrdinalIgnoreCase))
         {
+            await steamCredentialStore.MarkSessionValidatedAsync(credentials.LoginName, server.SteamCmdDirectory, cancellationToken);
+        }
+
+        if (failed && failedWorkshopIds.Count == 0)
+        {
+            foreach (var mod in mods)
+            {
+                failedWorkshopIds.Add(mod.WorkshopId);
+            }
+        }
+
+        foreach (var mod in mods)
+        {
+            if (failedWorkshopIds.Contains(mod.WorkshopId))
+            {
+                dbContext.ServerEvents.Add(new ServerEvent
+                {
+                    GameServerId = server.Id,
+                    EventType = "ModUpdateFailed",
+                    Severity = "Error",
+                    Message = $"Workshop item {mod.WorkshopId} failed to update."
+                });
+                continue;
+            }
+
+            mod.LocalPath = GetWorkshopItemPath(server, mod.WorkshopId);
+            mod.LastUpdatedAt = DateTimeOffset.UtcNow;
             dbContext.ServerEvents.Add(new ServerEvent
             {
                 GameServerId = server.Id,
-                EventType = "ModUpdateFailed",
-                Severity = "Error",
-                Message = $"Workshop item {mod.WorkshopId} failed to update."
+                EventType = "ModUpdated",
+                Severity = "Information",
+                Message = $"Workshop item {mod.WorkshopId} was updated."
             });
-            return;
         }
-
-        mod.LocalPath = GetWorkshopItemPath(server, mod.WorkshopId);
-        mod.LastUpdatedAt = DateTimeOffset.UtcNow;
-        dbContext.ServerEvents.Add(new ServerEvent
-        {
-            GameServerId = server.Id,
-            EventType = "ModUpdated",
-            Severity = "Information",
-            Message = $"Workshop item {mod.WorkshopId} was updated."
-        });
     }
 
     private async Task<ModPreset> EnsurePresetAsync(Guid serverId, CancellationToken cancellationToken)
@@ -386,4 +423,28 @@ public sealed class ServerModService(
             .Select(x => x.Value)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
+
+    private static IReadOnlyList<string> ExtractFailedWorkshopIds(string line) =>
+        Regex.Matches(line, @"(?:item|workshop item)\s+(?<id>\d+).*?(?:failed|failure)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+            .Select(x => x.Groups["id"].Value)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+    private static bool IsSteamGuardRequired(string line) =>
+        line.Contains("steam guard code required", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("two-factor code required", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("2fa code required", StringComparison.OrdinalIgnoreCase);
+
+    private static bool ShouldUseCachedSteamLogin(
+        SteamCredentials credentials,
+        string? steamGuardCode,
+        SteamSessionStatus session,
+        string steamCmdDirectory) =>
+        string.IsNullOrWhiteSpace(steamGuardCode)
+        && !string.Equals(credentials.LoginName, "anonymous", StringComparison.OrdinalIgnoreCase)
+        && session.ValidatedAt is not null
+        && string.Equals(session.LoginName, credentials.LoginName, StringComparison.OrdinalIgnoreCase)
+        && !string.IsNullOrWhiteSpace(session.SteamCmdDirectory)
+        && string.Equals(Path.GetFullPath(session.SteamCmdDirectory), Path.GetFullPath(steamCmdDirectory), StringComparison.OrdinalIgnoreCase);
 }

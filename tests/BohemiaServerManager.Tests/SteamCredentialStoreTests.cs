@@ -58,6 +58,37 @@ public sealed class SteamCredentialStoreTests
         db.ApplicationSettings.Should().NotContain(x => x.Key.Contains("steamguard", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Fact]
+    public async Task Session_status_is_tied_to_login_and_cleared_when_credentials_change()
+    {
+        var steamCmd = Path.Combine(Path.GetTempPath(), "bsm-steam-session-tests", Guid.NewGuid().ToString("N"));
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        await using var db = new ApplicationDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+
+        var store = new SteamCredentialStore(db, new PrefixDataProtectionProvider());
+
+        await store.SetAsync("steam-user", "secret-password", CancellationToken.None);
+        await store.MarkSessionValidatedAsync("steam-user", steamCmd, CancellationToken.None);
+
+        var status = await store.GetSessionStatusAsync(CancellationToken.None);
+        status.LoginName.Should().Be("steam-user");
+        status.SteamCmdDirectory.Should().Be(Path.GetFullPath(steamCmd));
+        status.ValidatedAt.Should().NotBeNull();
+
+        await store.SetAsync("steam-user", "new-password", CancellationToken.None);
+
+        status = await store.GetSessionStatusAsync(CancellationToken.None);
+        status.ValidatedAt.Should().BeNull();
+        status.SteamCmdDirectory.Should().BeNull();
+    }
+
     private sealed class PrefixDataProtectionProvider : IDataProtectionProvider
     {
         public IDataProtector CreateProtector(string purpose) => new PrefixDataProtector();

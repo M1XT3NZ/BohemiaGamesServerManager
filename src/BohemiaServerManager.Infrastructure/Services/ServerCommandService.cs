@@ -172,6 +172,8 @@ public sealed class ServerCommandService(
 
             var steamCredentials = await steamCredentialStore.GetAsync(CancellationToken.None);
             var steamGuardCode = await steamCredentialStore.ConsumeSteamGuardCodeAsync(CancellationToken.None);
+            var steamSession = await steamCredentialStore.GetSessionStatusAsync(CancellationToken.None);
+            var preferCachedLogin = ShouldUseCachedSteamLogin(steamCredentials, steamGuardCode, steamSession, server.SteamCmdDirectory);
             var request = new SteamCmdOperationRequest(
                 server.Id,
                 server.SteamCmdDirectory,
@@ -182,15 +184,18 @@ public sealed class ServerCommandService(
                 LoginName: steamCredentials.LoginName,
                 Password: steamCredentials.Password,
                 SteamGuardCode: steamGuardCode,
-                AdditionalArguments: []);
+                AdditionalArguments: [],
+                PreferCachedLogin: preferCachedLogin);
 
             var failed = false;
+            var steamGuardRequired = false;
             await foreach (var output in steamCmdService.InstallOrUpdateAsync(request, operationToken))
             {
                 consoleBuffer.Append(server.Id, output.Line, output.IsError);
                 await realtimeNotifier.ConsoleLineAsync(server.Id, output, CancellationToken.None);
                 if (IsSteamGuardRequired(output.Line))
                 {
+                    steamGuardRequired = true;
                     execution.ResultMessage = "Steam Guard code required. Save a code in Settings and retry the update.";
                     dbContext.ServerEvents.Add(new ServerEvent
                     {
@@ -199,6 +204,7 @@ public sealed class ServerCommandService(
                         Severity = "Warning",
                         Message = execution.ResultMessage
                     });
+                    await steamCredentialStore.InvalidateSessionAsync(CancellationToken.None);
                     await dbContext.SaveChangesAsync(CancellationToken.None);
                     await realtimeNotifier.ServerChangedAsync(server.Id, CancellationToken.None);
                 }
@@ -206,6 +212,11 @@ public sealed class ServerCommandService(
                 failed |= output.IsError
                     && (output.Line.Contains("failed", StringComparison.OrdinalIgnoreCase)
                         || output.Line.Contains("exited with code", StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!steamGuardRequired && !string.Equals(steamCredentials.LoginName, "anonymous", StringComparison.OrdinalIgnoreCase))
+            {
+                await steamCredentialStore.MarkSessionValidatedAsync(steamCredentials.LoginName, server.SteamCmdDirectory, CancellationToken.None);
             }
 
             var executablePath = ResolveExecutable(server, provider);
@@ -566,4 +577,16 @@ public sealed class ServerCommandService(
         line.Contains("steam guard code required", StringComparison.OrdinalIgnoreCase)
         || line.Contains("two-factor code required", StringComparison.OrdinalIgnoreCase)
         || line.Contains("2fa code required", StringComparison.OrdinalIgnoreCase);
+
+    private static bool ShouldUseCachedSteamLogin(
+        SteamCredentials credentials,
+        string? steamGuardCode,
+        SteamSessionStatus session,
+        string steamCmdDirectory) =>
+        string.IsNullOrWhiteSpace(steamGuardCode)
+        && !string.Equals(credentials.LoginName, "anonymous", StringComparison.OrdinalIgnoreCase)
+        && session.ValidatedAt is not null
+        && string.Equals(session.LoginName, credentials.LoginName, StringComparison.OrdinalIgnoreCase)
+        && !string.IsNullOrWhiteSpace(session.SteamCmdDirectory)
+        && string.Equals(Path.GetFullPath(session.SteamCmdDirectory), Path.GetFullPath(steamCmdDirectory), StringComparison.OrdinalIgnoreCase);
 }

@@ -41,16 +41,7 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
 
             startInfo.ArgumentList.Add("+force_install_dir");
             startInfo.ArgumentList.Add(request.InstallationDirectory);
-            startInfo.ArgumentList.Add("+login");
-            startInfo.ArgumentList.Add(string.IsNullOrWhiteSpace(request.LoginName) ? "anonymous" : request.LoginName);
-            if (!string.IsNullOrWhiteSpace(request.Password))
-            {
-                startInfo.ArgumentList.Add(request.Password);
-                if (!string.IsNullOrWhiteSpace(request.SteamGuardCode))
-                {
-                    startInfo.ArgumentList.Add(request.SteamGuardCode);
-                }
-            }
+            AddLoginArguments(startInfo, request.LoginName, request.Password, request.SteamGuardCode, request.PreferCachedLogin);
 
             startInfo.ArgumentList.Add("+app_update");
             startInfo.ArgumentList.Add(request.AppId.ToString());
@@ -118,6 +109,27 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
         SteamCmdWorkshopRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        var batchRequest = new SteamCmdWorkshopBatchRequest(
+            request.ServerId,
+            request.SteamCmdDirectory,
+            request.WorkshopAppId,
+            [request.WorkshopId],
+            request.DownloadDirectory,
+            request.LoginName,
+            request.Password,
+            request.SteamGuardCode,
+            request.AdditionalArguments);
+
+        await foreach (var output in DownloadWorkshopItemsAsync(batchRequest, cancellationToken))
+        {
+            yield return output;
+        }
+    }
+
+    public async IAsyncEnumerable<SteamCmdOutput> DownloadWorkshopItemsAsync(
+        SteamCmdWorkshopBatchRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
         await EnsureInstalledAsync(request.SteamCmdDirectory, cancellationToken);
         Directory.CreateDirectory(request.DownloadDirectory);
         var directoryLock = GetDirectoryLock(request.SteamCmdDirectory);
@@ -140,21 +152,16 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
 
             startInfo.ArgumentList.Add("+force_install_dir");
             startInfo.ArgumentList.Add(request.DownloadDirectory);
-            startInfo.ArgumentList.Add("+login");
-            startInfo.ArgumentList.Add(string.IsNullOrWhiteSpace(request.LoginName) ? "anonymous" : request.LoginName);
-            if (!string.IsNullOrWhiteSpace(request.Password))
+            AddLoginArguments(startInfo, request.LoginName, request.Password, request.SteamGuardCode, request.PreferCachedLogin);
+
+            foreach (var workshopId in request.WorkshopIds.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal))
             {
-                startInfo.ArgumentList.Add(request.Password);
-                if (!string.IsNullOrWhiteSpace(request.SteamGuardCode))
-                {
-                    startInfo.ArgumentList.Add(request.SteamGuardCode);
-                }
+                startInfo.ArgumentList.Add("+workshop_download_item");
+                startInfo.ArgumentList.Add(request.WorkshopAppId.ToString());
+                startInfo.ArgumentList.Add(workshopId);
+                startInfo.ArgumentList.Add("validate");
             }
 
-            startInfo.ArgumentList.Add("+workshop_download_item");
-            startInfo.ArgumentList.Add(request.WorkshopAppId.ToString());
-            startInfo.ArgumentList.Add(request.WorkshopId);
-            startInfo.ArgumentList.Add("validate");
             foreach (var argument in request.AdditionalArguments)
             {
                 startInfo.ArgumentList.Add(argument);
@@ -163,7 +170,10 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
             startInfo.ArgumentList.Add("+quit");
 
             using var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-            logger.LogInformation("Starting SteamCMD workshop download for app {WorkshopAppId} item {WorkshopId}", request.WorkshopAppId, request.WorkshopId);
+            logger.LogInformation(
+                "Starting SteamCMD workshop download for app {WorkshopAppId} with {WorkshopItemCount} item(s)",
+                request.WorkshopAppId,
+                request.WorkshopIds.Count);
 
             if (!process.Start())
             {
@@ -175,6 +185,7 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
             {
                 var stdout = ReadLinesAsync(process.StandardOutput, false, cancellationToken);
                 var stderr = ReadLinesAsync(process.StandardError, true, cancellationToken);
+                var failed = false;
                 await foreach (var line in MergeAsync(stdout, stderr, cancellationToken))
                 {
                     if (!string.IsNullOrWhiteSpace(request.SteamGuardCode) && RequestsSteamGuardCode(line.Line))
@@ -182,13 +193,94 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
                         await process.StandardInput.WriteLineAsync(request.SteamGuardCode.AsMemory(), cancellationToken);
                     }
 
+                    failed |= line.IsError && IsSteamCmdFailure(line.Line);
                     yield return line;
                 }
 
                 await process.WaitForExitAsync(cancellationToken);
+                failed |= process.ExitCode != 0;
                 yield return new SteamCmdOutput(DateTimeOffset.UtcNow,
-                    process.ExitCode == 0 ? "SteamCMD workshop operation completed." : $"SteamCMD exited with code {process.ExitCode}.",
-                    process.ExitCode != 0);
+                    failed
+                        ? process.ExitCode == 0
+                            ? "SteamCMD workshop operation failed."
+                            : $"SteamCMD exited with code {process.ExitCode}."
+                        : "SteamCMD workshop operation completed.",
+                    failed);
+            }
+            finally
+            {
+                if (cancellationToken.IsCancellationRequested && !process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+        }
+        finally
+        {
+            directoryLock.Release();
+        }
+    }
+
+    public async IAsyncEnumerable<SteamCmdOutput> TestLoginAsync(
+        SteamCmdLoginTestRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await EnsureInstalledAsync(request.SteamCmdDirectory, cancellationToken);
+        var directoryLock = GetDirectoryLock(request.SteamCmdDirectory);
+        await directoryLock.WaitAsync(cancellationToken);
+        yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "SteamCMD session acquired.", false);
+
+        try
+        {
+            var executable = GetSteamCmdExecutable(request.SteamCmdDirectory);
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = executable,
+                WorkingDirectory = request.SteamCmdDirectory,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                RedirectStandardInput = true,
+                CreateNoWindow = true
+            };
+
+            AddLoginArguments(startInfo, request.LoginName, request.Password, request.SteamGuardCode, preferCachedLogin: false);
+            startInfo.ArgumentList.Add("+quit");
+
+            using var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
+            logger.LogInformation("Testing SteamCMD login for {LoginName}", SanitizeLoginName(request.LoginName));
+
+            if (!process.Start())
+            {
+                yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "SteamCMD failed to start.", true);
+                yield break;
+            }
+
+            try
+            {
+                var stdout = ReadLinesAsync(process.StandardOutput, false, cancellationToken);
+                var stderr = ReadLinesAsync(process.StandardError, true, cancellationToken);
+                var failed = false;
+                await foreach (var line in MergeAsync(stdout, stderr, cancellationToken))
+                {
+                    if (!string.IsNullOrWhiteSpace(request.SteamGuardCode) && RequestsSteamGuardCode(line.Line))
+                    {
+                        await process.StandardInput.WriteLineAsync(request.SteamGuardCode.AsMemory(), cancellationToken);
+                    }
+
+                    failed |= line.IsError && IsSteamCmdFailure(line.Line);
+                    yield return line;
+                }
+
+                await process.WaitForExitAsync(cancellationToken);
+                failed |= process.ExitCode != 0;
+                yield return new SteamCmdOutput(DateTimeOffset.UtcNow,
+                    failed
+                        ? process.ExitCode == 0
+                            ? "SteamCMD login test failed."
+                            : $"SteamCMD exited with code {process.ExitCode}."
+                        : "SteamCMD login test completed.",
+                    failed);
             }
             finally
             {
@@ -268,6 +360,31 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
     private static SemaphoreSlim GetDirectoryLock(string directory) =>
         DirectoryLocks.GetOrAdd(Path.GetFullPath(directory), _ => new SemaphoreSlim(1, 1));
 
+    private static void AddLoginArguments(
+        ProcessStartInfo startInfo,
+        string loginName,
+        string? password,
+        string? steamGuardCode,
+        bool preferCachedLogin)
+    {
+        var normalizedLogin = string.IsNullOrWhiteSpace(loginName) ? "anonymous" : loginName.Trim();
+        startInfo.ArgumentList.Add("+login");
+        startInfo.ArgumentList.Add(normalizedLogin);
+        if (preferCachedLogin || string.Equals(normalizedLogin, "anonymous", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(password))
+        {
+            startInfo.ArgumentList.Add(password);
+            if (!string.IsNullOrWhiteSpace(steamGuardCode))
+            {
+                startInfo.ArgumentList.Add(steamGuardCode);
+            }
+        }
+    }
+
     private static async IAsyncEnumerable<SteamCmdOutput> ReadLinesAsync(
         StreamReader reader,
         bool isError,
@@ -281,7 +398,9 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
                 yield break;
             }
 
-            yield return new SteamCmdOutput(DateTimeOffset.UtcNow, Sanitize(line), isError);
+            var failed = IsSteamCmdFailure(line);
+            var sanitized = Sanitize(line);
+            yield return new SteamCmdOutput(DateTimeOffset.UtcNow, sanitized, isError || failed || IsSteamCmdFailure(sanitized));
         }
     }
 
@@ -322,4 +441,13 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
         line.Contains("steam guard", StringComparison.OrdinalIgnoreCase)
         || line.Contains("two-factor", StringComparison.OrdinalIgnoreCase)
         || line.Contains("2fa", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsSteamCmdFailure(string line) =>
+        line.Contains("ERROR!", StringComparison.OrdinalIgnoreCase)
+        || line.Contains(" failed", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("failed ", StringComparison.OrdinalIgnoreCase)
+        || line.Contains("failure", StringComparison.OrdinalIgnoreCase);
+
+    private static string SanitizeLoginName(string loginName) =>
+        string.IsNullOrWhiteSpace(loginName) ? "anonymous" : loginName.Trim();
 }
