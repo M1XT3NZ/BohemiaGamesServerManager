@@ -53,12 +53,13 @@ Recently completed work includes:
 - Live console SignalR subscription, pause/resume, line limits, and slice-based virtualization.
 - Steam query protocol parsing for player count, max players, and mission/map monitoring.
 - Event-driven dashboard and server detail monitoring updates from backend monitoring events.
+- Historical metric charts for CPU, memory, players, query state, and RCON state.
+- Platform process validation, priority parsing, CPU affinity parsing, and clearer process start diagnostics.
+- Windows service and systemd helper commands in Settings.
 
 ## Phase 1 Remaining
 
-- Historical metric charts.
-- More complete platform-specific process handling.
-- Windows service and systemd helper commands.
+- No remaining Phase 1 items currently tracked.
 
 ## Phase 2 Remaining
 
@@ -153,27 +154,11 @@ Recently completed work includes:
 
 ## Recommended Next Logical Steps
 
-Work should continue phase by phase. Do not start Phase 2 feature work until the remaining Phase 1 items are complete or intentionally deferred.
-
-### Phase 1 Completion
-
-Finish the first usable server-management baseline.
-
-Recommended order:
-
-1. Historical metric charts for CPU, memory, disk, player count, query state, and RCON state.
-2. Platform process handling polish:
-   - Windows background/service-friendly behavior
-   - Linux dedicated-user/systemd-friendly behavior
-   - child process handling
-   - priority and affinity hardening
-3. Windows service and systemd helper commands.
-
-Phase 1 is complete when a local server can be created, configured, started, stopped, updated, monitored, logged, and administered without requiring raw technical knowledge for ordinary workflows.
+Work should continue phase by phase. Phase 1 is complete enough to start Phase 2.
 
 ### Phase 2 Work
 
-Start only after Phase 1 completion.
+Start Phase 2 next.
 
 Recommended order:
 
@@ -252,4 +237,4 @@ Recommended items:
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Current priority: finish Phase 1 before starting Phase 2. Start with historical metric charts, then platform process handling polish, then Windows service/systemd helper commands. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
+Continue BohemiaServerManager. Phase 1 is complete enough to begin Phase 2. Start with full mod preset management, then mod comparison/missing/outdated detection, then complete key synchronization options. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.

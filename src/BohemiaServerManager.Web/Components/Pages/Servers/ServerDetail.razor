@@ -9,6 +9,7 @@
 @inject ServerSettingsService SettingsService
 @inject ApplicationSettingsService AppSettings
 @inject ServerLogService LogService
+@inject ServerMetricHistoryService MetricHistoryService
 @inject ServerModService ModService
 @inject ISteamCredentialStore SteamCredentialStore
 @inject IRealtimeNotifier RealtimeNotifier
@@ -160,6 +161,48 @@ else
                                     <MudChip T="string" Size="Size.Small" Color="@GetHealthColor(_latestMetric?.RconResponding == true)">RCON: @((_latestMetric?.RconResponding == true) ? "Responding" : "Unavailable")</MudChip>
                                 </MudStack>
                                 <MudProgressLinear Value="@(_latestMetric?.CpuPercent ?? 0)" Color="Color.Primary" Rounded="true" />
+                            </MudStack>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudPaper Class="pa-4">
+                            <MudStack Spacing="3">
+                                <MudStack Row AlignItems="AlignItems.Center">
+                                    <MudText Typo="Typo.subtitle2">Historical Metrics</MudText>
+                                    <MudSpacer />
+                                    <MudSelect T="TimeSpan" Value="@_metricRange" ValueChanged="SetMetricRangeAsync" Label="Range" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:180px">
+                                        <MudSelectItem T="TimeSpan" Value="@TimeSpan.FromMinutes(15)">15 minutes</MudSelectItem>
+                                        <MudSelectItem T="TimeSpan" Value="@TimeSpan.FromHours(1)">1 hour</MudSelectItem>
+                                        <MudSelectItem T="TimeSpan" Value="@TimeSpan.FromHours(6)">6 hours</MudSelectItem>
+                                        <MudSelectItem T="TimeSpan" Value="@TimeSpan.FromHours(24)">24 hours</MudSelectItem>
+                                    </MudSelect>
+                                </MudStack>
+                                @if (_metricRows.Count == 0)
+                                {
+                                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">No metric samples are available for the selected range.</MudAlert>
+                                }
+                                else
+                                {
+                                    <MudText Typo="Typo.caption">Showing @_metricRows.Count sample(s) from @MetricChartTimeRangeText.</MudText>
+                                    <MudGrid>
+                                        <MudItem xs="12" md="6">
+                                            <MudText Typo="Typo.caption">CPU %</MudText>
+                                            <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@_cpuChartSeries" Height="220px" />
+                                        </MudItem>
+                                        <MudItem xs="12" md="6">
+                                            <MudText Typo="Typo.caption">Memory MB</MudText>
+                                            <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@_memoryChartSeries" Height="220px" />
+                                        </MudItem>
+                                        <MudItem xs="12" md="6">
+                                            <MudText Typo="Typo.caption">Players</MudText>
+                                            <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@_playerChartSeries" Height="220px" />
+                                        </MudItem>
+                                        <MudItem xs="12" md="6">
+                                            <MudText Typo="Typo.caption">Query and RCON health</MudText>
+                                            <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@_healthChartSeries" Height="220px" />
+                                        </MudItem>
+                                    </MudGrid>
+                                }
                             </MudStack>
                         </MudPaper>
                     </MudItem>
@@ -678,6 +721,12 @@ else
     private bool _newModServerSide;
     private bool _newModClientSide = true;
     private ServerMetric? _latestMetric;
+    private TimeSpan _metricRange = TimeSpan.FromHours(1);
+    private List<ServerMetric> _metricRows = [];
+    private List<ChartSeries<double>> _cpuChartSeries = [];
+    private List<ChartSeries<double>> _memoryChartSeries = [];
+    private List<ChartSeries<double>> _playerChartSeries = [];
+    private List<ChartSeries<double>> _healthChartSeries = [];
     private string _globalSteamCmdDirectory = "";
 
     private string ConfigurationPath => _server is null ? "" : Path.Combine(_server.ConfigurationDirectory, _server.ConfigurationFileName);
@@ -699,6 +748,9 @@ else
     private bool UsesGlobalSteamCmd => _server is not null
         && !string.IsNullOrWhiteSpace(_globalSteamCmdDirectory)
         && string.Equals(Path.GetFullPath(_server.SteamCmdDirectory), Path.GetFullPath(_globalSteamCmdDirectory), StringComparison.OrdinalIgnoreCase);
+    private string MetricChartTimeRangeText => _metricRows.Count == 0
+        ? "the selected range"
+        : $"{_metricRows.First().ObservedAt.ToLocalTime():g} to {_metricRows.Last().ObservedAt.ToLocalTime():g}";
 
     private string? ConsoleFilter
     {
@@ -743,6 +795,7 @@ else
 
         _breadcrumbs = [new("Servers", "servers"), new(_server.Name, null, disabled: true)];
         _latestMetric = _server.Metrics.OrderByDescending(x => x.ObservedAt).FirstOrDefault();
+        await LoadMetricHistoryAsync();
         var provider = Providers.GetProvider(_server.GameDefinition!.Kind);
         _launchPreview = provider.BuildCommandPreview(_server, _server.LaunchParameters.OrderBy(x => x.SortOrder).ToArray(), OperatingSystem.IsWindows());
         _globalSteamCmdDirectory = await AppSettings.GetSteamCmdDirectoryAsync(CancellationToken.None);
@@ -834,6 +887,54 @@ else
             .Where(x => x.GameServerId == Id)
             .ToListAsync();
         _latestMetric = metricRows.OrderByDescending(x => x.ObservedAt).FirstOrDefault();
+        await LoadMetricHistoryAsync();
+    }
+
+    private async Task SetMetricRangeAsync(TimeSpan range)
+    {
+        _metricRange = range;
+        await LoadMetricHistoryAsync();
+    }
+
+    private async Task LoadMetricHistoryAsync()
+    {
+        _metricRows = (await MetricHistoryService.GetHistoryAsync(Id, _metricRange, CancellationToken.None)).ToList();
+
+        var sampled = Downsample(_metricRows, 40);
+        _cpuChartSeries =
+        [
+            new ChartSeries<double> { Name = "CPU", Data = sampled.Select(x => Math.Round(x.CpuPercent, 1)).ToArray() }
+        ];
+        _memoryChartSeries =
+        [
+            new ChartSeries<double> { Name = "Memory", Data = sampled.Select(x => Math.Round(x.MemoryBytes / 1024d / 1024d, 1)).ToArray() }
+        ];
+        _playerChartSeries =
+        [
+            new ChartSeries<double> { Name = "Players", Data = sampled.Select(x => (double)x.PlayerCount).ToArray() }
+        ];
+        _healthChartSeries =
+        [
+            new ChartSeries<double> { Name = "Query", Data = sampled.Select(x => x.QueryResponding ? 1d : 0d).ToArray() },
+            new ChartSeries<double> { Name = "RCON", Data = sampled.Select(x => x.RconResponding ? 1d : 0d).ToArray() }
+        ];
+    }
+
+    private static IReadOnlyList<ServerMetric> Downsample(IReadOnlyList<ServerMetric> rows, int maximumPoints)
+    {
+        if (rows.Count <= maximumPoints)
+        {
+            return rows;
+        }
+
+        var result = new List<ServerMetric>(maximumPoints);
+        for (var i = 0; i < maximumPoints; i++)
+        {
+            var index = (int)Math.Round(i * (rows.Count - 1d) / (maximumPoints - 1d));
+            result.Add(rows[index]);
+        }
+
+        return result;
     }
 
     private void LoadConsole()

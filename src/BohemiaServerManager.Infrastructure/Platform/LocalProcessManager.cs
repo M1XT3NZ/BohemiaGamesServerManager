@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using BohemiaServerManager.Core.Abstractions;
 using BohemiaServerManager.Core.Entities;
 using BohemiaServerManager.Core.Models;
@@ -19,17 +21,23 @@ public sealed class LocalProcessManager(
 
     public Task<ProcessSnapshot> StartAsync(ProcessStartRequest request, CancellationToken cancellationToken)
     {
-        if (!File.Exists(request.ExecutablePath))
+        var executablePath = Path.GetFullPath(request.ExecutablePath);
+        var workingDirectory = Path.GetFullPath(request.WorkingDirectory);
+        if (!File.Exists(executablePath))
         {
-            throw new FileNotFoundException("Server executable was not found.", request.ExecutablePath);
+            throw new FileNotFoundException($"Server executable was not found: {executablePath}", executablePath);
         }
 
-        Directory.CreateDirectory(request.WorkingDirectory);
+        Directory.CreateDirectory(workingDirectory);
+        if (!Directory.Exists(workingDirectory))
+        {
+            throw new DirectoryNotFoundException($"Server working directory was not found: {workingDirectory}");
+        }
 
         var startInfo = new ProcessStartInfo
         {
-            FileName = request.ExecutablePath,
-            WorkingDirectory = request.WorkingDirectory,
+            FileName = executablePath,
+            WorkingDirectory = workingDirectory,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -56,9 +64,41 @@ public sealed class LocalProcessManager(
         process.ErrorDataReceived += (_, args) => HandleOutput(request.ServerId, args.Data, true);
         process.Exited += (_, _) => logger.LogInformation("Server process exited for {ServerId} with code {ExitCode}", request.ServerId, SafeExitCode(process));
 
-        if (!process.Start())
+        try
         {
-            throw new InvalidOperationException("The server process did not start.");
+            if (!process.Start())
+            {
+                throw new InvalidOperationException("The server process did not start.");
+            }
+        }
+        catch (Win32Exception ex)
+        {
+            throw new InvalidOperationException($"The server process could not be started. Check permissions and executable path: {executablePath}", ex);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            throw new InvalidOperationException($"The server executable is not accessible: {executablePath}", ex);
+        }
+
+        try
+        {
+            ApplyProcessOptions(process, request);
+        }
+        catch
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+            catch
+            {
+                // Preserve the original option failure.
+            }
+
+            throw;
         }
 
         process.BeginOutputReadLine();
@@ -82,10 +122,15 @@ public sealed class LocalProcessManager(
 
         try
         {
-            process.CloseMainWindow();
+            if (!process.CloseMainWindow())
+            {
+                logger.LogInformation("Server process {ServerId} has no main window; waiting before forced termination.", serverId);
+            }
+
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(gracefulTimeout);
             await process.WaitForExitAsync(timeout.Token);
+            _processes.TryRemove(serverId, out _);
         }
         catch (OperationCanceledException)
         {
@@ -98,6 +143,7 @@ public sealed class LocalProcessManager(
         if (_processes.TryGetValue(serverId, out var process) && !process.HasExited)
         {
             process.Kill(entireProcessTree: true);
+            _processes.TryRemove(serverId, out _);
         }
 
         return Task.CompletedTask;
@@ -185,5 +231,95 @@ public sealed class LocalProcessManager(
     {
         try { return process.ExitCode; }
         catch { return null; }
+    }
+
+    private void ApplyProcessOptions(Process process, ProcessStartRequest request)
+    {
+        if (!string.IsNullOrWhiteSpace(request.Priority))
+        {
+            try
+            {
+                process.PriorityClass = ParsePriority(request.Priority);
+            }
+            catch (PlatformNotSupportedException ex)
+            {
+                logger.LogWarning(ex, "Process priority is not supported on this platform for {ServerId}.", request.ServerId);
+            }
+            catch (Win32Exception ex)
+            {
+                throw new InvalidOperationException($"Process priority '{request.Priority}' could not be applied. Check service account permissions.", ex);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.CpuAffinity))
+        {
+            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+            {
+                logger.LogWarning("CPU affinity is not supported on this platform for {ServerId}.", request.ServerId);
+                return;
+            }
+
+            try
+            {
+                process.ProcessorAffinity = new IntPtr(ParseCpuAffinityMask(request.CpuAffinity));
+            }
+            catch (PlatformNotSupportedException ex)
+            {
+                logger.LogWarning(ex, "CPU affinity is not supported on this platform for {ServerId}.", request.ServerId);
+            }
+            catch (Win32Exception ex)
+            {
+                throw new InvalidOperationException($"CPU affinity '{request.CpuAffinity}' could not be applied. Check service account permissions.", ex);
+            }
+        }
+    }
+
+    public static ProcessPriorityClass ParsePriority(string priority) =>
+        priority.Trim().ToLowerInvariant() switch
+        {
+            "idle" => ProcessPriorityClass.Idle,
+            "belownormal" or "below normal" => ProcessPriorityClass.BelowNormal,
+            "normal" => ProcessPriorityClass.Normal,
+            "abovenormal" or "above normal" => ProcessPriorityClass.AboveNormal,
+            "high" => ProcessPriorityClass.High,
+            "realtime" or "real time" => ProcessPriorityClass.RealTime,
+            _ => throw new InvalidOperationException("Process priority must be Idle, BelowNormal, Normal, AboveNormal, High, or RealTime.")
+        };
+
+    public static long ParseCpuAffinityMask(string affinity)
+    {
+        var value = affinity.Trim();
+        if (value.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+            && long.TryParse(value[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var hexMask)
+            && hexMask > 0)
+        {
+            return hexMask;
+        }
+
+        if (!value.Contains(',', StringComparison.Ordinal) && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var mask) && mask > 0)
+        {
+            return mask;
+        }
+
+        long result = 0;
+        foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!int.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out var core)
+                || core < 0
+                || core >= Environment.ProcessorCount
+                || core >= 63)
+            {
+                throw new InvalidOperationException($"CPU affinity core '{part}' is invalid for this host.");
+            }
+
+            result |= 1L << core;
+        }
+
+        if (result <= 0)
+        {
+            throw new InvalidOperationException("CPU affinity must be a positive mask such as 3, 0x3, or a core list such as 0,1.");
+        }
+
+        return result;
     }
 }

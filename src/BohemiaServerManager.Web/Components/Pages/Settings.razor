@@ -6,6 +6,8 @@
 @inject ServerSettingsService ServerSettings
 @inject ApplicationDbContext DbContext
 @inject ISnackbar Snackbar
+@inject IWebHostEnvironment HostEnvironment
+@inject IJSRuntime JS
 
 <PageTitle>Settings</PageTitle>
 
@@ -125,6 +127,39 @@
             </MudStack>
         </MudStack>
     </MudPaper>
+
+    <MudPaper Class="pa-4" Elevation="1">
+        <MudStack Spacing="3">
+            <MudStack Spacing="0">
+                <MudText Typo="Typo.h6">Service Helpers</MudText>
+                <MudText Typo="Typo.body2" Class="bsm-muted">Generated commands for running the manager as a background service.</MudText>
+            </MudStack>
+            <MudTabs Rounded="true" Elevation="0">
+                <MudTabPanel Text="Windows">
+                    <MudStack Spacing="2" Class="mt-3">
+                        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Run these commands from an elevated terminal after publishing the application.</MudAlert>
+                        <MudTextField T="string" Value="@WindowsServiceInstallCommand" Label="Install command" ReadOnly="true" Lines="3" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" />
+                        <MudStack Row>
+                            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => CopyAsync(WindowsServiceInstallCommand))">Copy Install</MudButton>
+                            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => CopyAsync(WindowsServiceUninstallCommand))">Copy Uninstall</MudButton>
+                        </MudStack>
+                        <MudTextField T="string" Value="@WindowsServiceUninstallCommand" Label="Uninstall command" ReadOnly="true" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" />
+                    </MudStack>
+                </MudTabPanel>
+                <MudTabPanel Text="Linux">
+                    <MudStack Spacing="2" Class="mt-3">
+                        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Create the service file as root, then reload systemd and start the service.</MudAlert>
+                        <MudTextField T="string" Value="@SystemdServiceFile" Label="bohemia-server-manager.service" ReadOnly="true" Lines="15" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" />
+                        <MudTextField T="string" Value="@SystemdInstallCommands" Label="Install commands" ReadOnly="true" Lines="5" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" />
+                        <MudStack Row>
+                            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => CopyAsync(SystemdServiceFile))">Copy Unit</MudButton>
+                            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => CopyAsync(SystemdInstallCommands))">Copy Commands</MudButton>
+                        </MudStack>
+                    </MudStack>
+                </MudTabPanel>
+            </MudTabs>
+        </MudStack>
+    </MudPaper>
 </MudStack>
 
 @code {
@@ -156,6 +191,34 @@
         : _steamGuardPromptActive
             ? "Steam Guard is required. Enter the emailed code, then test the login again. Mobile approval can also complete the login."
             : "Use this when Steam sends an email code during login testing. Leave it blank unless Steam asks for it.";
+    private string ManagerExecutablePath => System.Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "BohemiaServerManager.Web.exe" : "BohemiaServerManager.Web");
+    private string ServiceContentRoot => HostEnvironment.ContentRootPath;
+    private string WindowsServiceInstallCommand => $"sc.exe create BohemiaServerManager binPath= \"{ManagerExecutablePath} --contentRoot {ServiceContentRoot} --urls http://0.0.0.0:5230\" start= auto DisplayName= \"Bohemia Server Manager\"";
+    private string WindowsServiceUninstallCommand => "sc.exe stop BohemiaServerManager\r\nsc.exe delete BohemiaServerManager";
+    private string SystemdServiceFile => $$"""
+        [Unit]
+        Description=Bohemia Server Manager
+        After=network-online.target
+        Wants=network-online.target
+
+        [Service]
+        WorkingDirectory={{ServiceContentRoot}}
+        ExecStart={{ManagerExecutablePath}} --urls http://0.0.0.0:5230
+        Restart=always
+        RestartSec=10
+        User=bohemia
+        Environment=ASPNETCORE_ENVIRONMENT=Production
+
+        [Install]
+        WantedBy=multi-user.target
+        """;
+    private string SystemdInstallCommands => """
+        sudo install -m 0644 bohemia-server-manager.service /etc/systemd/system/bohemia-server-manager.service
+        sudo systemctl daemon-reload
+        sudo systemctl enable bohemia-server-manager
+        sudo systemctl start bohemia-server-manager
+        sudo systemctl status bohemia-server-manager
+        """;
 
     protected override async Task OnInitializedAsync()
     {
@@ -404,6 +467,19 @@
         catch (Exception ex)
         {
             Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task CopyAsync(string value)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", value);
+            Snackbar.Add("Copied.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Copy failed: {ex.Message}", Severity.Error);
         }
     }
 }
