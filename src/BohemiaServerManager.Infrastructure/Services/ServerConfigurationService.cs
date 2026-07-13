@@ -348,6 +348,23 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
         return item.Success ? item.Groups["value"].Value.Replace("\\\"", "\"", StringComparison.Ordinal) : null;
     }
 
+    private static IReadOnlyList<string> ReadCfgArrayStrings(string content, string key)
+    {
+        var match = Regex.Match(content, $@"^\s*{Regex.Escape(key)}\[\]\s*=\s*\{{(?<body>.*?)\}}\s*;", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.IgnoreCase);
+        if (!match.Success)
+        {
+            return [];
+        }
+
+        return Regex.Matches(match.Groups["body"].Value, @"""(?<value>(?:\\""|[^""])*)""", RegexOptions.Singleline)
+            .Select(x => x.Groups["value"].Value.Replace("\\\"", "\"", StringComparison.Ordinal))
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .ToArray();
+    }
+
+    private static string ToCsv(IEnumerable<string> values) =>
+        string.Join(", ", values.Where(x => !string.IsNullOrWhiteSpace(x)));
+
     private static string? ReadMissionTemplate(string content)
     {
         var match = Regex.Match(content, @"template\s*=\s*""?(?<value>[^"";]+)""?\s*;", RegexOptions.IgnoreCase | RegexOptions.Multiline);
@@ -373,19 +390,45 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
             ReadCfgString(content, "hostname") ?? server.Name,
             ReadCfgString(content, "password"),
             ReadCfgString(content, "passwordAdmin"),
+            ReadCfgString(content, "serverCommandPassword"),
             ReadCfgInt(content, "maxPlayers") ?? server.MaxPlayers,
             ReadCfgBool(content, "persistent") ?? true,
             ReadCfgBool(content, "BattlEye") ?? true,
             ReadCfgInt(content, "verifySignatures") ?? 2,
             ReadCfgInt(content, "allowedFilePatching") ?? 0,
+            ReadCfgBool(content, "kickDuplicate") ?? true,
+            ReadCfgBool(content, "loopback") ?? false,
+            ReadCfgBool(content, "upnp") ?? false,
+            ReadCfgBool(content, "drawingInMap") ?? true,
+            ReadCfgBool(content, "disableRemoteSensors") ?? false,
+            ReadCfgBool(content, "netlog") ?? false,
+            ReadCfgBool(content, "statisticsEnabled") ?? true,
             ReadCfgInt(content, "voteMissionPlayers") ?? 1,
             ReadCfgDouble(content, "voteThreshold") ?? 0.33,
+            ReadCfgInt(content, "votingTimeOut") ?? 60,
+            ReadCfgInt(content, "roleTimeOut") ?? 90,
+            ReadCfgInt(content, "briefingTimeOut") ?? 60,
+            ReadCfgInt(content, "debriefingTimeOut") ?? 45,
+            ReadCfgInt(content, "lobbyIdleTimeout") ?? 300,
             !(ReadCfgBool(content, "disableVoN") ?? false),
             ReadCfgInt(content, "vonCodecQuality") ?? 20,
             ReadCfgArrayFirstString(content, "motd") ?? $"Welcome to {server.Name}",
             ReadCfgInt(content, "motdInterval") ?? 5,
             ReadCfgString(content, "difficulty") ?? "",
-            ReadMissionTemplate(content) ?? "");
+            ReadMissionTemplate(content) ?? "",
+            ToCsv(ReadCfgArrayStrings(content, "missionWhitelist")),
+            ToCsv(ReadCfgArrayStrings(content, "admins")),
+            ToCsv(ReadCfgArrayStrings(content, "headlessClients")),
+            ToCsv(ReadCfgArrayStrings(content, "localClient")),
+            ReadCfgInt(content, "maxPing") ?? 0,
+            ReadCfgInt(content, "maxDesync") ?? 0,
+            ReadCfgInt(content, "maxPacketLoss") ?? 0,
+            ReadCfgInt(content, "disconnectTimeout") ?? 5,
+            ToCsv(ReadCfgArrayStrings(content, "allowedLoadFileExtensions")),
+            ToCsv(ReadCfgArrayStrings(content, "allowedPreprocessFileExtensions")),
+            ToCsv(ReadCfgArrayStrings(content, "allowedHTMLLoadExtensions")),
+            ToCsv(ReadCfgArrayStrings(content, "allowedHTMLLoadURIs")),
+            ToCsv(ReadCfgArrayStrings(content, "filePatchingExceptions")));
 
     private static DayZConfigurationModel ReadDayZ(string content, GameServer server) =>
         new(
@@ -467,17 +510,43 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
         content = ReplaceCfgAssignment(content, "hostname", QuoteCfg(model.ServerName));
         content = ReplaceCfgAssignment(content, "password", QuoteCfg(model.Password));
         content = ReplaceCfgAssignment(content, "passwordAdmin", QuoteCfg(model.AdminPassword));
+        content = ReplaceCfgAssignment(content, "serverCommandPassword", QuoteCfg(model.ServerCommandPassword));
         content = ReplaceCfgAssignment(content, "maxPlayers", model.MaxPlayers.ToString());
         content = ReplaceCfgAssignment(content, "persistent", ToCfgBool(model.Persistent));
         content = ReplaceCfgAssignment(content, "BattlEye", ToCfgBool(model.BattleEye));
         content = ReplaceCfgAssignment(content, "verifySignatures", model.VerifySignatures.ToString());
         content = ReplaceCfgAssignment(content, "allowedFilePatching", model.AllowedFilePatching.ToString());
+        content = ReplaceCfgAssignment(content, "kickDuplicate", ToCfgBool(model.KickDuplicate));
+        content = ReplaceCfgAssignment(content, "loopback", ToCfgBool(model.Loopback));
+        content = ReplaceCfgAssignment(content, "upnp", ToCfgBool(model.Upnp));
+        content = ReplaceCfgAssignment(content, "drawingInMap", ToCfgBool(model.DrawingInMap));
+        content = ReplaceCfgAssignment(content, "disableRemoteSensors", ToCfgBool(model.DisableRemoteSensors));
+        content = ReplaceCfgAssignment(content, "netlog", ToCfgBool(model.Netlog));
+        content = ReplaceCfgAssignment(content, "statisticsEnabled", ToCfgBool(model.StatisticsEnabled));
         content = ReplaceCfgAssignment(content, "voteMissionPlayers", model.VoteMissionPlayers.ToString());
         content = ReplaceCfgAssignment(content, "voteThreshold", model.VoteThreshold.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        content = ReplaceCfgAssignment(content, "votingTimeOut", model.VotingTimeout.ToString());
+        content = ReplaceCfgAssignment(content, "roleTimeOut", model.RoleTimeout.ToString());
+        content = ReplaceCfgAssignment(content, "briefingTimeOut", model.BriefingTimeout.ToString());
+        content = ReplaceCfgAssignment(content, "debriefingTimeOut", model.DebriefingTimeout.ToString());
+        content = ReplaceCfgAssignment(content, "lobbyIdleTimeout", model.LobbyIdleTimeout.ToString());
         content = ReplaceCfgAssignment(content, "disableVoN", ToCfgBool(!model.VonEnabled));
         content = ReplaceCfgAssignment(content, "vonCodecQuality", model.VonCodecQuality.ToString());
         content = ReplaceCfgArray(content, "motd", [model.MotdText]);
         content = ReplaceCfgAssignment(content, "motdInterval", model.MotdInterval.ToString());
+        content = ReplaceCsvArray(content, "missionWhitelist", model.MissionWhitelistCsv);
+        content = ReplaceCsvArray(content, "admins", model.AdminsCsv);
+        content = ReplaceCsvArray(content, "headlessClients", model.HeadlessClientsCsv);
+        content = ReplaceCsvArray(content, "localClient", model.LocalClientsCsv);
+        content = ReplaceOptionalCfgInt(content, "maxPing", model.MaxPing);
+        content = ReplaceOptionalCfgInt(content, "maxDesync", model.MaxDesync);
+        content = ReplaceOptionalCfgInt(content, "maxPacketLoss", model.MaxPacketLoss);
+        content = ReplaceCfgAssignment(content, "disconnectTimeout", model.DisconnectTimeout.ToString());
+        content = ReplaceCsvArray(content, "allowedLoadFileExtensions", model.AllowedLoadFileExtensionsCsv);
+        content = ReplaceCsvArray(content, "allowedPreprocessFileExtensions", model.AllowedPreprocessFileExtensionsCsv);
+        content = ReplaceCsvArray(content, "allowedHTMLLoadExtensions", model.AllowedHtmlLoadExtensionsCsv);
+        content = ReplaceCsvArray(content, "allowedHTMLLoadURIs", model.AllowedHtmlLoadUrisCsv);
+        content = ReplaceCsvArray(content, "filePatchingExceptions", model.FilePatchingExceptionsCsv);
         if (!string.IsNullOrWhiteSpace(model.Difficulty))
         {
             content = ReplaceCfgAssignment(content, "difficulty", QuoteCfg(model.Difficulty));
@@ -610,6 +679,24 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
             ? Regex.Replace(content, pattern, replacement, RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.IgnoreCase)
             : replacement + Environment.NewLine + content;
     }
+
+    private static string ReplaceCsvArray(string content, string key, string csv)
+    {
+        var values = csv
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (values.Length == 0)
+        {
+            return content;
+        }
+
+        return ReplaceCfgArray(content, key, values);
+    }
+
+    private static string ReplaceOptionalCfgInt(string content, string key, int value) =>
+        value <= 0 ? content : ReplaceCfgAssignment(content, key, value.ToString());
 
     private static string ReplaceMissionTemplate(string content, string missionTemplate)
     {

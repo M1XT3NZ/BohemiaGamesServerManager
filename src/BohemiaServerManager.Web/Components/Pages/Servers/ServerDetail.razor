@@ -439,24 +439,78 @@ else
                                 }
                                 else
                                 {
-                                    <MudGrid Class="mt-3">
-                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.ServerName" Label="Server name" Variant="Variant.Outlined" /></MudItem>
-                                        <MudItem xs="12" md="6"><MudNumericField @bind-Value="_arma3Configuration.MaxPlayers" Label="Maximum players" Min="1" Max="256" Variant="Variant.Outlined" /></MudItem>
-                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.Password" Label="Server password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
-                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.AdminPassword" Label="Admin password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
-                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.MissionTemplate" Label="Mission template" Variant="Variant.Outlined" /></MudItem>
-                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.Difficulty" Label="Difficulty" Variant="Variant.Outlined" /></MudItem>
-                                        <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.Persistent" Color="Color.Primary" Label="Persistent battlefield" /></MudItem>
-                                        <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.BattleEye" Color="Color.Primary" Label="BattlEye" /></MudItem>
-                                        <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.VonEnabled" Color="Color.Primary" Label="Voice enabled" /></MudItem>
-                                        <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.VerifySignatures" Label="Verify signatures" Min="0" Max="3" Variant="Variant.Outlined" /></MudItem>
-                                        <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.AllowedFilePatching" Label="File patching" Min="0" Max="2" Variant="Variant.Outlined" /></MudItem>
-                                        <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.VoteMissionPlayers" Label="Vote mission players" Min="0" Max="64" Variant="Variant.Outlined" /></MudItem>
-                                        <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.VoteThreshold" Label="Vote threshold" Min="0" Max="1" Variant="Variant.Outlined" /></MudItem>
-                                        <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.VonCodecQuality" Label="Voice quality" Min="1" Max="30" Variant="Variant.Outlined" /></MudItem>
-                                        <MudItem xs="12" md="8"><MudTextField @bind-Value="_arma3Configuration.MotdText" Label="Message of the day" Variant="Variant.Outlined" /></MudItem>
-                                        <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.MotdInterval" Label="MOTD interval" Min="1" Max="3600" Variant="Variant.Outlined" /></MudItem>
-                                    </MudGrid>
+                                    <MudExpansionPanels Class="mt-3" MultiExpansion="true" Elevation="0">
+                                        <MudExpansionPanel Text="Basic Server">
+                                            <MudGrid>
+                                                <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.ServerName" Label="Server name" HelperText="Shown in the multiplayer server browser." Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="6"><MudNumericField @bind-Value="_arma3Configuration.MaxPlayers" Label="Maximum players" HelperText="Highest number of connected players." Min="1" Max="256" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.Password" Label="Join password" HelperText="Leave empty for a public join." InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.AdminPassword" Label="Admin password" HelperText="Used for in-game admin login." InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.ServerCommandPassword" Label="Server command password" HelperText="Password for server command access. Leave empty if unused." InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.Difficulty" Label="Difficulty" HelperText="Example: Recruit, Regular, Veteran, Custom." Variant="Variant.Outlined" /></MudItem>
+                                            </MudGrid>
+                                        </MudExpansionPanel>
+                                        <MudExpansionPanel Text="Security And Access">
+                                            <MudGrid>
+                                                <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.BattleEye" Color="Color.Primary" Label="BattlEye" /></MudItem>
+                                                <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.KickDuplicate" Color="Color.Primary" Label="Kick duplicate IDs" /></MudItem>
+                                                <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.Persistent" Color="Color.Primary" Label="Persistent battlefield" /></MudItem>
+                                                <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.VerifySignatures" Label="Verify signatures" HelperText="2 is the normal secure setting." Min="0" Max="3" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.AllowedFilePatching" Label="File patching" HelperText="0 blocks file patching for clients." Min="0" Max="2" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.DisableRemoteSensors" Color="Color.Primary" Label="Disable remote sensors" /></MudItem>
+                                                <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.AdminsCsv" Label="Admin Steam IDs" HelperText="Comma-separated Steam IDs allowed to admin without password." Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.FilePatchingExceptionsCsv" Label="File patching exceptions" HelperText="Comma-separated Steam IDs exempted from file patching restrictions." Variant="Variant.Outlined" /></MudItem>
+                                            </MudGrid>
+                                        </MudExpansionPanel>
+                                        <MudExpansionPanel Text="Network Limits">
+                                            <MudGrid>
+                                                <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.MaxPing" Label="Max ping" HelperText="0 keeps the existing value unset." Min="0" Max="5000" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.MaxDesync" Label="Max desync" HelperText="0 keeps the existing value unset." Min="0" Max="100000" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.MaxPacketLoss" Label="Max packet loss" HelperText="0 keeps the existing value unset." Min="0" Max="100" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.DisconnectTimeout" Label="Disconnect timeout" Min="1" Max="300" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.Upnp" Color="Color.Primary" Label="UPnP" /></MudItem>
+                                                <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.Loopback" Color="Color.Primary" Label="Loopback" /></MudItem>
+                                                <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.Netlog" Color="Color.Primary" Label="Network logging" /></MudItem>
+                                            </MudGrid>
+                                        </MudExpansionPanel>
+                                        <MudExpansionPanel Text="Voting And Timeouts">
+                                            <MudGrid>
+                                                <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.VoteMissionPlayers" Label="Vote mission players" Min="0" Max="64" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.VoteThreshold" Label="Vote threshold" Min="0" Max="1" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.VotingTimeout" Label="Voting timeout" Min="0" Max="3600" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.RoleTimeout" Label="Role timeout" Min="0" Max="3600" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.BriefingTimeout" Label="Briefing timeout" Min="0" Max="3600" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.DebriefingTimeout" Label="Debriefing timeout" Min="0" Max="3600" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.LobbyIdleTimeout" Label="Lobby idle timeout" Min="0" Max="86400" Variant="Variant.Outlined" /></MudItem>
+                                            </MudGrid>
+                                        </MudExpansionPanel>
+                                        <MudExpansionPanel Text="Voice, Messages, And Visibility">
+                                            <MudGrid>
+                                                <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.VonEnabled" Color="Color.Primary" Label="Voice enabled" /></MudItem>
+                                                <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.VonCodecQuality" Label="Voice quality" Min="1" Max="30" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.DrawingInMap" Color="Color.Primary" Label="Map drawing" /></MudItem>
+                                                <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.StatisticsEnabled" Color="Color.Primary" Label="Statistics" /></MudItem>
+                                                <MudItem xs="12" md="8"><MudTextField @bind-Value="_arma3Configuration.MotdText" Label="Message of the day" Lines="2" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.MotdInterval" Label="MOTD interval" Min="1" Max="3600" Variant="Variant.Outlined" /></MudItem>
+                                            </MudGrid>
+                                        </MudExpansionPanel>
+                                        <MudExpansionPanel Text="Missions And Headless Clients">
+                                            <MudGrid>
+                                                <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.MissionTemplate" Label="Mission template" HelperText="Mission class template, for example MP_COOP_m01.Stratis." Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.MissionWhitelistCsv" Label="Mission whitelist" HelperText="Comma-separated mission names allowed in #missions." Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.HeadlessClientsCsv" Label="Headless client IPs" HelperText="Comma-separated IP addresses." Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.LocalClientsCsv" Label="Local client IPs" HelperText="Comma-separated IP addresses trusted as local clients." Variant="Variant.Outlined" /></MudItem>
+                                            </MudGrid>
+                                        </MudExpansionPanel>
+                                        <MudExpansionPanel Text="File Access Rules">
+                                            <MudGrid>
+                                                <MudItem xs="12"><MudTextField @bind-Value="_arma3Configuration.AllowedLoadFileExtensionsCsv" Label="Allowed loadFile extensions" HelperText="Comma-separated extensions without dots." Lines="2" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12"><MudTextField @bind-Value="_arma3Configuration.AllowedPreprocessFileExtensionsCsv" Label="Allowed preprocessFile extensions" HelperText="Comma-separated extensions without dots." Lines="2" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.AllowedHtmlLoadExtensionsCsv" Label="Allowed HTML extensions" HelperText="Comma-separated extensions without dots." Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.AllowedHtmlLoadUrisCsv" Label="Allowed HTML URIs" HelperText="Comma-separated URI prefixes." Variant="Variant.Outlined" /></MudItem>
+                                            </MudGrid>
+                                        </MudExpansionPanel>
+                                    </MudExpansionPanels>
                                 }
                                 <MudStack Row AlignItems="AlignItems.Center" Class="mt-3">
                                     <MudAlert Severity="Severity.Info" Dense="true">Form saves update the configuration file and create a revision before overwriting it.</MudAlert>
@@ -1814,57 +1868,135 @@ else
         public string ServerName { get; set; } = "";
         public string? Password { get; set; }
         public string? AdminPassword { get; set; }
+        public string? ServerCommandPassword { get; set; }
         public int MaxPlayers { get; set; } = 32;
         public bool Persistent { get; set; } = true;
         public bool BattleEye { get; set; } = true;
         public int VerifySignatures { get; set; } = 2;
         public int AllowedFilePatching { get; set; }
+        public bool KickDuplicate { get; set; } = true;
+        public bool Loopback { get; set; }
+        public bool Upnp { get; set; }
+        public bool DrawingInMap { get; set; } = true;
+        public bool DisableRemoteSensors { get; set; }
+        public bool Netlog { get; set; }
+        public bool StatisticsEnabled { get; set; } = true;
         public int VoteMissionPlayers { get; set; } = 1;
         public double VoteThreshold { get; set; } = 0.33;
+        public int VotingTimeout { get; set; } = 60;
+        public int RoleTimeout { get; set; } = 90;
+        public int BriefingTimeout { get; set; } = 60;
+        public int DebriefingTimeout { get; set; } = 45;
+        public int LobbyIdleTimeout { get; set; } = 300;
         public bool VonEnabled { get; set; } = true;
         public int VonCodecQuality { get; set; } = 20;
         public string MotdText { get; set; } = "";
         public int MotdInterval { get; set; } = 5;
         public string Difficulty { get; set; } = "";
         public string MissionTemplate { get; set; } = "";
+        public string MissionWhitelistCsv { get; set; } = "";
+        public string AdminsCsv { get; set; } = "";
+        public string HeadlessClientsCsv { get; set; } = "";
+        public string LocalClientsCsv { get; set; } = "";
+        public int MaxPing { get; set; }
+        public int MaxDesync { get; set; }
+        public int MaxPacketLoss { get; set; }
+        public int DisconnectTimeout { get; set; } = 5;
+        public string AllowedLoadFileExtensionsCsv { get; set; } = "";
+        public string AllowedPreprocessFileExtensionsCsv { get; set; } = "";
+        public string AllowedHtmlLoadExtensionsCsv { get; set; } = "";
+        public string AllowedHtmlLoadUrisCsv { get; set; } = "";
+        public string FilePatchingExceptionsCsv { get; set; } = "";
 
         public static Arma3ConfigurationEditModel From(Arma3ConfigurationModel model) => new()
         {
             ServerName = model.ServerName,
             Password = model.Password,
             AdminPassword = model.AdminPassword,
+            ServerCommandPassword = model.ServerCommandPassword,
             MaxPlayers = model.MaxPlayers,
             Persistent = model.Persistent,
             BattleEye = model.BattleEye,
             VerifySignatures = model.VerifySignatures,
             AllowedFilePatching = model.AllowedFilePatching,
+            KickDuplicate = model.KickDuplicate,
+            Loopback = model.Loopback,
+            Upnp = model.Upnp,
+            DrawingInMap = model.DrawingInMap,
+            DisableRemoteSensors = model.DisableRemoteSensors,
+            Netlog = model.Netlog,
+            StatisticsEnabled = model.StatisticsEnabled,
             VoteMissionPlayers = model.VoteMissionPlayers,
             VoteThreshold = model.VoteThreshold,
+            VotingTimeout = model.VotingTimeout,
+            RoleTimeout = model.RoleTimeout,
+            BriefingTimeout = model.BriefingTimeout,
+            DebriefingTimeout = model.DebriefingTimeout,
+            LobbyIdleTimeout = model.LobbyIdleTimeout,
             VonEnabled = model.VonEnabled,
             VonCodecQuality = model.VonCodecQuality,
             MotdText = model.MotdText,
             MotdInterval = model.MotdInterval,
             Difficulty = model.Difficulty,
-            MissionTemplate = model.MissionTemplate
+            MissionTemplate = model.MissionTemplate,
+            MissionWhitelistCsv = model.MissionWhitelistCsv,
+            AdminsCsv = model.AdminsCsv,
+            HeadlessClientsCsv = model.HeadlessClientsCsv,
+            LocalClientsCsv = model.LocalClientsCsv,
+            MaxPing = model.MaxPing,
+            MaxDesync = model.MaxDesync,
+            MaxPacketLoss = model.MaxPacketLoss,
+            DisconnectTimeout = model.DisconnectTimeout,
+            AllowedLoadFileExtensionsCsv = model.AllowedLoadFileExtensionsCsv,
+            AllowedPreprocessFileExtensionsCsv = model.AllowedPreprocessFileExtensionsCsv,
+            AllowedHtmlLoadExtensionsCsv = model.AllowedHtmlLoadExtensionsCsv,
+            AllowedHtmlLoadUrisCsv = model.AllowedHtmlLoadUrisCsv,
+            FilePatchingExceptionsCsv = model.FilePatchingExceptionsCsv
         };
 
         public Arma3ConfigurationModel ToModel() => new(
             ServerName,
             Password,
             AdminPassword,
+            ServerCommandPassword,
             MaxPlayers,
             Persistent,
             BattleEye,
             VerifySignatures,
             AllowedFilePatching,
+            KickDuplicate,
+            Loopback,
+            Upnp,
+            DrawingInMap,
+            DisableRemoteSensors,
+            Netlog,
+            StatisticsEnabled,
             VoteMissionPlayers,
             VoteThreshold,
+            VotingTimeout,
+            RoleTimeout,
+            BriefingTimeout,
+            DebriefingTimeout,
+            LobbyIdleTimeout,
             VonEnabled,
             VonCodecQuality,
             MotdText,
             MotdInterval,
             Difficulty,
-            MissionTemplate);
+            MissionTemplate,
+            MissionWhitelistCsv,
+            AdminsCsv,
+            HeadlessClientsCsv,
+            LocalClientsCsv,
+            MaxPing,
+            MaxDesync,
+            MaxPacketLoss,
+            DisconnectTimeout,
+            AllowedLoadFileExtensionsCsv,
+            AllowedPreprocessFileExtensionsCsv,
+            AllowedHtmlLoadExtensionsCsv,
+            AllowedHtmlLoadUrisCsv,
+            FilePatchingExceptionsCsv);
     }
 
     private sealed class DayZConfigurationEditModel

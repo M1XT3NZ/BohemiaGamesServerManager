@@ -26,9 +26,22 @@ public static class DefaultConfigurationTemplateBuilder
         BattlEye = 1;
         verifySignatures = 2;
         allowedFilePatching = 0;
+        kickDuplicate = 1;
+        loopback = 0;
+        upnp = 0;
+        drawingInMap = 1;
+        disableRemoteSensors = 0;
+        netlog = 0;
+        statisticsEnabled = 1;
 
         voteMissionPlayers = 1;
         voteThreshold = 0.33;
+        votingTimeOut = 60;
+        roleTimeOut = 90;
+        briefingTimeOut = 60;
+        debriefingTimeOut = 45;
+        lobbyIdleTimeout = 300;
+
         disableVoN = 0;
         vonCodecQuality = 20;
 
@@ -36,6 +49,16 @@ public static class DefaultConfigurationTemplateBuilder
             "Welcome to {{EscapeCfg(server.Name)}}"
         };
         motdInterval = 5;
+
+        admins[] = {};
+        headlessClients[] = {};
+        localClient[] = {};
+        missionWhitelist[] = {};
+        allowedLoadFileExtensions[] = {"hpp", "sqs", "sqf", "fsm", "cpp", "paa", "txt", "xml", "inc", "ext", "sqm", "ods", "fxy", "lip", "csv", "kb", "bik", "bikb", "html", "htm", "biedi"};
+        allowedPreprocessFileExtensions[] = {"hpp", "sqs", "sqf", "fsm", "cpp", "paa", "txt", "xml", "inc", "ext", "sqm", "ods", "fxy", "lip", "csv", "kb", "bik", "bikb", "html", "htm", "biedi"};
+        allowedHTMLLoadExtensions[] = {"htm", "html", "xml", "txt"};
+        allowedHTMLLoadURIs[] = {};
+        filePatchingExceptions[] = {};
 
         class Missions
         {

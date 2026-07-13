@@ -74,6 +74,7 @@ Recently completed work includes:
 - Update-available mod state without starting SteamCMD downloads.
 - Detailed game-specific configuration form editors for Arma 3, DayZ, DayZ Experimental, and Arma Reforger.
 - Game-aware configuration save/load path that preserves raw unknown settings where possible.
+- Expanded Arma 3 server.cfg form editor with grouped security, network, voting, voice, mission, headless client, and file access settings.
 
 ## Phase 1 Remaining
 
@@ -104,7 +105,6 @@ Recently completed work includes:
 ## Phase 3 Remaining
 
 - Strongly typed forms for:
-  - Arma 3 basic configuration beyond the current server form
   - Arma 3 difficulty settings
   - Arma 3 full mission rotation
   - DayZ profile and economy paths

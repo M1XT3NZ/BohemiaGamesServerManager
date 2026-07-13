@@ -676,22 +676,48 @@ public sealed class ServerPipelineTests
             var result = await service.SaveGameFormAsync(serverId, new GameConfigurationFormModel(
                 GameKind.Arma3,
                 new Arma3ConfigurationModel(
-                    "Changed Arma",
-                    "join",
-                    "admin",
-                    80,
+                    ServerName: "Changed Arma",
+                    Password: "join",
+                    AdminPassword: "admin",
+                    ServerCommandPassword: "command",
+                    MaxPlayers: 80,
                     Persistent: false,
                     BattleEye: true,
                     VerifySignatures: 2,
                     AllowedFilePatching: 1,
+                    KickDuplicate: true,
+                    Loopback: false,
+                    Upnp: false,
+                    DrawingInMap: true,
+                    DisableRemoteSensors: true,
+                    Netlog: true,
+                    StatisticsEnabled: false,
                     VoteMissionPlayers: 2,
                     VoteThreshold: 0.5,
+                    VotingTimeout: 70,
+                    RoleTimeout: 80,
+                    BriefingTimeout: 90,
+                    DebriefingTimeout: 100,
+                    LobbyIdleTimeout: 110,
                     VonEnabled: false,
                     VonCodecQuality: 15,
                     MotdText: "Read the rules",
                     MotdInterval: 10,
                     Difficulty: "custom",
-                    MissionTemplate: "Altis"),
+                    MissionTemplate: "Altis",
+                    MissionWhitelistCsv: "Altis, Stratis",
+                    AdminsCsv: "76561198000000000",
+                    HeadlessClientsCsv: "127.0.0.1",
+                    LocalClientsCsv: "127.0.0.1",
+                    MaxPing: 250,
+                    MaxDesync: 150,
+                    MaxPacketLoss: 20,
+                    DisconnectTimeout: 30,
+                    AllowedLoadFileExtensionsCsv: "sqf, txt",
+                    AllowedPreprocessFileExtensionsCsv: "sqf, hpp",
+                    AllowedHtmlLoadExtensionsCsv: "html, htm",
+                    AllowedHtmlLoadUrisCsv: "https://example.test",
+                    FilePatchingExceptionsCsv: "76561198000000000"),
                 null,
                 null), "test-user", CancellationToken.None);
 
@@ -700,12 +726,20 @@ public sealed class ServerPipelineTests
             content.Should().Contain("hostname = \"Changed Arma\";");
             content.Should().Contain("persistent = 0;");
             content.Should().Contain("allowedFilePatching = 1;");
+            content.Should().Contain("serverCommandPassword = \"command\";");
+            content.Should().Contain("kickDuplicate = 1;");
+            content.Should().Contain("disableRemoteSensors = 1;");
+            content.Should().Contain("statisticsEnabled = 0;");
+            content.Should().Contain("maxPing = 250;");
+            content.Should().Contain("allowedLoadFileExtensions[]");
             content.Should().Contain("disableVoN = 1;");
             content.Should().Contain("difficulty = \"custom\";");
             content.Should().Contain("Read the rules");
             var form = await service.ReadGameFormAsync(serverId, CancellationToken.None);
             form.Arma3!.ServerName.Should().Be("Changed Arma");
             form.Arma3.VonEnabled.Should().BeFalse();
+            form.Arma3.AdminsCsv.Should().Contain("76561198000000000");
+            form.Arma3.MissionWhitelistCsv.Should().Contain("Stratis");
         }
         finally
         {
