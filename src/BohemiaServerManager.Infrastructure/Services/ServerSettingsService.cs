@@ -105,6 +105,75 @@ public sealed class ServerSettingsService(
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task UseGlobalSteamCmdDirectoryAsync(Guid serverId, string globalSteamCmdDirectory, string? userId, CancellationToken cancellationToken)
+    {
+        var server = await dbContext.GameServers.FirstOrDefaultAsync(x => x.Id == serverId, cancellationToken)
+            ?? throw new InvalidOperationException("Server was not found.");
+
+        if (server.RuntimeState is ServerRuntimeState.Starting or ServerRuntimeState.Stopping or ServerRuntimeState.Updating)
+        {
+            throw new InvalidOperationException("SteamCMD folder cannot be changed while an operation is running.");
+        }
+
+        var fullPath = Path.GetFullPath(globalSteamCmdDirectory);
+        Directory.CreateDirectory(fullPath);
+        if (string.Equals(Path.GetFullPath(server.SteamCmdDirectory), fullPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var previousPath = server.SteamCmdDirectory;
+        server.SteamCmdDirectory = fullPath;
+        dbContext.ServerEvents.Add(new ServerEvent
+        {
+            GameServerId = server.Id,
+            EventType = "SteamCmdDirectoryChanged",
+            Severity = "Information",
+            Message = $"SteamCMD folder changed from {previousPath} to {fullPath}."
+        });
+        await auditWriter.WriteAsync(userId, "UseGlobalSteamCmdDirectory", server.Name, "Succeeded", cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<int> UseGlobalSteamCmdDirectoryForAllAsync(string globalSteamCmdDirectory, string? userId, CancellationToken cancellationToken)
+    {
+        var fullPath = Path.GetFullPath(globalSteamCmdDirectory);
+        Directory.CreateDirectory(fullPath);
+        var servers = await dbContext.GameServers
+            .Where(x => x.RuntimeState != ServerRuntimeState.Starting
+                && x.RuntimeState != ServerRuntimeState.Stopping
+                && x.RuntimeState != ServerRuntimeState.Updating)
+            .ToListAsync(cancellationToken);
+
+        var changed = 0;
+        foreach (var server in servers)
+        {
+            if (string.Equals(Path.GetFullPath(server.SteamCmdDirectory), fullPath, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var previousPath = server.SteamCmdDirectory;
+            server.SteamCmdDirectory = fullPath;
+            dbContext.ServerEvents.Add(new ServerEvent
+            {
+                GameServerId = server.Id,
+                EventType = "SteamCmdDirectoryChanged",
+                Severity = "Information",
+                Message = $"SteamCMD folder changed from {previousPath} to {fullPath}."
+            });
+            changed++;
+        }
+
+        if (changed > 0)
+        {
+            await auditWriter.WriteAsync(userId, "UseGlobalSteamCmdDirectoryForAll", "Servers", $"Updated {changed} server(s)", cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        return changed;
+    }
+
     private static void EnsureDirectory(string path, bool createMissing, string label)
     {
         if (Directory.Exists(path))

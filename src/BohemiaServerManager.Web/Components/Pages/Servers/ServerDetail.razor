@@ -8,6 +8,7 @@
 @inject ServerConfigurationService ConfigurationService
 @inject ServerReadinessService ReadinessService
 @inject ServerSettingsService SettingsService
+@inject ApplicationSettingsService AppSettings
 @inject ServerModService ModService
 @inject ISteamCredentialStore SteamCredentialStore
 @inject ISnackbar Snackbar
@@ -327,6 +328,20 @@ else
                         <MudDivider />
                         <MudText Typo="Typo.subtitle2">Paths</MudText>
                         <MudSwitch @bind-Value="_settings.CreateMissingDirectories" Color="Color.Primary" Label="Create missing folders on save" />
+                        @if (!UsesGlobalSteamCmd)
+                        {
+                            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+                                <MudStack Row AlignItems="AlignItems.Center">
+                                    <MudText Typo="Typo.body2">This server uses a different SteamCMD folder than the global setting. Steam login cache may not be shared.</MudText>
+                                    <MudSpacer />
+                                    <MudButton Variant="Variant.Filled" Color="Color.Warning" Size="Size.Small" Disabled="@IsBusy" StartIcon="@Icons.Material.Filled.FolderShared" OnClick="UseGlobalSteamCmdDirectoryAsync">Use Global Folder</MudButton>
+                                </MudStack>
+                            </MudAlert>
+                        }
+                        else
+                        {
+                            <MudAlert Severity="Severity.Success" Variant="Variant.Outlined">This server uses the global SteamCMD folder.</MudAlert>
+                        }
                         <MudGrid>
                             <MudItem xs="12" md="6"><PathField Label="Installation directory" @bind-Value="_settings.InstallationDirectory" /></MudItem>
                             <MudItem xs="12" md="6"><PathField Label="SteamCMD directory" @bind-Value="_settings.SteamCmdDirectory" /></MudItem>
@@ -523,6 +538,7 @@ else
     private bool _newModClientSide = true;
     private bool _updatingMods;
     private ServerMetric? _latestMetric;
+    private string _globalSteamCmdDirectory = "";
 
     private string ConfigurationPath => _server is null ? "" : Path.Combine(_server.ConfigurationDirectory, _server.ConfigurationFileName);
     private bool IsBusy => _server?.RuntimeState is ServerRuntimeState.Starting or ServerRuntimeState.Stopping or ServerRuntimeState.Updating;
@@ -534,6 +550,9 @@ else
     private bool IsReforger => _server?.GameDefinition?.Kind == GameKind.ArmaReforger;
     private bool SupportsConfigQueryPort => _server?.GameDefinition?.Kind is GameKind.ArmaReforger or GameKind.DayZ or GameKind.DayZExperimental;
     private bool HasFailedMods => _modPreset?.Entries.Any(x => x.UpdateState == WorkshopModUpdateState.Failed) == true;
+    private bool UsesGlobalSteamCmd => _server is not null
+        && !string.IsNullOrWhiteSpace(_globalSteamCmdDirectory)
+        && string.Equals(Path.GetFullPath(_server.SteamCmdDirectory), Path.GetFullPath(_globalSteamCmdDirectory), StringComparison.OrdinalIgnoreCase);
 
     private IEnumerable<SteamCmdOutput> FilteredConsole =>
         string.IsNullOrWhiteSpace(_filter)
@@ -566,6 +585,7 @@ else
         _latestMetric = _server.Metrics.OrderByDescending(x => x.ObservedAt).FirstOrDefault();
         var provider = Providers.GetProvider(_server.GameDefinition!.Kind);
         _launchPreview = provider.BuildCommandPreview(_server, _server.LaunchParameters.OrderBy(x => x.SortOrder).ToArray(), OperatingSystem.IsWindows());
+        _globalSteamCmdDirectory = await AppSettings.GetSteamCmdDirectoryAsync(CancellationToken.None);
         await LoadHistoryAsync();
         await LoadConfigurationAsync();
         await LoadReadinessAsync();
@@ -792,6 +812,20 @@ else
         catch (Exception ex)
         {
             _settingsError = ex.Message;
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task UseGlobalSteamCmdDirectoryAsync()
+    {
+        try
+        {
+            await SettingsService.UseGlobalSteamCmdDirectoryAsync(Id, _globalSteamCmdDirectory, null, CancellationToken.None);
+            Snackbar.Add("Server now uses the global SteamCMD folder.", Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
             Snackbar.Add(ex.Message, Severity.Error);
         }
     }

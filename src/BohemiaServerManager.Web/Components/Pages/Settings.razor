@@ -4,6 +4,8 @@
 @inject ISteamCredentialStore SteamCredentialStore
 @inject ISteamCmdService SteamCmd
 @inject ApplicationSettingsService AppSettings
+@inject ServerSettingsService ServerSettings
+@inject ApplicationDbContext DbContext
 @inject ISnackbar Snackbar
 
 <PageTitle>Settings</PageTitle>
@@ -33,6 +35,16 @@
                 <MudAlert Severity="Severity.Info">Leave the password blank to keep the currently stored password.</MudAlert>
             }
             <MudAlert Severity="Severity.Warning">These credentials are global and used for SteamCMD server updates, installs, and Workshop downloads. Passwords and Steam Guard codes are stored protected and are not written to normal logs. After a successful login test, updates use the cached SteamCMD session for this folder.</MudAlert>
+            @if (_serversUsingDifferentSteamCmd > 0)
+            {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+                    <MudStack Row AlignItems="AlignItems.Center">
+                        <MudText Typo="Typo.body2">@_serversUsingDifferentSteamCmd server(s) use a different SteamCMD folder and may not share the cached login.</MudText>
+                        <MudSpacer />
+                        <MudButton Variant="Variant.Filled" Color="Color.Warning" Size="Size.Small" StartIcon="@Icons.Material.Filled.FolderShared" OnClick="UseGlobalSteamCmdForAllAsync">Move All to Global Folder</MudButton>
+                    </MudStack>
+                </MudAlert>
+            }
             <MudStack Row AlignItems="AlignItems.Center">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="@_testingSteamLogin">Save SteamCMD Settings</MudButton>
                 <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.VerifiedUser" OnClick="TestSteamLoginAsync" Disabled="@(_testingSteamLogin || _useAnonymousSteamLogin)">Save and Test Login</MudButton>
@@ -84,6 +96,7 @@
     private bool _testingSteamLogin;
     private DateTimeOffset? _sessionValidatedAt;
     private string? _sessionDirectory;
+    private int _serversUsingDifferentSteamCmd;
     private List<SteamCmdOutput> _steamTestLines = [];
 
     private string SteamLoginStatus => _useAnonymousSteamLogin ? "Anonymous" : _steamLoginName;
@@ -100,6 +113,7 @@
         _serverRoot = await AppSettings.GetServerRootAsync(CancellationToken.None);
         _steamCmdDirectory = await AppSettings.GetSteamCmdDirectoryAsync(CancellationToken.None);
         await LoadSteamSessionStatusAsync();
+        await LoadSteamCmdMismatchCountAsync();
     }
 
     private async Task SaveAsync()
@@ -123,6 +137,7 @@
             _steamPassword = null;
             _steamGuardCode = null;
             await ReloadCredentialStatusAsync();
+            await LoadSteamCmdMismatchCountAsync();
             Snackbar.Add("SteamCMD settings saved.", Severity.Success);
         }
         catch (Exception ex)
@@ -139,6 +154,7 @@
             await AppSettings.SetSteamCmdDirectoryAsync(_steamCmdDirectory, CancellationToken.None);
             _serverRoot = await AppSettings.GetServerRootAsync(CancellationToken.None);
             _steamCmdDirectory = await AppSettings.GetSteamCmdDirectoryAsync(CancellationToken.None);
+            await LoadSteamCmdMismatchCountAsync();
             Snackbar.Add("Storage settings saved.", Severity.Success);
         }
         catch (Exception ex)
@@ -227,6 +243,29 @@
             && !string.Equals(Path.GetFullPath(_sessionDirectory), Path.GetFullPath(_steamCmdDirectory), StringComparison.OrdinalIgnoreCase))
         {
             _sessionValidatedAt = null;
+        }
+    }
+
+    private async Task LoadSteamCmdMismatchCountAsync()
+    {
+        var servers = await DbContext.GameServers.AsNoTracking().Select(x => x.SteamCmdDirectory).ToListAsync();
+        var globalPath = Path.GetFullPath(_steamCmdDirectory);
+        _serversUsingDifferentSteamCmd = servers.Count(x => !string.Equals(Path.GetFullPath(x), globalPath, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task UseGlobalSteamCmdForAllAsync()
+    {
+        try
+        {
+            await AppSettings.SetSteamCmdDirectoryAsync(_steamCmdDirectory, CancellationToken.None);
+            _steamCmdDirectory = await AppSettings.GetSteamCmdDirectoryAsync(CancellationToken.None);
+            var changed = await ServerSettings.UseGlobalSteamCmdDirectoryForAllAsync(_steamCmdDirectory, null, CancellationToken.None);
+            await LoadSteamCmdMismatchCountAsync();
+            Snackbar.Add(changed == 0 ? "All idle servers already use the global SteamCMD folder." : $"Updated {changed} server(s).", changed == 0 ? Severity.Info : Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
         }
     }
 }

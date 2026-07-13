@@ -650,6 +650,71 @@ public sealed class ServerPipelineTests
     }
 
     [Fact]
+    public async Task ServerSettingsService_moves_server_to_global_steamcmd_without_deleting_old_folder()
+    {
+        var root = CreateTempRoot();
+        var globalRoot = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var server = await db.GameServers.SingleAsync(x => x.Id == serverId);
+            var oldSteamCmd = server.SteamCmdDirectory;
+            Directory.Exists(oldSteamCmd).Should().BeTrue();
+            var globalSteamCmd = Path.Combine(globalRoot, "steamcmd");
+            var service = new ServerSettingsService(db, new ServerSettingsUpdateRequestValidator(), new AuditWriter(db));
+
+            await service.UseGlobalSteamCmdDirectoryAsync(serverId, globalSteamCmd, "test-user", CancellationToken.None);
+
+            server = await db.GameServers.SingleAsync(x => x.Id == serverId);
+            server.SteamCmdDirectory.Should().Be(Path.GetFullPath(globalSteamCmd));
+            Directory.Exists(oldSteamCmd).Should().BeTrue();
+            Directory.Exists(globalSteamCmd).Should().BeTrue();
+            (await db.ServerEvents.AnyAsync(x => x.GameServerId == serverId && x.EventType == "SteamCmdDirectoryChanged")).Should().BeTrue();
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+            DeleteTempRoot(globalRoot);
+        }
+    }
+
+    [Fact]
+    public async Task ServerSettingsService_moves_all_idle_servers_to_global_steamcmd()
+    {
+        var root = CreateTempRoot();
+        var secondRoot = CreateTempRoot();
+        var globalRoot = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var firstId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "First server"), CancellationToken.None);
+            var secondId = await provisioning.CreateAsync(CreateRequest(secondRoot, GameKind.DayZ, ReleaseBranch.Stable, "Second server", port: 2402, queryPort: 2403, rconPort: 2404), CancellationToken.None);
+            var globalSteamCmd = Path.Combine(globalRoot, "steamcmd");
+            var service = new ServerSettingsService(db, new ServerSettingsUpdateRequestValidator(), new AuditWriter(db));
+
+            var changed = await service.UseGlobalSteamCmdDirectoryForAllAsync(globalSteamCmd, "test-user", CancellationToken.None);
+
+            changed.Should().Be(2);
+            var servers = await db.GameServers.Where(x => x.Id == firstId || x.Id == secondId).ToListAsync();
+            servers.Should().OnlyContain(x => x.SteamCmdDirectory == Path.GetFullPath(globalSteamCmd));
+            Directory.Exists(globalSteamCmd).Should().BeTrue();
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+            DeleteTempRoot(secondRoot);
+            DeleteTempRoot(globalRoot);
+        }
+    }
+
+    [Fact]
     public async Task ServerSettingsService_rejects_port_conflicts()
     {
         var root = CreateTempRoot();
