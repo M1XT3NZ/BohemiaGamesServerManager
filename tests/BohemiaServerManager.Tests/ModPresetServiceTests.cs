@@ -32,6 +32,42 @@ public sealed class ModPresetServiceTests
     }
 
     [Fact]
+    public async Task CheckForUpdatesAsync_marks_downloaded_mod_when_remote_timestamp_is_newer()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var remoteUpdatedAt = DateTimeOffset.UtcNow;
+        var service = new ModPresetService(
+            db,
+            new FixedWorkshopFileMetadataResolver(("843425103", "CBA_A3", remoteUpdatedAt)),
+            new FixedWorkshopCollectionResolver());
+        var presetId = await service.CreateAsync(KnownIds.Arma3Definition, "Main Preset", CancellationToken.None);
+        await service.AddManyAsync(presetId, "843425103", isServerSide: false, isClientSide: true, CancellationToken.None);
+        var mod = await db.WorkshopMods.SingleAsync(x => x.WorkshopId == "843425103");
+        var localPath = Path.Combine(Path.GetTempPath(), "bsm-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(localPath);
+        try
+        {
+            mod.LocalPath = localPath;
+            mod.LastUpdatedAt = remoteUpdatedAt.AddDays(-1);
+            await db.SaveChangesAsync();
+
+            await service.CheckForUpdatesAsync(presetId, CancellationToken.None);
+
+            var detail = await service.GetAsync(presetId, CancellationToken.None);
+            detail.Entries.Should().ContainSingle(x => x.UpdateState == WorkshopModUpdateState.UpdateAvailable);
+        }
+        finally
+        {
+            if (Directory.Exists(localPath))
+            {
+                Directory.Delete(localPath, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task DuplicateAndAssignAsync_copy_entries_and_assign_to_selected_servers()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
@@ -215,18 +251,25 @@ public sealed class ModPresetServiceTests
         return server;
     }
 
-    private sealed class FixedWorkshopFileMetadataResolver(params (string Id, string Title)[] items) : IWorkshopFileMetadataResolver
+    private sealed class FixedWorkshopFileMetadataResolver(params (string Id, string Title, DateTimeOffset? UpdatedAt)[] items) : IWorkshopFileMetadataResolver
     {
+        public FixedWorkshopFileMetadataResolver(params (string Id, string Title)[] items)
+            : this(items.Select(x => (x.Id, x.Title, (DateTimeOffset?)DateTimeOffset.UtcNow)).ToArray())
+        {
+        }
+
         public Task<IReadOnlyDictionary<string, WorkshopFileMetadata>> ResolveAsync(
             IEnumerable<string> workshopIds,
             CancellationToken cancellationToken)
         {
-            var configured = items.ToDictionary(x => x.Id, x => x.Title, StringComparer.Ordinal);
+            var configured = items.ToDictionary(x => x.Id, x => x, StringComparer.Ordinal);
             var metadata = workshopIds
                 .Distinct(StringComparer.Ordinal)
                 .ToDictionary(
                     x => x,
-                    x => new WorkshopFileMetadata(x, configured.GetValueOrDefault(x, $"Resolved {x}"), 1000, DateTimeOffset.UtcNow),
+                    x => configured.TryGetValue(x, out var item)
+                        ? new WorkshopFileMetadata(x, item.Title, 1000, item.UpdatedAt)
+                        : new WorkshopFileMetadata(x, $"Resolved {x}", 1000, DateTimeOffset.UtcNow),
                     StringComparer.Ordinal);
             return Task.FromResult<IReadOnlyDictionary<string, WorkshopFileMetadata>>(metadata);
         }

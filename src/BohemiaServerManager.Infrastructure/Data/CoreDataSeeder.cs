@@ -6,6 +6,8 @@ namespace BohemiaServerManager.Infrastructure.Data;
 
 public static class CoreDataSeeder
 {
+    private static readonly DateTimeOffset SeedTimestamp = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
     public static async Task SeedGameDefinitionsAsync(ApplicationDbContext dbContext, CancellationToken cancellationToken = default)
     {
         foreach (var definition in GetGameDefinitions())
@@ -40,6 +42,8 @@ public static class CoreDataSeeder
         new()
         {
             Id = KnownIds.Arma3Definition,
+            CreatedAt = SeedTimestamp,
+            UpdatedAt = SeedTimestamp,
             Kind = GameKind.Arma3,
             Branch = ReleaseBranch.Stable,
             Name = "Arma 3",
@@ -54,6 +58,8 @@ public static class CoreDataSeeder
         new()
         {
             Id = KnownIds.ArmaReforgerDefinition,
+            CreatedAt = SeedTimestamp,
+            UpdatedAt = SeedTimestamp,
             Kind = GameKind.ArmaReforger,
             Branch = ReleaseBranch.Stable,
             Name = "Arma Reforger",
@@ -69,6 +75,8 @@ public static class CoreDataSeeder
         new()
         {
             Id = KnownIds.DayZDefinition,
+            CreatedAt = SeedTimestamp,
+            UpdatedAt = SeedTimestamp,
             Kind = GameKind.DayZ,
             Branch = ReleaseBranch.Stable,
             Name = "DayZ",
@@ -83,6 +91,8 @@ public static class CoreDataSeeder
         new()
         {
             Id = KnownIds.DayZExperimentalDefinition,
+            CreatedAt = SeedTimestamp,
+            UpdatedAt = SeedTimestamp,
             Kind = GameKind.DayZExperimental,
             Branch = ReleaseBranch.Experimental,
             Name = "DayZ Experimental",

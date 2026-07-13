@@ -240,7 +240,7 @@ namespace BohemiaServerManager.Infrastructure.Data.Migrations
                         {
                             Id = new Guid("20000000-0000-0000-0000-000000000001"),
                             Branch = 1,
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 7, 13, 9, 31, 3, 604, DateTimeKind.Unspecified).AddTicks(8165), new TimeSpan(0, 0, 0, 0, 0)),
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             DefaultConfigurationFile = "server.cfg",
                             DefaultProfileDirectory = "profiles",
                             DefaultServerArgumentsJson = "[]",
@@ -251,7 +251,7 @@ namespace BohemiaServerManager.Infrastructure.Data.Migrations
                             SteamWorkshopAppId = 107410,
                             SupportsAnonymousSteamLogin = true,
                             SupportsWorkshopMods = true,
-                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 7, 13, 9, 31, 3, 604, DateTimeKind.Unspecified).AddTicks(8168), new TimeSpan(0, 0, 0, 0, 0)),
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             UsesReforgerAddons = false,
                             WindowsExecutable = "arma3server_x64.exe"
                         },
@@ -259,7 +259,7 @@ namespace BohemiaServerManager.Infrastructure.Data.Migrations
                         {
                             Id = new Guid("20000000-0000-0000-0000-000000000002"),
                             Branch = 1,
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 7, 13, 9, 31, 3, 605, DateTimeKind.Unspecified).AddTicks(636), new TimeSpan(0, 0, 0, 0, 0)),
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             DefaultConfigurationFile = "server.json",
                             DefaultProfileDirectory = "profile",
                             DefaultServerArgumentsJson = "[]",
@@ -270,7 +270,7 @@ namespace BohemiaServerManager.Infrastructure.Data.Migrations
                             SteamWorkshopAppId = 1874880,
                             SupportsAnonymousSteamLogin = true,
                             SupportsWorkshopMods = true,
-                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 7, 13, 9, 31, 3, 605, DateTimeKind.Unspecified).AddTicks(636), new TimeSpan(0, 0, 0, 0, 0)),
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             UsesReforgerAddons = true,
                             WindowsExecutable = "ArmaReforgerServer.exe"
                         },
@@ -278,7 +278,7 @@ namespace BohemiaServerManager.Infrastructure.Data.Migrations
                         {
                             Id = new Guid("20000000-0000-0000-0000-000000000003"),
                             Branch = 1,
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 7, 13, 9, 31, 3, 605, DateTimeKind.Unspecified).AddTicks(737), new TimeSpan(0, 0, 0, 0, 0)),
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             DefaultConfigurationFile = "serverDZ.cfg",
                             DefaultProfileDirectory = "profile",
                             DefaultServerArgumentsJson = "[]",
@@ -289,7 +289,7 @@ namespace BohemiaServerManager.Infrastructure.Data.Migrations
                             SteamWorkshopAppId = 221100,
                             SupportsAnonymousSteamLogin = true,
                             SupportsWorkshopMods = true,
-                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 7, 13, 9, 31, 3, 605, DateTimeKind.Unspecified).AddTicks(737), new TimeSpan(0, 0, 0, 0, 0)),
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             UsesReforgerAddons = false,
                             WindowsExecutable = "DayZServer_x64.exe"
                         },
@@ -297,7 +297,7 @@ namespace BohemiaServerManager.Infrastructure.Data.Migrations
                         {
                             Id = new Guid("20000000-0000-0000-0000-000000000004"),
                             Branch = 2,
-                            CreatedAt = new DateTimeOffset(new DateTime(2026, 7, 13, 9, 31, 3, 605, DateTimeKind.Unspecified).AddTicks(741), new TimeSpan(0, 0, 0, 0, 0)),
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             DefaultConfigurationFile = "serverDZ.cfg",
                             DefaultProfileDirectory = "profile",
                             DefaultServerArgumentsJson = "[]",
@@ -308,7 +308,7 @@ namespace BohemiaServerManager.Infrastructure.Data.Migrations
                             SteamWorkshopAppId = 1024020,
                             SupportsAnonymousSteamLogin = true,
                             SupportsWorkshopMods = true,
-                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 7, 13, 9, 31, 3, 605, DateTimeKind.Unspecified).AddTicks(741), new TimeSpan(0, 0, 0, 0, 0)),
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             UsesReforgerAddons = false,
                             WindowsExecutable = "DayZServer_x64.exe"
                         });
@@ -1093,6 +1093,9 @@ namespace BohemiaServerManager.Infrastructure.Data.Migrations
 
                     b.Property<string>("LocalPath")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("RemoteUpdatedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Title")

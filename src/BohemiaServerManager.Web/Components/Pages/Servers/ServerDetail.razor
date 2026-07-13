@@ -552,6 +552,7 @@ else
                                     <MudText Typo="Typo.h6">@(_modPreset?.PresetName ?? "Mods")</MudText>
                                     <MudSpacer />
                                     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Replay" Disabled="@(!HasFailedMods || HasRunningWorkshopUpdate)" OnClick="RetryFailedModsAsync">Retry Failed</MudButton>
+                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ManageSearch" OnClick="CheckModUpdatesAsync">Check Updates</MudButton>
                                     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.SystemUpdateAlt" Disabled="@HasRunningWorkshopUpdate" OnClick="UpdateEnabledModsAsync">Update Enabled</MudButton>
                                     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.VpnKey" OnClick="SyncModKeysAsync">Sync Keys</MudButton>
                                     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadModsAsync">Refresh</MudButton>
@@ -560,6 +561,14 @@ else
                                 {
                                     <MudProgressLinear Indeterminate="true" Color="Color.Info" />
                                 }
+                                <MudGrid>
+                                    <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Total</MudText><MudText Typo="Typo.h6">@ModCount()</MudText></MudPaper></MudItem>
+                                    <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Downloaded</MudText><MudText Typo="Typo.h6">@ModCount(WorkshopModUpdateState.Current)</MudText></MudPaper></MudItem>
+                                    <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Needs download</MudText><MudText Typo="Typo.h6">@ModCount(WorkshopModUpdateState.NotDownloaded)</MudText></MudPaper></MudItem>
+                                    <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Updates</MudText><MudText Typo="Typo.h6">@ModCount(WorkshopModUpdateState.UpdateAvailable)</MudText></MudPaper></MudItem>
+                                    <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Missing</MudText><MudText Typo="Typo.h6">@ModCount(WorkshopModUpdateState.Missing)</MudText></MudPaper></MudItem>
+                                    <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Failed</MudText><MudText Typo="Typo.h6">@ModCount(WorkshopModUpdateState.Failed)</MudText></MudPaper></MudItem>
+                                </MudGrid>
                                 <MudTable Items="@(_modPreset?.Entries ?? [])" Dense="true" Hover="true" Elevation="0">
                                     <HeaderContent>
                                         <MudTh>Enabled</MudTh>
@@ -587,7 +596,11 @@ else
                                                 </MudTooltip>
                                                 @if (context.LastUpdatedAt is not null)
                                                 {
-                                                    <MudText Typo="Typo.caption">@context.LastUpdatedAt.Value.ToLocalTime().ToString("g")</MudText>
+                                                    <MudText Typo="Typo.caption">Local: @context.LastUpdatedAt.Value.ToLocalTime().ToString("g")</MudText>
+                                                }
+                                                @if (context.RemoteUpdatedAt is not null)
+                                                {
+                                                    <MudText Typo="Typo.caption">Workshop: @context.RemoteUpdatedAt.Value.ToLocalTime().ToString("g")</MudText>
                                                 }
                                             </MudStack>
                                         </MudTd>
@@ -1515,6 +1528,20 @@ else
         }
     }
 
+    private async Task CheckModUpdatesAsync()
+    {
+        try
+        {
+            var changed = await ModService.CheckForUpdatesAsync(Id, CancellationToken.None);
+            Snackbar.Add($"Checked Workshop metadata; refreshed {changed} mod record(s).", Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
     private async Task RetryFailedModsAsync()
     {
         try
@@ -1661,6 +1688,7 @@ else
     private static Color GetModStatusColor(WorkshopModUpdateState state) => state switch
     {
         WorkshopModUpdateState.Current => Color.Success,
+        WorkshopModUpdateState.UpdateAvailable => Color.Info,
         WorkshopModUpdateState.Failed => Color.Error,
         WorkshopModUpdateState.Missing => Color.Warning,
         _ => Color.Default
@@ -1668,16 +1696,22 @@ else
 
     private static string GetModStatusText(WorkshopModUpdateState state) => state switch
     {
-        WorkshopModUpdateState.Current => "Updated",
-        WorkshopModUpdateState.Failed => "Failed",
-        WorkshopModUpdateState.Missing => "Missing",
-        _ => "Not downloaded"
+        WorkshopModUpdateState.Current => "Downloaded",
+        WorkshopModUpdateState.UpdateAvailable => "Update available",
+        WorkshopModUpdateState.Failed => "Update failed",
+        WorkshopModUpdateState.Missing => "Folder missing",
+        _ => "Needs download"
     };
 
     private static string GetModStatusTooltip(ServerModEntryModel entry) =>
         string.IsNullOrWhiteSpace(entry.LastUpdateMessage)
             ? GetModStatusText(entry.UpdateState)
             : entry.LastUpdateMessage;
+
+    private int ModCount(WorkshopModUpdateState? state = null) =>
+        state is null
+            ? _modPreset?.Entries.Count ?? 0
+            : _modPreset?.Entries.Count(x => x.UpdateState == state.Value) ?? 0;
 
     private static Color GetCollectionPreviewColor(WorkshopCollectionPreviewItemModel item) =>
         item.IsAlreadyAssigned || item.IsDuplicateInCollection ? Color.Warning : Color.Success;

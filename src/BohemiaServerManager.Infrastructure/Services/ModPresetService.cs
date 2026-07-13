@@ -460,6 +460,7 @@ public sealed class ModPresetService(
                 WorkshopId = workshopId,
                 Title = resolvedTitle,
                 InstalledSizeBytes = metadata.TryGetValue(workshopId, out var createdItem) ? createdItem.FileSizeBytes ?? 0 : 0,
+                RemoteUpdatedAt = metadata.TryGetValue(workshopId, out var createdRemoteItem) ? createdRemoteItem.UpdatedAt : null,
                 IsServerSide = isServerSide,
                 IsClientSide = isClientSide
             };
@@ -477,6 +478,7 @@ public sealed class ModPresetService(
             if (metadata.TryGetValue(workshopId, out var item))
             {
                 mod.InstalledSizeBytes = item.FileSizeBytes ?? mod.InstalledSizeBytes;
+                mod.RemoteUpdatedAt = item.UpdatedAt ?? mod.RemoteUpdatedAt;
             }
 
             mod.IsServerSide = isServerSide;
@@ -505,6 +507,19 @@ public sealed class ModPresetService(
             IsServerSide = isServerSide
         });
         return true;
+    }
+
+    public async Task<int> CheckForUpdatesAsync(Guid presetId, CancellationToken cancellationToken)
+    {
+        var preset = await dbContext.ModPresets
+            .Include(x => x.Entries)
+                .ThenInclude(x => x.WorkshopMod)
+            .FirstOrDefaultAsync(x => x.Id == presetId, cancellationToken)
+            ?? throw new InvalidOperationException("Mod preset was not found.");
+
+        return await RefreshMetadataAsync(
+            preset.Entries.Select(x => x.WorkshopMod).Where(x => x is not null).Cast<WorkshopMod>().ToArray(),
+            cancellationToken);
     }
 
     private async Task<IReadOnlyDictionary<string, WorkshopFileMetadata>> ResolveMetadataAsync(
@@ -537,10 +552,69 @@ public sealed class ModPresetService(
             entry.IsServerSide,
             mod?.IsClientSide ?? true,
             localPathExists,
-            string.IsNullOrWhiteSpace(localPath) ? WorkshopModUpdateState.NotDownloaded : localPathExists ? WorkshopModUpdateState.Current : WorkshopModUpdateState.Missing,
+            GetUpdateState(mod, localPath, localPathExists),
             mod?.LastUpdatedAt,
+            mod?.RemoteUpdatedAt,
             null,
             null);
+    }
+
+    private async Task<int> RefreshMetadataAsync(IReadOnlyList<WorkshopMod> mods, CancellationToken cancellationToken)
+    {
+        var ids = mods
+            .Select(x => x.WorkshopId)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (ids.Length == 0)
+        {
+            return 0;
+        }
+
+        var metadata = await ResolveMetadataAsync(ids, cancellationToken);
+        var changed = 0;
+        foreach (var mod in mods)
+        {
+            if (!metadata.TryGetValue(mod.WorkshopId, out var item))
+            {
+                continue;
+            }
+
+            var before = (mod.Title, mod.InstalledSizeBytes, mod.RemoteUpdatedAt);
+            if (string.IsNullOrWhiteSpace(mod.Title)
+                || string.Equals(mod.Title, mod.WorkshopId, StringComparison.Ordinal)
+                || string.Equals(mod.Title, $"Workshop {mod.WorkshopId}", StringComparison.Ordinal))
+            {
+                mod.Title = ResolveTitle(mod.WorkshopId, null, metadata);
+            }
+
+            mod.InstalledSizeBytes = item.FileSizeBytes ?? mod.InstalledSizeBytes;
+            mod.RemoteUpdatedAt = item.UpdatedAt ?? mod.RemoteUpdatedAt;
+            if (before != (mod.Title, mod.InstalledSizeBytes, mod.RemoteUpdatedAt))
+            {
+                changed++;
+            }
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return changed;
+    }
+
+    private static WorkshopModUpdateState GetUpdateState(WorkshopMod? mod, string localPath, bool localPathExists)
+    {
+        if (mod is null || string.IsNullOrWhiteSpace(localPath))
+        {
+            return WorkshopModUpdateState.NotDownloaded;
+        }
+
+        if (!localPathExists)
+        {
+            return WorkshopModUpdateState.Missing;
+        }
+
+        return mod.LastUpdatedAt is not null && mod.RemoteUpdatedAt is not null && mod.RemoteUpdatedAt.Value > mod.LastUpdatedAt.Value
+            ? WorkshopModUpdateState.UpdateAvailable
+            : WorkshopModUpdateState.Current;
     }
 
     private static string CleanName(string name)

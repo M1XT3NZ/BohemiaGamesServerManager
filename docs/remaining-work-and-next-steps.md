@@ -67,6 +67,10 @@ Recently completed work includes:
 - Backups page foundation for backup policy management and backup record review.
 - Logs page for recent server events and persisted operation output.
 - Audit log page for recorded user actions.
+- Workshop mod status summaries on server and preset pages.
+- Metadata-only Workshop update checks.
+- Remote Workshop update timestamp storage.
+- Update-available mod state without starting SteamCMD downloads.
 
 ## Phase 1 Remaining
 
@@ -74,9 +78,6 @@ Recently completed work includes:
 
 ## Phase 2 Remaining
 
-- Compare installed mods against required mods.
-- Detect outdated Workshop mods.
-- Update availability checks for mods.
 - More complete key synchronization options:
   - copy
   - symbolic link
@@ -168,25 +169,24 @@ Start Phase 2 next.
 
 Recommended order:
 
-1. Mod comparison, missing/outdated detection, and update availability checks.
-2. Complete key synchronization options.
-3. Game-specific mod polish:
+1. Complete key synchronization options.
+2. Game-specific mod polish:
    - Arma 3 headless client presets
    - Arma 3 preset import/export
    - DayZ stable/experimental handling
    - Reforger addon/scenario/dependency handling
-4. Scheduler execution worker:
+3. Scheduler execution worker:
    - hosted worker
    - time-zone-aware schedule evaluation
    - persisted execution records
    - missed-run handling after manager restart
    - operation locks to prevent collisions
-5. Restart warning flow:
+4. Restart warning flow:
    - 30, 15, 10, 5, and 1 minute warning presets
    - per-schedule warning settings
    - RCON or game-message delivery where available
-6. Scheduled update pipeline.
-7. Backup foundation:
+5. Scheduled update pipeline.
+6. Backup foundation:
    - manual backup
    - scheduled backup
    - backup before update/config changes
@@ -195,7 +195,7 @@ Recommended order:
    - verification
    - restore preview
    - selective restore
-8. Better schedule list:
+7. Better schedule list:
    - next run time
    - last run result
    - edit action

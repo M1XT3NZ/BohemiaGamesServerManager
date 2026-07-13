@@ -172,6 +172,7 @@ public sealed class ServerModService(
             cancellationToken);
         var resolvedTitle = ResolveTitle(workshopId, title, metadata);
         var resolvedSize = ResolveSize(workshopId, metadata);
+        var resolvedRemoteUpdatedAt = ResolveRemoteUpdatedAt(workshopId, metadata);
 
         if (mod is null)
         {
@@ -182,6 +183,7 @@ public sealed class ServerModService(
                 Title = resolvedTitle,
                 LocalPath = string.IsNullOrWhiteSpace(localPath) ? "" : Path.GetFullPath(localPath),
                 InstalledSizeBytes = resolvedSize ?? 0,
+                RemoteUpdatedAt = resolvedRemoteUpdatedAt,
                 IsServerSide = isServerSide,
                 IsClientSide = isClientSide
             };
@@ -196,6 +198,7 @@ public sealed class ServerModService(
 
             mod.LocalPath = string.IsNullOrWhiteSpace(localPath) ? mod.LocalPath : Path.GetFullPath(localPath);
             mod.InstalledSizeBytes = resolvedSize ?? mod.InstalledSizeBytes;
+            mod.RemoteUpdatedAt = resolvedRemoteUpdatedAt ?? mod.RemoteUpdatedAt;
             mod.IsServerSide = isServerSide;
             mod.IsClientSide = isClientSide;
         }
@@ -223,6 +226,18 @@ public sealed class ServerModService(
         });
         await dbContext.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    public async Task<int> CheckForUpdatesAsync(Guid serverId, CancellationToken cancellationToken)
+    {
+        var preset = await EnsurePresetAsync(serverId, cancellationToken);
+        var entries = await dbContext.ModPresetEntries
+            .Include(x => x.WorkshopMod)
+            .Where(x => x.ModPresetId == preset.Id)
+            .OrderBy(x => x.SortOrder)
+            .ToListAsync(cancellationToken);
+
+        return await RefreshMetadataAsync(entries.Select(x => x.WorkshopMod).Where(x => x is not null).Cast<WorkshopMod>().ToArray(), cancellationToken);
     }
 
     public async Task ToggleAsync(Guid entryId, bool enabled, CancellationToken cancellationToken)
@@ -759,6 +774,7 @@ public sealed class ServerModService(
             localPathExists,
             status.State,
             mod?.LastUpdatedAt,
+            mod?.RemoteUpdatedAt,
             status.Message,
             status.EventAt);
     }
@@ -783,6 +799,11 @@ public sealed class ServerModService(
         if (!string.IsNullOrWhiteSpace(mod.LocalPath) && !Directory.Exists(mod.LocalPath))
         {
             return (WorkshopModUpdateState.Missing, "Local mod folder is missing.", lastEvent?.CreatedAt);
+        }
+
+        if (mod.LastUpdatedAt is not null && mod.RemoteUpdatedAt is not null && mod.RemoteUpdatedAt.Value > mod.LastUpdatedAt.Value)
+        {
+            return (WorkshopModUpdateState.UpdateAvailable, "Workshop item has changed since the last successful download.", lastEvent?.CreatedAt);
         }
 
         if (mod.LastUpdatedAt is not null || (!string.IsNullOrWhiteSpace(mod.LocalPath) && Directory.Exists(mod.LocalPath)))
@@ -831,6 +852,45 @@ public sealed class ServerModService(
         }
     }
 
+    private async Task<int> RefreshMetadataAsync(IReadOnlyList<WorkshopMod> mods, CancellationToken cancellationToken)
+    {
+        var ids = mods
+            .Select(x => x.WorkshopId)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (ids.Length == 0)
+        {
+            return 0;
+        }
+
+        var metadata = await ResolveMetadataAsync(ids, cancellationToken);
+        var changed = 0;
+        foreach (var mod in mods)
+        {
+            if (!metadata.TryGetValue(mod.WorkshopId, out var item))
+            {
+                continue;
+            }
+
+            var before = (mod.Title, mod.InstalledSizeBytes, mod.RemoteUpdatedAt);
+            if (ShouldReplaceTitle(mod.Title, mod.WorkshopId, null))
+            {
+                mod.Title = ResolveTitle(mod.WorkshopId, null, metadata);
+            }
+
+            mod.InstalledSizeBytes = item.FileSizeBytes ?? mod.InstalledSizeBytes;
+            mod.RemoteUpdatedAt = item.UpdatedAt ?? mod.RemoteUpdatedAt;
+            if (before != (mod.Title, mod.InstalledSizeBytes, mod.RemoteUpdatedAt))
+            {
+                changed++;
+            }
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return changed;
+    }
+
     private static string ResolveTitle(
         string workshopId,
         string? requestedTitle,
@@ -853,6 +913,11 @@ public sealed class ServerModService(
         string workshopId,
         IReadOnlyDictionary<string, WorkshopFileMetadata>? metadata) =>
         metadata?.TryGetValue(workshopId, out var item) == true ? item.FileSizeBytes : null;
+
+    private static DateTimeOffset? ResolveRemoteUpdatedAt(
+        string workshopId,
+        IReadOnlyDictionary<string, WorkshopFileMetadata>? metadata) =>
+        metadata?.TryGetValue(workshopId, out var item) == true ? item.UpdatedAt : null;
 
     private static bool ShouldReplaceTitle(string currentTitle, string workshopId, string? requestedTitle)
     {

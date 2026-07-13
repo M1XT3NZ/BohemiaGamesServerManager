@@ -242,6 +242,7 @@ public sealed record ServerModEntryModel(
     bool LocalPathExists,
     WorkshopModUpdateState UpdateState,
     DateTimeOffset? LastUpdatedAt,
+    DateTimeOffset? RemoteUpdatedAt,
     string? LastUpdateMessage,
     DateTimeOffset? LastUpdateEventAt);
 
@@ -312,5 +313,6 @@ public enum WorkshopModUpdateState
     NotDownloaded = 0,
     Current = 1,
     Missing = 2,
-    Failed = 3
+    Failed = 3,
+    UpdateAvailable = 4
 }
