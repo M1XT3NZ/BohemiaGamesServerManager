@@ -62,6 +62,7 @@ public sealed record ServerCardModel(
     ReleaseBranch Branch,
     ServerRuntimeState RuntimeState,
     int PlayerCount,
+    int MaxPlayers,
     string? CurrentMapOrMission,
     int? ProcessId,
     double CpuPercent,
@@ -90,6 +91,13 @@ public sealed record ProcessSnapshot(
     int ThreadCount,
     DateTimeOffset? StartedAt,
     int? ExitCode);
+
+public sealed record ServerQueryResult(
+    bool Responding,
+    int? PlayerCount,
+    int? MaxPlayers,
+    string? MapOrMission,
+    string? ServerName);
 
 public sealed record SteamCmdOperationRequest(
     Guid ServerId,

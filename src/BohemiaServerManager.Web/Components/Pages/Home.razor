@@ -2,6 +2,7 @@
 @attribute [Authorize(Policy = "ViewServers")]
 @inject IDashboardService DashboardService
 @inject IServerCommandService Commands
+@inject IRealtimeNotifier RealtimeNotifier
 @inject ISnackbar Snackbar
 @implements IAsyncDisposable
 
@@ -85,29 +86,36 @@
 
 @code {
     private DashboardSnapshot? _snapshot;
-    private PeriodicTimer? _timer;
     private readonly CancellationTokenSource _cts = new();
+    private IDisposable? _dashboardSubscription;
+    private bool _refreshQueued;
 
     protected override async Task OnInitializedAsync()
     {
+        _dashboardSubscription = RealtimeNotifier.SubscribeDashboardChanged(QueueRefresh);
         await RefreshAsync();
-        _timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
-        _ = RefreshLoopAsync();
     }
 
-    private async Task RefreshLoopAsync()
+    private void QueueRefresh()
     {
-        try
+        if (_refreshQueued)
         {
-            while (_timer is not null && await _timer.WaitForNextTickAsync(_cts.Token))
+            return;
+        }
+
+        _refreshQueued = true;
+        _ = InvokeAsync(async () =>
+        {
+            try
             {
                 await RefreshAsync();
-                await InvokeAsync(StateHasChanged);
+                StateHasChanged();
             }
-        }
-        catch (OperationCanceledException)
-        {
-        }
+            finally
+            {
+                _refreshQueued = false;
+            }
+        });
     }
 
     private async Task RefreshAsync() => _snapshot = await DashboardService.GetSnapshotAsync(_cts.Token);
@@ -132,8 +140,8 @@
 
     public ValueTask DisposeAsync()
     {
+        _dashboardSubscription?.Dispose();
         _cts.Cancel();
-        _timer?.Dispose();
         _cts.Dispose();
         return ValueTask.CompletedTask;
     }

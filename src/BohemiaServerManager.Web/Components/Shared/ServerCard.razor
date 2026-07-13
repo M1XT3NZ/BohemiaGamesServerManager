@@ -10,8 +10,9 @@
                 <MudChip T="string" Color="@StatusColor" Variant="Variant.Filled" Size="Size.Small">@Server.RuntimeState</MudChip>
             </MudStack>
             <MudGrid Spacing="1">
-                <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">Players</MudText><MudText>@Server.PlayerCount</MudText></MudItem>
+                <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">Players</MudText><MudText>@Server.PlayerCount / @Server.MaxPlayers</MudText></MudItem>
                 <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">Process</MudText><MudText>@(Server.ProcessId?.ToString() ?? "-")</MudText></MudItem>
+                <MudItem xs="12"><MudText Typo="Typo.caption" Class="bsm-muted">Mission or map</MudText><MudText>@(Server.CurrentMapOrMission ?? "-")</MudText></MudItem>
                 <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">CPU</MudText><MudText>@Server.CpuPercent.ToString("0.0")%</MudText></MudItem>
                 <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">Memory</MudText><MudText>@FormatBytes(Server.MemoryBytes)</MudText></MudItem>
                 <MudItem xs="6"><MudText Typo="Typo.caption" Class="bsm-muted">Uptime</MudText><MudText>@FormatUptime(Server.Uptime)</MudText></MudItem>

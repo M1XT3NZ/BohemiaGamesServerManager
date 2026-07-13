@@ -77,6 +77,11 @@ public interface IDashboardService
     Task<DashboardSnapshot> GetSnapshotAsync(CancellationToken cancellationToken);
 }
 
+public interface IServerQueryService
+{
+    Task<ServerQueryResult> QueryAsync(GameServer server, CancellationToken cancellationToken);
+}
+
 public interface IServerConsoleBuffer
 {
     void Append(Guid serverId, string line, bool isError);
@@ -89,6 +94,16 @@ public interface IRealtimeNotifier
     Task ServerChangedAsync(Guid serverId, CancellationToken cancellationToken);
     Task DashboardChangedAsync(CancellationToken cancellationToken);
     Task ConsoleLineAsync(Guid serverId, SteamCmdOutput output, CancellationToken cancellationToken);
+    IDisposable SubscribeServerChanged(Guid serverId, Action<Guid> handler) => EmptySubscription.Instance;
+    IDisposable SubscribeDashboardChanged(Action handler) => EmptySubscription.Instance;
+}
+
+public sealed class EmptySubscription : IDisposable
+{
+    public static EmptySubscription Instance { get; } = new();
+    public void Dispose()
+    {
+    }
 }
 
 public interface IPathSecurityService

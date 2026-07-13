@@ -37,6 +37,7 @@ public sealed class DashboardService(ApplicationDbContext dbContext) : IDashboar
                 server.GameDefinition?.Branch ?? ReleaseBranch.Stable,
                 server.RuntimeState,
                 server.CurrentPlayers,
+                server.MaxPlayers,
                 server.CurrentMapOrMission,
                 server.LastKnownProcessId,
                 metric?.CpuPercent ?? 0,

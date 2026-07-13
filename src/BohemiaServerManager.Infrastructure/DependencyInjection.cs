@@ -56,6 +56,7 @@ public static class DependencyInjection
         services.AddScoped<ISteamCredentialStore, SteamCredentialStore>();
         services.AddScoped<IServerCommandService, ServerCommandService>();
         services.AddScoped<IDashboardService, DashboardService>();
+        services.AddSingleton<IServerQueryService, SteamServerQueryService>();
         services.AddScoped<ServerProvisioningService>();
         services.AddScoped<ServerConfigurationService>();
         services.AddScoped<ServerReadinessService>();

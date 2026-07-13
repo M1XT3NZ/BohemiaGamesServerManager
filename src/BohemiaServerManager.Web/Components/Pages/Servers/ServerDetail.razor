@@ -11,6 +11,7 @@
 @inject ServerLogService LogService
 @inject ServerModService ModService
 @inject ISteamCredentialStore SteamCredentialStore
+@inject IRealtimeNotifier RealtimeNotifier
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -148,6 +149,8 @@ else
                                 <MudGrid>
                                     <MudItem xs="6"><MudText Typo="Typo.caption">CPU</MudText><MudText>@((_latestMetric?.CpuPercent ?? 0).ToString("0.0"))%</MudText></MudItem>
                                     <MudItem xs="6"><MudText Typo="Typo.caption">Memory</MudText><MudText>@FormatBytes(_latestMetric?.MemoryBytes ?? 0)</MudText></MudItem>
+                                    <MudItem xs="6"><MudText Typo="Typo.caption">Players</MudText><MudText>@_server.CurrentPlayers / @_server.MaxPlayers</MudText></MudItem>
+                                    <MudItem xs="6"><MudText Typo="Typo.caption">Mission or map</MudText><MudText>@(_server.CurrentMapOrMission ?? "-")</MudText></MudItem>
                                     <MudItem xs="6"><MudText Typo="Typo.caption">Threads</MudText><MudText>@(_latestMetric?.ThreadCount.ToString() ?? "-")</MudText></MudItem>
                                     <MudItem xs="6"><MudText Typo="Typo.caption">Last sample</MudText><MudText>@(_latestMetric?.ObservedAt.ToLocalTime().ToString("g") ?? "-")</MudText></MudItem>
                                 </MudGrid>
@@ -636,8 +639,11 @@ else
     private Virtualize<SteamCmdOutput>? _updateConsoleVirtualize;
     private IDisposable? _consoleSubscription;
     private Guid? _subscribedConsoleServerId;
+    private IDisposable? _serverChangedSubscription;
+    private Guid? _subscribedServerChangedId;
     private bool _consolePaused;
     private bool _consoleRefreshQueued;
+    private bool _liveRefreshQueued;
     private bool _disposed;
     private int _consoleLimit = 1000;
     private int _pendingConsoleLines;
@@ -715,6 +721,7 @@ else
         await LoadAsync();
         LoadConsole();
         EnsureConsoleSubscription();
+        EnsureServerChangedSubscription();
     }
 
     private async Task LoadAsync()
@@ -746,6 +753,87 @@ else
         await LoadModsAsync();
         await LoadLogFilesAsync();
         LoadSettingsModel();
+    }
+
+    private void EnsureServerChangedSubscription()
+    {
+        if (_subscribedServerChangedId == Id)
+        {
+            return;
+        }
+
+        _serverChangedSubscription?.Dispose();
+        _serverChangedSubscription = RealtimeNotifier.SubscribeServerChanged(Id, _ => QueueLiveRefresh());
+        _subscribedServerChangedId = Id;
+    }
+
+    private void QueueLiveRefresh()
+    {
+        if (_liveRefreshQueued || _disposed)
+        {
+            return;
+        }
+
+        _liveRefreshQueued = true;
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                await LoadLiveStateAsync();
+                StateHasChanged();
+            }
+            finally
+            {
+                _liveRefreshQueued = false;
+            }
+        });
+    }
+
+    private async Task LoadLiveStateAsync()
+    {
+        var liveServer = await DbContext.GameServers
+            .AsNoTracking()
+            .Where(x => x.Id == Id)
+            .Select(x => new
+            {
+                x.RuntimeState,
+                x.UpdateStatus,
+                x.LastKnownProcessId,
+                x.CurrentPlayers,
+                x.MaxPlayers,
+                x.CurrentMapOrMission,
+                x.StartedAt,
+                x.LastCrashAt,
+                x.LastCleanShutdownAt,
+                x.LastSuccessfulStartAt,
+                x.InstalledBuildId,
+                x.AvailableBuildId
+            })
+            .FirstOrDefaultAsync();
+
+        if (_server is null || liveServer is null)
+        {
+            return;
+        }
+
+        _server.RuntimeState = liveServer.RuntimeState;
+        _server.UpdateStatus = liveServer.UpdateStatus;
+        _server.LastKnownProcessId = liveServer.LastKnownProcessId;
+        _server.CurrentPlayers = liveServer.CurrentPlayers;
+        _server.MaxPlayers = liveServer.MaxPlayers;
+        _server.CurrentMapOrMission = liveServer.CurrentMapOrMission;
+        _server.StartedAt = liveServer.StartedAt;
+        _server.LastCrashAt = liveServer.LastCrashAt;
+        _server.LastCleanShutdownAt = liveServer.LastCleanShutdownAt;
+        _server.LastSuccessfulStartAt = liveServer.LastSuccessfulStartAt;
+        _server.InstalledBuildId = liveServer.InstalledBuildId;
+        _server.AvailableBuildId = liveServer.AvailableBuildId;
+
+        var metricRows = await DbContext.ServerMetrics
+            .AsNoTracking()
+            .Where(x => x.GameServerId == Id)
+            .ToListAsync();
+        _latestMetric = metricRows.OrderByDescending(x => x.ObservedAt).FirstOrDefault();
     }
 
     private void LoadConsole()
@@ -885,6 +973,7 @@ else
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        _serverChangedSubscription?.Dispose();
         _consoleSubscription?.Dispose();
         await Task.CompletedTask;
     }
