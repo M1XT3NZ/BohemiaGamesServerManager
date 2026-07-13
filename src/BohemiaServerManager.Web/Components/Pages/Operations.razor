@@ -101,13 +101,16 @@
 
     private async Task LoadAsync()
     {
-        _operations = await DbContext.TaskExecutions
+        var rows = await DbContext.TaskExecutions
             .Include(x => x.GameServer)
             .Include(x => x.Stages)
             .Where(x => x.ActionKind == ScheduledActionKind.UpdateServer || x.ActionKind == ScheduledActionKind.UpdateMods)
-            .OrderByDescending(x => x.FinishedAt ?? x.StartedAt)
-            .Take(30)
             .ToListAsync();
+
+        _operations = rows
+            .OrderByDescending(GetOperationSortTime)
+            .Take(30)
+            .ToList();
     }
 
     private async Task RetryAsync(TaskExecution operation)
@@ -161,6 +164,9 @@
         operation.GameServerId is not null
         && operation.ActionKind is ScheduledActionKind.UpdateServer or ScheduledActionKind.UpdateMods
         && operation.State is TaskExecutionState.Failed or TaskExecutionState.Cancelled;
+
+    private static DateTimeOffset GetOperationSortTime(TaskExecution operation) =>
+        operation.FinishedAt ?? operation.StartedAt;
 
     private static TaskExecutionStage? GetCurrentStage(TaskExecution operation) =>
         operation.Stages

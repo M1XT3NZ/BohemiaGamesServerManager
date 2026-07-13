@@ -27,11 +27,15 @@ public static class DependencyInjection
         {
             if (string.Equals(provider, "PostgreSQL", StringComparison.OrdinalIgnoreCase))
             {
-                options.UseNpgsql(connectionString);
+                options.UseNpgsql(
+                    connectionString,
+                    databaseOptions => databaseOptions.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery));
             }
             else
             {
-                options.UseSqlite(connectionString);
+                options.UseSqlite(
+                    connectionString,
+                    databaseOptions => databaseOptions.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery));
             }
         });
 
@@ -62,6 +66,7 @@ public static class DependencyInjection
         services.AddScoped<ApplicationSettingsService>();
         services.AddSingleton<ISteamCmdService, SteamCmdService>();
         services.AddHttpClient<IWorkshopCollectionResolver, WorkshopCollectionResolver>();
+        services.AddHostedService<OperationRecoveryHostedService>();
         services.AddHostedService<ServerMonitoringService>();
         return services;
     }

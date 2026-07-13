@@ -27,6 +27,10 @@ Recently completed work includes:
 - Settings login retry flow that reruns SteamCMD with the entered Steam Guard code.
 - Live Steam Guard code submission during a running Settings login test.
 - Concurrent chunk-based SteamCMD output capture for partial interactive prompts.
+- EF Core split-query configuration for multi-collection loads.
+- SQLite-safe Operations ordering that avoids server-side `DateTimeOffset` sorting.
+- Startup recovery for operations interrupted by a manager restart.
+- Recovery of servers left in stale transient states after manager restart.
 
 ## Phase 1 Remaining
 
