@@ -1,0 +1,77 @@
+@page "/audit"
+@attribute [Authorize(Policy = "ManageServers")]
+@inject ApplicationDbContext DbContext
+
+<PageTitle>Audit Log</PageTitle>
+
+<MudStack Spacing="3">
+    <MudStack Row AlignItems="AlignItems.Center" Class="bsm-page-header">
+        <MudStack Spacing="0">
+            <MudText Typo="Typo.h4">Audit Log</MudText>
+            <MudText Typo="Typo.body2" Class="bsm-muted">Review important user actions and their results.</MudText>
+        </MudStack>
+        <MudSpacer />
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadAsync">Refresh</MudButton>
+    </MudStack>
+
+    <MudPaper Class="pa-3 bsm-metric-card" Elevation="0">
+        <MudStack Row AlignItems="AlignItems.Center">
+            <MudTextField @bind-Value="_search" Placeholder="Search audit entries" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+            <MudSpacer />
+            <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@FilteredEntries.Count() shown</MudChip>
+        </MudStack>
+    </MudPaper>
+
+    <MudDataGrid T="AuditLogEntry" Items="FilteredEntries" Dense="true" Hover="true" Filterable="true" SortMode="SortMode.Multiple" Elevation="0" Class="bsm-metric-card">
+        <Columns>
+            <TemplateColumn Title="Time">
+                <CellTemplate>@context.Item.Timestamp.ToLocalTime().ToString("g")</CellTemplate>
+            </TemplateColumn>
+            <PropertyColumn Property="x => x.UserName" Title="User" />
+            <PropertyColumn Property="x => x.Action" Title="Action" />
+            <PropertyColumn Property="x => x.Target" Title="Target" />
+            <TemplateColumn Title="Result">
+                <CellTemplate><MudChip T="string" Size="Size.Small" Color="@GetResultColor(context.Item.Result)">@context.Item.Result</MudChip></CellTemplate>
+            </TemplateColumn>
+            <PropertyColumn Property="x => x.IpAddress" Title="IP" />
+        </Columns>
+        <NoRecordsContent>
+            <MudText Typo="Typo.body2">No audit entries found.</MudText>
+        </NoRecordsContent>
+        <PagerContent>
+            <MudDataGridPager T="AuditLogEntry" />
+        </PagerContent>
+    </MudDataGrid>
+</MudStack>
+
+@code {
+    private List<AuditLogEntry> _entries = [];
+    private string? _search;
+
+    private IEnumerable<AuditLogEntry> FilteredEntries => string.IsNullOrWhiteSpace(_search)
+        ? _entries
+        : _entries.Where(x =>
+            x.UserName.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || x.Action.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || x.Target.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || x.Result.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || x.IpAddress.Contains(_search, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var entries = await DbContext.AuditLogEntries.ToListAsync();
+        _entries = entries
+            .OrderByDescending(x => x.Timestamp)
+            .Take(500)
+            .ToList();
+    }
+
+    private static Color GetResultColor(string result) => result.Contains("fail", StringComparison.OrdinalIgnoreCase)
+        ? Color.Error
+        : Color.Success;
+}

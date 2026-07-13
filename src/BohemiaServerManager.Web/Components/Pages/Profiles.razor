@@ -1,0 +1,219 @@
+@page "/profiles"
+@attribute [Authorize(Policy = "ManageServers")]
+@inject ApplicationDbContext DbContext
+@inject ISnackbar Snackbar
+
+<PageTitle>Profiles</PageTitle>
+
+<MudStack Spacing="3">
+    <MudStack Row AlignItems="AlignItems.Center" Class="bsm-page-header">
+        <MudStack Spacing="0">
+            <MudText Typo="Typo.h4">Profiles</MudText>
+            <MudText Typo="Typo.body2" Class="bsm-muted">Reusable settings blocks for server configuration, launch, network, update, backup, and logging policies.</MudText>
+        </MudStack>
+        <MudSpacer />
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadAsync">Refresh</MudButton>
+    </MudStack>
+
+    @if (_pendingDelete is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+            <MudStack Row AlignItems="AlignItems.Center">
+                <MudText>Delete profile "@_pendingDelete.Name" and its revision history?</MudText>
+                <MudSpacer />
+                <MudButton Color="Color.Error" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Delete" OnClick="ConfirmDeleteAsync">Delete</MudButton>
+                <MudButton Variant="Variant.Text" OnClick="@(() => _pendingDelete = null)">Cancel</MudButton>
+            </MudStack>
+        </MudAlert>
+    }
+
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
+                <MudStack Spacing="3">
+                    <MudText Typo="Typo.h6">@(_editingId is null ? "Create Profile" : "Edit Profile")</MudText>
+                    <MudTextField @bind-Value="_name" Label="Name" Variant="Variant.Outlined" Required="true" />
+                    <MudSelect T="ProfileKind" @bind-Value="_kind" Label="Kind" Variant="Variant.Outlined">
+                        @foreach (var kind in Enum.GetValues<ProfileKind>())
+                        {
+                            <MudSelectItem T="ProfileKind" Value="@kind">@GetKindName(kind)</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudTextField @bind-Value="_description" Label="Description" Lines="3" Variant="Variant.Outlined" />
+                    <MudTextField @bind-Value="_dataJson" Label="Profile JSON" Lines="10" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" />
+                    <MudAlert Severity="Severity.Info" Dense="true">Profile JSON is stored as portable structured settings. Secrets should stay in Settings, not in exported profile data.</MudAlert>
+                    <MudStack Row>
+                        <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">@(_editingId is null ? "Create" : "Save")</MudButton>
+                        <MudButton Variant="Variant.Text" OnClick="ResetForm">Reset</MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="8">
+            <MudPaper Class="pa-3 bsm-metric-card" Elevation="0">
+                <MudStack Row AlignItems="AlignItems.Center">
+                    <MudTextField @bind-Value="_search" Placeholder="Search profiles" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+                    <MudSpacer />
+                    <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@FilteredProfiles.Count() shown</MudChip>
+                </MudStack>
+            </MudPaper>
+
+            <MudTable Items="FilteredProfiles" Dense="true" Hover="true" Elevation="0" Class="bsm-metric-card mt-3">
+                <HeaderContent>
+                    <MudTh>Name</MudTh>
+                    <MudTh>Kind</MudTh>
+                    <MudTh>Revisions</MudTh>
+                    <MudTh>Updated</MudTh>
+                    <MudTh></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>
+                        <MudStack Spacing="0">
+                            <MudText Typo="Typo.body2">@context.Name</MudText>
+                            <MudText Typo="Typo.caption">@context.Description</MudText>
+                        </MudStack>
+                    </MudTd>
+                    <MudTd><MudChip T="string" Size="Size.Small" Color="Color.Info">@GetKindName(context.Kind)</MudChip></MudTd>
+                    <MudTd>@context.Revisions.Count</MudTd>
+                    <MudTd>@context.UpdatedAt.ToLocalTime().ToString("g")</MudTd>
+                    <MudTd>
+                        <MudTooltip Text="Edit"><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => Edit(context))" /></MudTooltip>
+                        <MudTooltip Text="Duplicate"><MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" OnClick="@(() => DuplicateAsync(context))" /></MudTooltip>
+                        <MudTooltip Text="Delete"><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => _pendingDelete = context)" /></MudTooltip>
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2">No profiles found.</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        </MudItem>
+    </MudGrid>
+</MudStack>
+
+@code {
+    private List<ServerProfile> _profiles = [];
+    private ServerProfile? _pendingDelete;
+    private Guid? _editingId;
+    private string _name = "";
+    private ProfileKind _kind = ProfileKind.CompleteServer;
+    private string _description = "";
+    private string _dataJson = "{}";
+    private string? _search;
+
+    private IEnumerable<ServerProfile> FilteredProfiles =>
+        string.IsNullOrWhiteSpace(_search)
+            ? _profiles
+            : _profiles.Where(x =>
+                x.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                || x.Description.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                || GetKindName(x.Kind).Contains(_search, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var profiles = await DbContext.ServerProfiles
+            .Include(x => x.Revisions)
+            .ToListAsync();
+        _profiles = profiles
+            .OrderBy(x => x.Kind)
+            .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(_name))
+            {
+                throw new InvalidOperationException("Profile name is required.");
+            }
+
+            var profile = _editingId is null
+                ? new ServerProfile()
+                : await DbContext.ServerProfiles.FirstOrDefaultAsync(x => x.Id == _editingId.Value)
+                    ?? throw new InvalidOperationException("Profile was not found.");
+
+            if (_editingId is null)
+            {
+                DbContext.ServerProfiles.Add(profile);
+            }
+
+            profile.Name = _name.Trim();
+            profile.Kind = _kind;
+            profile.Description = _description.Trim();
+            profile.DataJson = string.IsNullOrWhiteSpace(_dataJson) ? "{}" : _dataJson.Trim();
+            await DbContext.SaveChangesAsync();
+            ResetForm();
+            Snackbar.Add("Profile saved.", Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private void Edit(ServerProfile profile)
+    {
+        _editingId = profile.Id;
+        _name = profile.Name;
+        _kind = profile.Kind;
+        _description = profile.Description;
+        _dataJson = profile.DataJson;
+    }
+
+    private async Task DuplicateAsync(ServerProfile profile)
+    {
+        var copy = new ServerProfile
+        {
+            Name = $"{profile.Name} Copy",
+            Kind = profile.Kind,
+            Description = profile.Description,
+            DataJson = profile.DataJson
+        };
+        DbContext.ServerProfiles.Add(copy);
+        await DbContext.SaveChangesAsync();
+        Snackbar.Add("Profile duplicated.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_pendingDelete is null)
+        {
+            return;
+        }
+
+        DbContext.ServerProfileRevisions.RemoveRange(DbContext.ServerProfileRevisions.Where(x => x.ServerProfileId == _pendingDelete.Id));
+        DbContext.ServerProfiles.Remove(_pendingDelete);
+        _pendingDelete = null;
+        await DbContext.SaveChangesAsync();
+        Snackbar.Add("Profile deleted.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private void ResetForm()
+    {
+        _editingId = null;
+        _name = "";
+        _kind = ProfileKind.CompleteServer;
+        _description = "";
+        _dataJson = "{}";
+    }
+
+    private static string GetKindName(ProfileKind kind) => kind switch
+    {
+        ProfileKind.CompleteServer => "Complete server",
+        ProfileKind.ModPreset => "Mod preset",
+        ProfileKind.LaunchParameters => "Launch parameters",
+        ProfileKind.RestartPolicy => "Restart policy",
+        ProfileKind.BackupPolicy => "Backup policy",
+        ProfileKind.UpdatePolicy => "Update policy",
+        _ => kind.ToString()
+    };
+}

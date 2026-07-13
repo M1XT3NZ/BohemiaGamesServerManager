@@ -1,0 +1,137 @@
+@page "/logs"
+@attribute [Authorize(Policy = "ViewLogs")]
+@inject ApplicationDbContext DbContext
+
+<PageTitle>Logs</PageTitle>
+
+<MudStack Spacing="3">
+    <MudStack Row AlignItems="AlignItems.Center" Class="bsm-page-header">
+        <MudStack Spacing="0">
+            <MudText Typo="Typo.h4">Logs</MudText>
+            <MudText Typo="Typo.body2" Class="bsm-muted">Review recent server events and persisted operation output.</MudText>
+        </MudStack>
+        <MudSpacer />
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadAsync">Refresh</MudButton>
+    </MudStack>
+
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-3 bsm-metric-card" Elevation="0">
+                <MudStack Spacing="2">
+                    <MudText Typo="Typo.h6">Filters</MudText>
+                    <MudSelect T="Guid?" @bind-Value="_serverId" Label="Server" Variant="Variant.Outlined" Clearable="true">
+                        @foreach (var server in _servers)
+                        {
+                            <MudSelectItem T="Guid?" Value="@server.Id">@server.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudTextField @bind-Value="_search" Label="Search" Variant="Variant.Outlined" Immediate="true" />
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FilterAlt" OnClick="LoadAsync">Apply</MudButton>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="8">
+            <MudTabs Rounded="true" Elevation="0">
+                <MudTabPanel Text="Events">
+                    <MudTable Items="FilteredEvents" Dense="true" Hover="true" Elevation="0" Class="bsm-metric-card mt-3">
+                        <HeaderContent>
+                            <MudTh>Time</MudTh>
+                            <MudTh>Server</MudTh>
+                            <MudTh>Severity</MudTh>
+                            <MudTh>Message</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@context.CreatedAt.ToLocalTime().ToString("g")</MudTd>
+                            <MudTd>@context.GameServer?.Name</MudTd>
+                            <MudTd><MudChip T="string" Size="Size.Small" Color="@GetSeverityColor(context.Severity)">@context.Severity</MudChip></MudTd>
+                            <MudTd>
+                                <MudStack Spacing="0">
+                                    <MudText Typo="Typo.body2">@context.EventType</MudText>
+                                    <MudText Typo="Typo.caption">@context.Message</MudText>
+                                </MudStack>
+                            </MudTd>
+                        </RowTemplate>
+                        <NoRecordsContent><MudText Typo="Typo.body2">No events found.</MudText></NoRecordsContent>
+                    </MudTable>
+                </MudTabPanel>
+                <MudTabPanel Text="Operation Output">
+                    <MudTable Items="FilteredOperationLogs" Dense="true" Hover="true" Elevation="0" Class="bsm-metric-card mt-3">
+                        <HeaderContent>
+                            <MudTh>Time</MudTh>
+                            <MudTh>Operation</MudTh>
+                            <MudTh>Stream</MudTh>
+                            <MudTh>Line</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@context.Timestamp.ToLocalTime().ToString("g")</MudTd>
+                            <MudTd>@context.TaskExecution?.ActionKind</MudTd>
+                            <MudTd><MudChip T="string" Size="Size.Small" Color="@(context.IsError ? Color.Error : Color.Default)">@(context.IsError ? "Error" : "Output")</MudChip></MudTd>
+                            <MudTd>@context.Line</MudTd>
+                        </RowTemplate>
+                        <NoRecordsContent><MudText Typo="Typo.body2">No operation output found.</MudText></NoRecordsContent>
+                    </MudTable>
+                </MudTabPanel>
+            </MudTabs>
+        </MudItem>
+    </MudGrid>
+</MudStack>
+
+@code {
+    private List<GameServer> _servers = [];
+    private List<ServerEvent> _events = [];
+    private List<TaskExecutionLogEntry> _operationLogs = [];
+    private Guid? _serverId;
+    private string? _search;
+
+    private IEnumerable<ServerEvent> FilteredEvents => string.IsNullOrWhiteSpace(_search)
+        ? _events
+        : _events.Where(x =>
+            x.EventType.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || x.Message.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || x.Severity.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || (x.GameServer?.Name.Contains(_search, StringComparison.OrdinalIgnoreCase) == true));
+
+    private IEnumerable<TaskExecutionLogEntry> FilteredOperationLogs => string.IsNullOrWhiteSpace(_search)
+        ? _operationLogs
+        : _operationLogs.Where(x =>
+            x.Line.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || x.ProgressState.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || x.TaskExecution?.ActionKind.ToString().Contains(_search, StringComparison.OrdinalIgnoreCase) == true);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _servers = await DbContext.GameServers.ToListAsync();
+        _servers = _servers.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
+
+        var events = await DbContext.ServerEvents
+            .Include(x => x.GameServer)
+            .Where(x => _serverId == null || x.GameServerId == _serverId)
+            .ToListAsync();
+        _events = events
+            .OrderByDescending(x => x.CreatedAt)
+            .Take(300)
+            .ToList();
+
+        var logs = await DbContext.TaskExecutionLogEntries
+            .Include(x => x.TaskExecution)
+            .ToListAsync();
+        _operationLogs = logs
+            .Where(x => _serverId == null || x.TaskExecution?.GameServerId == _serverId)
+            .OrderByDescending(x => x.Timestamp)
+            .Take(500)
+            .ToList();
+    }
+
+    private static Color GetSeverityColor(string severity) => severity.ToLowerInvariant() switch
+    {
+        "error" => Color.Error,
+        "warning" => Color.Warning,
+        "information" => Color.Info,
+        _ => Color.Default
+    };
+}

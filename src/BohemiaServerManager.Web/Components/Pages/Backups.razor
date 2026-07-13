@@ -1,0 +1,225 @@
+@page "/backups"
+@attribute [Authorize(Policy = "ManageServers")]
+@inject ApplicationDbContext DbContext
+@inject ISnackbar Snackbar
+
+<PageTitle>Backups</PageTitle>
+
+<MudStack Spacing="3">
+    <MudStack Row AlignItems="AlignItems.Center" Class="bsm-page-header">
+        <MudStack Spacing="0">
+            <MudText Typo="Typo.h4">Backups</MudText>
+            <MudText Typo="Typo.body2" Class="bsm-muted">Configure backup policies and review completed backup records.</MudText>
+        </MudStack>
+        <MudSpacer />
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadAsync">Refresh</MudButton>
+    </MudStack>
+
+    @if (_pendingDelete is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+            <MudStack Row AlignItems="AlignItems.Center">
+                <MudText>Delete backup policy "@_pendingDelete.Name" and its records? Existing archive files are not removed from disk.</MudText>
+                <MudSpacer />
+                <MudButton Color="Color.Error" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Delete" OnClick="ConfirmDeleteAsync">Delete</MudButton>
+                <MudButton Variant="Variant.Text" OnClick="@(() => _pendingDelete = null)">Cancel</MudButton>
+            </MudStack>
+        </MudAlert>
+    }
+
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
+                <MudStack Spacing="3">
+                    <MudText Typo="Typo.h6">@(_editingId is null ? "Create Backup Policy" : "Edit Backup Policy")</MudText>
+                    <MudAlert Severity="Severity.Info" Dense="true">Backup execution is part of the Phase 2 scheduler pipeline. These policies are saved now and will be used by that worker.</MudAlert>
+                    <MudSelect T="Guid" @bind-Value="_serverId" Label="Server" Variant="Variant.Outlined">
+                        @foreach (var server in _servers)
+                        {
+                            <MudSelectItem T="Guid" Value="@server.Id">@server.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudTextField @bind-Value="_name" Label="Policy name" Variant="Variant.Outlined" />
+                    <MudTextField @bind-Value="_includedPathsJson" Label="Included paths JSON" Lines="6" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" />
+                    <MudNumericField @bind-Value="_retentionDays" Label="Retention days" Min="1" Max="3650" Variant="Variant.Outlined" />
+                    <MudNumericField @bind-Value="_maximumBytes" Label="Maximum storage bytes" Min="0" Variant="Variant.Outlined" />
+                    <MudSwitch @bind-Value="_compress" Color="Color.Primary" Label="Compress backup archives" />
+                    <MudStack Row>
+                        <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Save" Disabled="@(!_servers.Any())" OnClick="SaveAsync">@(_editingId is null ? "Create" : "Save")</MudButton>
+                        <MudButton Variant="Variant.Text" OnClick="ResetForm">Reset</MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="8">
+            <MudTabs Rounded="true" Elevation="0">
+                <MudTabPanel Text="Policies">
+                    <MudTable Items="_definitions" Dense="true" Hover="true" Elevation="0" Class="bsm-metric-card mt-3">
+                        <HeaderContent>
+                            <MudTh>Name</MudTh>
+                            <MudTh>Server</MudTh>
+                            <MudTh>Retention</MudTh>
+                            <MudTh>Compress</MudTh>
+                            <MudTh></MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@context.Name</MudTd>
+                            <MudTd>@context.GameServer?.Name</MudTd>
+                            <MudTd>@context.RetentionDays day(s)</MudTd>
+                            <MudTd><MudChip T="string" Size="Size.Small" Color="@(context.Compress ? Color.Success : Color.Default)">@(context.Compress ? "Yes" : "No")</MudChip></MudTd>
+                            <MudTd>
+                                <MudTooltip Text="Edit"><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => Edit(context))" /></MudTooltip>
+                                <MudTooltip Text="Delete"><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => _pendingDelete = context)" /></MudTooltip>
+                            </MudTd>
+                        </RowTemplate>
+                        <NoRecordsContent><MudText Typo="Typo.body2">No backup policies configured.</MudText></NoRecordsContent>
+                    </MudTable>
+                </MudTabPanel>
+                <MudTabPanel Text="Records">
+                    <MudTable Items="_records" Dense="true" Hover="true" Elevation="0" Class="bsm-metric-card mt-3">
+                        <HeaderContent>
+                            <MudTh>Policy</MudTh>
+                            <MudTh>Archive</MudTh>
+                            <MudTh>Size</MudTh>
+                            <MudTh>Verified</MudTh>
+                            <MudTh>Completed</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@context.BackupDefinition?.Name</MudTd>
+                            <MudTd>@context.ArchivePath</MudTd>
+                            <MudTd>@FormatBytes(context.SizeBytes)</MudTd>
+                            <MudTd><MudChip T="string" Size="Size.Small" Color="@(context.Verified ? Color.Success : Color.Warning)">@(context.Verified ? "Verified" : "Unchecked")</MudChip></MudTd>
+                            <MudTd>@((context.CompletedAt ?? context.CreatedAt).ToLocalTime().ToString("g"))</MudTd>
+                        </RowTemplate>
+                        <NoRecordsContent><MudText Typo="Typo.body2">No backup records yet.</MudText></NoRecordsContent>
+                    </MudTable>
+                </MudTabPanel>
+            </MudTabs>
+        </MudItem>
+    </MudGrid>
+</MudStack>
+
+@code {
+    private List<GameServer> _servers = [];
+    private List<BackupDefinition> _definitions = [];
+    private List<BackupRecord> _records = [];
+    private BackupDefinition? _pendingDelete;
+    private Guid? _editingId;
+    private Guid _serverId;
+    private string _name = "";
+    private string _includedPathsJson = "[]";
+    private int _retentionDays = 14;
+    private long _maximumBytes;
+    private bool _compress = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _servers = await DbContext.GameServers.Include(x => x.GameDefinition).ToListAsync();
+        _servers = _servers.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        if (_serverId == Guid.Empty)
+        {
+            _serverId = _servers.FirstOrDefault()?.Id ?? Guid.Empty;
+        }
+
+        _definitions = await DbContext.BackupDefinitions.Include(x => x.GameServer).ToListAsync();
+        _definitions = _definitions.OrderBy(x => x.GameServer?.Name).ThenBy(x => x.Name).ToList();
+        _records = await DbContext.BackupRecords.Include(x => x.BackupDefinition).ToListAsync();
+        _records = _records.OrderByDescending(x => x.CompletedAt ?? x.CreatedAt).ToList();
+    }
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            if (_serverId == Guid.Empty)
+            {
+                throw new InvalidOperationException("Select a server.");
+            }
+
+            if (string.IsNullOrWhiteSpace(_name))
+            {
+                throw new InvalidOperationException("Policy name is required.");
+            }
+
+            var definition = _editingId is null
+                ? new BackupDefinition()
+                : await DbContext.BackupDefinitions.FirstOrDefaultAsync(x => x.Id == _editingId.Value)
+                    ?? throw new InvalidOperationException("Backup policy was not found.");
+            if (_editingId is null)
+            {
+                DbContext.BackupDefinitions.Add(definition);
+            }
+
+            definition.GameServerId = _serverId;
+            definition.Name = _name.Trim();
+            definition.IncludedPathsJson = string.IsNullOrWhiteSpace(_includedPathsJson) ? "[]" : _includedPathsJson.Trim();
+            definition.RetentionDays = _retentionDays;
+            definition.MaximumBytes = _maximumBytes;
+            definition.Compress = _compress;
+            await DbContext.SaveChangesAsync();
+            ResetForm();
+            Snackbar.Add("Backup policy saved.", Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private void Edit(BackupDefinition definition)
+    {
+        _editingId = definition.Id;
+        _serverId = definition.GameServerId;
+        _name = definition.Name;
+        _includedPathsJson = definition.IncludedPathsJson;
+        _retentionDays = definition.RetentionDays;
+        _maximumBytes = definition.MaximumBytes;
+        _compress = definition.Compress;
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_pendingDelete is null)
+        {
+            return;
+        }
+
+        DbContext.BackupRecords.RemoveRange(DbContext.BackupRecords.Where(x => x.BackupDefinitionId == _pendingDelete.Id));
+        DbContext.BackupDefinitions.Remove(_pendingDelete);
+        _pendingDelete = null;
+        await DbContext.SaveChangesAsync();
+        Snackbar.Add("Backup policy deleted.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private void ResetForm()
+    {
+        _editingId = null;
+        _serverId = _servers.FirstOrDefault()?.Id ?? Guid.Empty;
+        _name = "";
+        _includedPathsJson = "[]";
+        _retentionDays = 14;
+        _maximumBytes = 0;
+        _compress = true;
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        string[] units = ["B", "KB", "MB", "GB", "TB"];
+        var value = (double)bytes;
+        var unit = 0;
+        while (value >= 1024 && unit < units.Length - 1)
+        {
+            value /= 1024;
+            unit++;
+        }
+
+        return $"{value:0.##} {units[unit]}";
+    }
+}

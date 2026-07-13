@@ -1364,9 +1364,25 @@ public sealed class ServerPipelineTests
 
     private static void DeleteTempRoot(string root)
     {
-        if (Directory.Exists(root))
+        for (var attempt = 0; attempt < 5; attempt++)
         {
-            Directory.Delete(root, recursive: true);
+            try
+            {
+                if (Directory.Exists(root))
+                {
+                    Directory.Delete(root, recursive: true);
+                }
+
+                return;
+            }
+            catch (IOException) when (attempt < 4)
+            {
+                Thread.Sleep(100);
+            }
+            catch (UnauthorizedAccessException) when (attempt < 4)
+            {
+                Thread.Sleep(100);
+            }
         }
     }
 

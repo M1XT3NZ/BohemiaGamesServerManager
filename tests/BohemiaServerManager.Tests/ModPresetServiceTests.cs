@@ -81,6 +81,75 @@ public sealed class ModPresetServiceTests
     }
 
     [Fact]
+    public async Task ExportJsonAsync_and_ImportJsonAsync_round_trip_preset_entries()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var service = new ModPresetService(
+            db,
+            new FixedWorkshopFileMetadataResolver(("843425103", "CBA_A3")),
+            new FixedWorkshopCollectionResolver());
+        var presetId = await service.CreateAsync(KnownIds.Arma3Definition, "Exported Preset", CancellationToken.None);
+        await service.AddManyAsync(presetId, "843425103", isServerSide: false, isClientSide: true, CancellationToken.None);
+
+        var json = await service.ExportJsonAsync(presetId, CancellationToken.None);
+        var result = await service.ImportJsonAsync(json, "Imported Preset", CancellationToken.None);
+
+        var imported = await service.GetAsync(result.PresetId, CancellationToken.None);
+        imported.Name.Should().Be("Imported Preset");
+        imported.Entries.Should().ContainSingle(x => x.WorkshopId == "843425103" && x.Title == "CBA_A3");
+    }
+
+    [Fact]
+    public async Task ImportArma3LauncherPresetAsync_imports_official_launcher_html()
+    {
+        const string html = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <html>
+              <head>
+                <meta name="arma:Type" content="preset" />
+                <meta name="arma:PresetName" content="test" />
+              </head>
+              <body>
+                <div class="mod-list">
+                  <table>
+                    <tr data-type="ModContainer">
+                      <td data-type="DisplayName">RHSUSAF</td>
+                      <td><span class="from-steam">Steam</span></td>
+                      <td><a href="https://steamcommunity.com/sharedfiles/filedetails/?id=843577117" data-type="Link">link</a></td>
+                    </tr>
+                    <tr data-type="ModContainer">
+                      <td data-type="DisplayName">RHSAFRF</td>
+                      <td><span class="from-steam">Steam</span></td>
+                      <td><a href="https://steamcommunity.com/sharedfiles/filedetails/?id=843425103" data-type="Link">link</a></td>
+                    </tr>
+                  </table>
+                </div>
+              </body>
+            </html>
+            """;
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var service = new ModPresetService(
+            db,
+            new FixedWorkshopFileMetadataResolver(
+                ("843577117", "Resolved RHSUSAF"),
+                ("843425103", "Resolved RHSAFRF")),
+            new FixedWorkshopCollectionResolver());
+
+        var result = await service.ImportArma3LauncherPresetAsync(html, null, CancellationToken.None);
+
+        result.PresetName.Should().Be("test");
+        result.ImportedMods.Should().Be(2);
+        var imported = await service.GetAsync(result.PresetId, CancellationToken.None);
+        imported.GameDefinitionId.Should().Be(KnownIds.Arma3Definition);
+        imported.Entries.Select(x => x.WorkshopId).Should().Equal("843577117", "843425103");
+        imported.Entries.Select(x => x.Title).Should().Equal("RHSUSAF", "RHSAFRF");
+    }
+
+    [Fact]
     public async Task ServerModService_uses_workshop_metadata_title_when_title_is_empty()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

@@ -61,6 +61,12 @@ Recently completed work includes:
 - Mod preset creation, rename, duplicate, delete, ordered entries, enable toggles, and remove actions.
 - Assignment of one mod preset to multiple compatible servers.
 - Workshop collection import into global mod presets.
+- Mod preset JSON export and import.
+- Official Arma 3 Launcher HTML preset import.
+- Profiles page with create, edit, duplicate, delete, search, and revision counts.
+- Backups page foundation for backup policy management and backup record review.
+- Logs page for recent server events and persisted operation output.
+- Audit log page for recorded user actions.
 
 ## Phase 1 Remaining
 
@@ -68,7 +74,6 @@ Recently completed work includes:
 
 ## Phase 2 Remaining
 
-- Import and export mod presets.
 - Drag-and-drop mod ordering with existing up/down fallback.
 - Compare installed mods against required mods.
 - Detect outdated Workshop mods.
@@ -87,7 +92,7 @@ Recently completed work includes:
 - Restart warning sequences.
 - RCON or game-message warning delivery.
 - Scheduled update pipeline.
-- Backups.
+- Backup execution worker.
 - Backup retention.
 - Restore preview.
 - Selective restore.
@@ -120,7 +125,7 @@ Recently completed work includes:
   - generic webhook
   - SMTP email
 - Notification test dialogs.
-- Audit log page.
+- Audit log detail view and filtering polish.
 - Restricted file manager.
 - ZIP extract and create actions.
 - Advanced metrics.
@@ -164,27 +169,26 @@ Start Phase 2 next.
 
 Recommended order:
 
-1. Mod preset import and export.
-2. Drag-and-drop mod ordering on top of the existing up/down fallback.
-3. Mod comparison, missing/outdated detection, and update availability checks.
-4. Complete key synchronization options.
-5. Game-specific mod polish:
+1. Drag-and-drop mod ordering on top of the existing up/down fallback.
+2. Mod comparison, missing/outdated detection, and update availability checks.
+3. Complete key synchronization options.
+4. Game-specific mod polish:
    - Arma 3 headless client presets
    - Arma 3 preset import/export
    - DayZ stable/experimental handling
    - Reforger addon/scenario/dependency handling
-6. Scheduler execution worker:
+5. Scheduler execution worker:
    - hosted worker
    - time-zone-aware schedule evaluation
    - persisted execution records
    - missed-run handling after manager restart
    - operation locks to prevent collisions
-7. Restart warning flow:
+6. Restart warning flow:
    - 30, 15, 10, 5, and 1 minute warning presets
    - per-schedule warning settings
    - RCON or game-message delivery where available
-8. Scheduled update pipeline.
-9. Backup foundation:
+7. Scheduled update pipeline.
+8. Backup foundation:
    - manual backup
    - scheduled backup
    - backup before update/config changes
@@ -193,7 +197,7 @@ Recommended order:
    - verification
    - restore preview
    - selective restore
-10. Better schedule list:
+9. Better schedule list:
    - next run time
    - last run result
    - edit action

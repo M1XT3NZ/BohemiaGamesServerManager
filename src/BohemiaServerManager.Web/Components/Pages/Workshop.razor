@@ -3,6 +3,7 @@
 @inject ApplicationDbContext DbContext
 @inject ModPresetService PresetService
 @inject ISnackbar Snackbar
+@inject IJSRuntime JS
 
 <PageTitle>Workshop</PageTitle>
 
@@ -42,6 +43,17 @@
                     </MudSelect>
                     <MudTextField @bind-Value="_newPresetName" Label="Preset name" Variant="Variant.Outlined" />
                     <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" OnClick="CreatePresetAsync">Create Preset</MudButton>
+                    <MudDivider />
+                    <MudText Typo="Typo.h6">Import Preset</MudText>
+                    <MudAlert Severity="Severity.Info" Dense="true">Import a manager JSON export or an official Arma 3 Launcher HTML preset. Imported presets are created as new presets.</MudAlert>
+                    <MudTextField @bind-Value="_importNameOverride" Label="Optional new name" Variant="Variant.Outlined" />
+                    <MudStack Row AlignItems="AlignItems.Center">
+                        <MudFileUpload T="IBrowserFile" FilesChanged="ImportPresetFileAsync" Accept=".json,.html,.htm" MaximumFileCount="1">
+                            <CustomContent Context="upload">
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile" OnClick="@upload.OpenFilePickerAsync">Import File</MudButton>
+                            </CustomContent>
+                        </MudFileUpload>
+                    </MudStack>
                     <MudDivider />
                     <MudText Typo="Typo.h6">Presets</MudText>
                     <MudTable Items="_presets" Dense="true" Hover="true" Elevation="0">
@@ -92,6 +104,7 @@
                                     <MudText Typo="Typo.caption">@_detail.GameName</MudText>
                                 </MudStack>
                                 <MudSpacer />
+                                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportPresetAsync">Export</MudButton>
                                 <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="DuplicatePresetAsync">Duplicate</MudButton>
                                 <MudButton Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => _confirmDelete = true)">Delete</MudButton>
                             </MudStack>
@@ -231,6 +244,7 @@
     private Guid _newPresetGameDefinitionId;
     private string _newPresetName = "";
     private string _renamePresetName = "";
+    private string _importNameOverride = "";
     private string _workshopIds = "";
     private string _collectionIdOrUrl = "";
     private bool _addServerSide;
@@ -328,6 +342,50 @@
             Snackbar.Add("Preset duplicated.", Severity.Success);
             await LoadAsync();
             await SelectPresetAsync(id);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task ExportPresetAsync()
+    {
+        if (_detail is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var json = await PresetService.ExportJsonAsync(_detail.Id, CancellationToken.None);
+            var fileName = $"{MakeSafeFileName(_detail.Name)}.modpreset.json";
+            await JS.InvokeVoidAsync("BlazorDownloadText", fileName, "application/json", json);
+            Snackbar.Add("Preset exported.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task ImportPresetFileAsync(IBrowserFile? file)
+    {
+        if (file is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await using var stream = file.OpenReadStream(2 * 1024 * 1024);
+            using var reader = new StreamReader(stream);
+            var content = await reader.ReadToEndAsync();
+            var result = await PresetService.ImportAsync(file.Name, content, _importNameOverride, CancellationToken.None);
+            _importNameOverride = "";
+            Snackbar.Add($"Imported \"{result.PresetName}\" with {result.ImportedMods} mod(s).", Severity.Success);
+            await LoadAsync();
+            await SelectPresetAsync(result.PresetId);
         }
         catch (Exception ex)
         {
@@ -462,4 +520,11 @@
         WorkshopModUpdateState.Failed => "Failed",
         _ => "Not downloaded"
     };
+
+    private static string MakeSafeFileName(string value)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var clean = new string(value.Select(x => invalid.Contains(x) ? '-' : x).ToArray()).Trim();
+        return string.IsNullOrWhiteSpace(clean) ? "mod-preset" : clean;
+    }
 }

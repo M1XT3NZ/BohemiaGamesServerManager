@@ -285,6 +285,28 @@ public sealed record ModPresetServerAssignmentModel(
     string ServerName,
     bool IsAssigned);
 
+public sealed record ModPresetImportResult(
+    Guid PresetId,
+    string PresetName,
+    int ImportedMods,
+    int SkippedDuplicateMods);
+
+public sealed record ModPresetExportModel(
+    string Format,
+    int Version,
+    string Name,
+    GameKind GameKind,
+    ReleaseBranch Branch,
+    IReadOnlyList<ModPresetExportEntryModel> Mods);
+
+public sealed record ModPresetExportEntryModel(
+    string WorkshopId,
+    string Title,
+    int SortOrder,
+    bool IsEnabled,
+    bool IsServerSide,
+    bool IsClientSide);
+
 public enum WorkshopModUpdateState
 {
     NotDownloaded = 0,
