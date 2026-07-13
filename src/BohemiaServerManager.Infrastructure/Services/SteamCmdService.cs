@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using System.Collections.Concurrent;
+using System.Threading.Channels;
 using BohemiaServerManager.Core.Abstractions;
 using BohemiaServerManager.Core.Models;
 using Microsoft.Extensions.Logging;
@@ -190,7 +191,7 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
                 {
                     if (!string.IsNullOrWhiteSpace(request.SteamGuardCode) && RequestsSteamGuardCode(line.Line))
                     {
-                        await process.StandardInput.WriteLineAsync(request.SteamGuardCode.AsMemory(), cancellationToken);
+                        await process.StandardInput.WriteLineAsync(request.SteamGuardCode.Trim().AsMemory(), cancellationToken);
                     }
 
                     failed |= line.IsError && IsSteamCmdFailure(line.Line);
@@ -272,7 +273,7 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
                 {
                     if (!string.IsNullOrWhiteSpace(request.SteamGuardCode) && RequestsSteamGuardCode(line.Line))
                     {
-                        await process.StandardInput.WriteLineAsync(request.SteamGuardCode.AsMemory(), cancellationToken);
+                        await process.StandardInput.WriteLineAsync(request.SteamGuardCode.Trim().AsMemory(), cancellationToken);
                     }
 
                     failed |= line.IsError && IsSteamCmdFailure(line.Line);
@@ -378,6 +379,7 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
             if (!string.IsNullOrWhiteSpace(code) && !process.HasExited)
             {
                 await process.StandardInput.WriteLineAsync(code.Trim().AsMemory(), cancellationToken);
+                await process.StandardInput.FlushAsync(cancellationToken);
             }
         }
         catch (OperationCanceledException)
@@ -427,17 +429,25 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
         bool isError,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        var buffer = new char[512];
         while (!cancellationToken.IsCancellationRequested)
         {
-            var line = await reader.ReadLineAsync(cancellationToken);
-            if (line is null)
+            var length = await reader.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
+            if (length == 0)
             {
                 yield break;
             }
 
-            var failed = IsSteamCmdFailure(line);
-            var sanitized = Sanitize(line);
-            yield return new SteamCmdOutput(DateTimeOffset.UtcNow, sanitized, isError || failed || IsSteamCmdFailure(sanitized));
+            var chunk = new string(buffer, 0, length)
+                .Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Replace('\r', '\n');
+
+            foreach (var line in chunk.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var failed = IsSteamCmdFailure(line);
+                var sanitized = Sanitize(line);
+                yield return new SteamCmdOutput(DateTimeOffset.UtcNow, sanitized, isError || failed || IsSteamCmdFailure(sanitized));
+            }
         }
     }
 
@@ -446,14 +456,45 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
         IAsyncEnumerable<SteamCmdOutput> right,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        await foreach (var item in left.WithCancellation(cancellationToken))
+        var channel = Channel.CreateUnbounded<SteamCmdOutput>(new UnboundedChannelOptions
+        {
+            SingleReader = true,
+            SingleWriter = false
+        });
+        var remaining = 2;
+
+        _ = Task.Run(() => PumpAsync(left), cancellationToken);
+        _ = Task.Run(() => PumpAsync(right), cancellationToken);
+
+        await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken))
         {
             yield return item;
         }
 
-        await foreach (var item in right.WithCancellation(cancellationToken))
+        async Task PumpAsync(IAsyncEnumerable<SteamCmdOutput> source)
         {
-            yield return item;
+            try
+            {
+                await foreach (var item in source.WithCancellation(cancellationToken))
+                {
+                    await channel.Writer.WriteAsync(item, cancellationToken);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                channel.Writer.TryComplete(ex);
+                return;
+            }
+            finally
+            {
+                if (Interlocked.Decrement(ref remaining) == 0)
+                {
+                    channel.Writer.TryComplete();
+                }
+            }
         }
     }
 

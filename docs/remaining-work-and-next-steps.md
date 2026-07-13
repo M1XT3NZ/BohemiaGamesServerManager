@@ -23,8 +23,10 @@ Recently completed work includes:
 - Operations page with stage status, duration, cancellation, and retry actions.
 - SteamCMD failure classification with safer user-facing summaries.
 - Restricted per-server log file browser in the Console tab.
-- Steam Guard code submission during a running Settings login test.
-- Email-code Steam Guard detection for Settings login tests.
+- Steam Guard email-code detection for Settings login tests.
+- Settings login retry flow that reruns SteamCMD with the entered Steam Guard code.
+- Live Steam Guard code submission during a running Settings login test.
+- Concurrent chunk-based SteamCMD output capture for partial interactive prompts.
 
 ## Phase 1 Remaining
 

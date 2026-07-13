@@ -31,7 +31,6 @@
             {
                 <MudTextField @bind-Value="_steamLoginName" Label="Steam username" Required="true" Variant="Variant.Outlined" />
                 <MudTextField @bind-Value="_steamPassword" Label="New Steam password" InputType="InputType.Password" Variant="Variant.Outlined" />
-                <MudTextField @bind-Value="_steamGuardCode" Label="Steam Guard code or mobile approval code" InputType="InputType.Password" Variant="Variant.Outlined" />
                 <MudAlert Severity="Severity.Info">Leave the password blank to keep the currently stored password.</MudAlert>
             }
             <MudAlert Severity="Severity.Warning">These credentials are global and used for SteamCMD server updates, installs, and Workshop downloads. Passwords and Steam Guard codes are stored protected and are not written to normal logs. After a successful login test, updates use the cached SteamCMD session for this folder.</MudAlert>
@@ -53,9 +52,9 @@
                     <MudProgressCircular Size="Size.Small" Indeterminate="true" />
                 }
             </MudStack>
-            @if (_steamGuardPromptActive)
+            @if (!_useAnonymousSteamLogin)
             {
-                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+                <MudAlert Severity="@(_steamGuardPromptActive || _testingSteamLogin ? Severity.Warning : Severity.Info)" Variant="Variant.Outlined">
                     <MudStack Spacing="2">
                         <MudText Typo="Typo.body2">@SteamGuardPromptText</MudText>
                         <MudStack Row AlignItems="AlignItems.Center">
@@ -66,7 +65,7 @@
                             }
                             else
                             {
-                                <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Filled.VerifiedUser" OnClick="TestSteamLoginAsync">Retry Login Test</MudButton>
+                                <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Filled.VerifiedUser" OnClick="TestSteamLoginAsync">Test With Code</MudButton>
                             }
                         </MudStack>
                     </MudStack>
@@ -75,9 +74,9 @@
             @if (_steamTestLines.Count > 0)
             {
                 <MudExpansionPanels Dense="true">
-                    <MudExpansionPanel Text="Last SteamCMD login test">
+                    <MudExpansionPanel Text="@($"Last SteamCMD login test ({_steamTestLines.Count} entries)")">
                         <MudStack Spacing="1">
-                            @foreach (var line in _steamTestLines.TakeLast(20))
+                            @foreach (var line in _steamTestLines)
                             {
                                 <MudText Typo="Typo.caption" Color="@(line.IsError ? Color.Error : Color.Default)">@line.Line</MudText>
                             }
@@ -125,8 +124,10 @@
         ? "Not validated"
         : $"{_sessionValidatedAt.Value.LocalDateTime:g}";
     private string SteamGuardPromptText => _testingSteamLogin
-        ? "If Steam sends an email code or asks for Steam Guard, enter the code here and submit it to the running login test. Steam Mobile approval can also complete the login."
-        : "Steam Guard is required. Enter the emailed code or approve Steam Mobile, then retry the login test.";
+        ? "If SteamCMD is waiting for Steam Guard, enter the email code and submit it here. Mobile approval may also complete the login."
+        : _steamGuardPromptActive
+            ? "Steam Guard is required. Enter the emailed code, then test the login again. Mobile approval can also complete the login."
+            : "Use this when Steam sends an email code during login testing. Leave it blank unless Steam asks for it.";
 
     protected override async Task OnInitializedAsync()
     {
@@ -224,17 +225,27 @@
                 credentials.Password,
                 _steamGuardCode,
                 WaitForSteamGuardCodeAsync);
+            var steamGuardRequired = false;
             await foreach (var output in SteamCmd.TestLoginAsync(request, CancellationToken.None))
             {
                 _steamTestLines.Add(output);
                 var failure = SteamCmdOutputClassifier.Classify(output.Line);
                 if (failure?.Kind == SteamCmdFailureKind.SteamGuardRequired)
                 {
+                    steamGuardRequired = true;
                     _steamGuardPromptActive = true;
                 }
 
                 failed |= output.IsError && failure?.Kind != SteamCmdFailureKind.SteamGuardRequired;
                 await InvokeAsync(StateHasChanged);
+            }
+
+            if (steamGuardRequired && string.IsNullOrWhiteSpace(_steamGuardCode))
+            {
+                await SteamCredentialStore.InvalidateSessionAsync(CancellationToken.None);
+                _steamGuardPromptActive = true;
+                Snackbar.Add("Steam sent a Steam Guard code. Enter the code and test the login again.", Severity.Warning);
+                return;
             }
 
             if (failed)
@@ -285,7 +296,7 @@
     {
         if (_steamGuardCodeCompletion is null)
         {
-            Snackbar.Add("No running Steam Guard prompt was found.", Severity.Info);
+            Snackbar.Add("No running SteamCMD login test is waiting for a code.", Severity.Info);
             return Task.CompletedTask;
         }
 
@@ -296,8 +307,7 @@
         }
 
         _steamGuardCodeCompletion.TrySetResult(_steamGuardCode);
-        _steamGuardPromptActive = false;
-        Snackbar.Add("Steam Guard code submitted to the running login test.", Severity.Info);
+        Snackbar.Add("Steam Guard code sent to SteamCMD.", Severity.Info);
         return Task.CompletedTask;
     }
 
