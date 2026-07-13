@@ -109,6 +109,27 @@
             </MudStack>
         </MudStack>
     </MudPaper>
+
+    <MudPaper Class="pa-4" Elevation="1">
+        <MudStack Spacing="3">
+            <MudStack Spacing="0">
+                <MudText Typo="Typo.h6">Log Retention</MudText>
+                <MudText Typo="Typo.body2" Class="bsm-muted">These limits are used by per-server log cleanup actions.</MudText>
+            </MudStack>
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudNumericField @bind-Value="_logRetentionDays" Label="Retained days" Min="1" Max="3650" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudNumericField @bind-Value="_logRetentionMegabytes" Label="Maximum retained MB" Min="16" Max="1048576" Variant="Variant.Outlined" />
+                </MudItem>
+            </MudGrid>
+            <MudStack Row AlignItems="AlignItems.Center">
+                <MudSpacer />
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveLogRetentionAsync">Save Log Settings</MudButton>
+            </MudStack>
+        </MudStack>
+    </MudPaper>
 </MudStack>
 
 @code {
@@ -126,6 +147,8 @@
     private int _serversUsingDifferentSteamCmd;
     private int _steamRetryAttempts = SteamCmdRetrySettings.Default.MaximumAttempts;
     private int _steamRetryDelaySeconds = SteamCmdRetrySettings.Default.RetryDelaySeconds;
+    private int _logRetentionDays = ServerLogRetentionSettings.Default.RetentionDays;
+    private long _logRetentionMegabytes = ServerLogRetentionSettings.Default.MaximumRetainedBytes / 1024 / 1024;
     private TaskCompletionSource<string?>? _steamGuardCodeCompletion;
     private List<SteamCmdOutput> _steamTestLines = [];
 
@@ -150,6 +173,9 @@
         var retrySettings = await AppSettings.GetSteamCmdRetrySettingsAsync(CancellationToken.None);
         _steamRetryAttempts = retrySettings.NormalizedMaximumAttempts;
         _steamRetryDelaySeconds = retrySettings.NormalizedRetryDelaySeconds;
+        var logSettings = await AppSettings.GetLogRetentionSettingsAsync(CancellationToken.None);
+        _logRetentionDays = logSettings.NormalizedRetentionDays;
+        _logRetentionMegabytes = logSettings.NormalizedMaximumRetainedBytes / 1024 / 1024;
         await LoadSteamSessionStatusAsync();
         await LoadSteamCmdMismatchCountAsync();
     }
@@ -197,6 +223,21 @@
             _steamCmdDirectory = await AppSettings.GetSteamCmdDirectoryAsync(CancellationToken.None);
             await LoadSteamCmdMismatchCountAsync();
             Snackbar.Add("Storage settings saved.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task SaveLogRetentionAsync()
+    {
+        try
+        {
+            await AppSettings.SetLogRetentionSettingsAsync(
+                new ServerLogRetentionSettings(_logRetentionDays, _logRetentionMegabytes * 1024 * 1024),
+                CancellationToken.None);
+            Snackbar.Add("Log retention settings saved.", Severity.Success);
         }
         catch (Exception ex)
         {

@@ -6,6 +6,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 
 namespace BohemiaServerManager.Infrastructure.Services;
 
@@ -67,13 +70,17 @@ public sealed class ServerMonitoringService(
 
             server.RuntimeState = ServerRuntimeState.Running;
             server.LastKnownProcessId = snapshot.ProcessId;
+            var queryResponding = await ProbeSteamQueryAsync(server.QueryPort, cancellationToken);
+            var rconResponding = await ProbeTcpAsync(server.RconPort, cancellationToken);
             dbContext.ServerMetrics.Add(new ServerMetric
             {
                 GameServerId = server.Id,
                 CpuPercent = snapshot.CpuPercent,
                 MemoryBytes = snapshot.MemoryBytes,
                 ThreadCount = snapshot.ThreadCount,
-                PlayerCount = server.CurrentPlayers
+                PlayerCount = server.CurrentPlayers,
+                QueryResponding = queryResponding,
+                RconResponding = rconResponding
             });
 
             await notifier.ServerChangedAsync(server.Id, cancellationToken);
@@ -81,5 +88,63 @@ public sealed class ServerMonitoringService(
 
         await dbContext.SaveChangesAsync(cancellationToken);
         await notifier.DashboardChangedAsync(cancellationToken);
+    }
+
+    private static async Task<bool> ProbeSteamQueryAsync(int port, CancellationToken cancellationToken)
+    {
+        if (port <= 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromMilliseconds(750));
+            using var udp = new UdpClient();
+            var payload = new byte[] { 0xff, 0xff, 0xff, 0xff, 0x54 }
+                .Concat(Encoding.ASCII.GetBytes("Source Engine Query\0"))
+                .ToArray();
+            await udp.SendAsync(payload, new IPEndPoint(IPAddress.Loopback, port), timeout.Token);
+            var response = await udp.ReceiveAsync(timeout.Token);
+            return response.Buffer.Length > 0;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<bool> ProbeTcpAsync(int port, CancellationToken cancellationToken)
+    {
+        if (port <= 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromMilliseconds(750));
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, port, timeout.Token);
+            return client.Connected;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
     }
 }

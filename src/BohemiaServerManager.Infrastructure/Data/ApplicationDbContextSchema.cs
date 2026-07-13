@@ -140,18 +140,7 @@ public static class ApplicationDbContextSchema
 
         if (provider.Contains("Npgsql", StringComparison.OrdinalIgnoreCase))
         {
-            var tableCount = await dbContext.Database
-                .SqlQueryRaw<int>("SELECT COUNT(*)::int AS \"Value\" FROM information_schema.tables WHERE table_schema = 'public';")
-                .SingleAsync(cancellationToken);
-            if (tableCount == 0)
-            {
-                return true;
-            }
-
-            var migrationHistoryCount = await dbContext.Database
-                .SqlQueryRaw<int>("SELECT COUNT(*)::int AS \"Value\" FROM information_schema.tables WHERE table_schema = 'public' AND table_name = '__EFMigrationsHistory';")
-                .SingleAsync(cancellationToken);
-            return migrationHistoryCount > 0;
+            return false;
         }
 
         return false;

@@ -48,6 +48,17 @@ else
             <MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => _confirmDelete = true)">Delete</MudButton>
         </MudButtonGroup>
 
+        @if (LatestOperationNeedsAttention)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+                <MudStack Row AlignItems="AlignItems.Center">
+                    <MudText Typo="Typo.body2">@GetLatestOperationAttentionText()</MudText>
+                    <MudSpacer />
+                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.List" OnClick="@(() => Navigation.NavigateTo("operations"))">Operations</MudButton>
+                </MudStack>
+            </MudAlert>
+        }
+
         @if (_confirmDelete)
         {
             <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
@@ -144,6 +155,11 @@ else
                                     <MudItem xs="6"><MudText Typo="Typo.caption">Threads</MudText><MudText>@(_latestMetric?.ThreadCount.ToString() ?? "-")</MudText></MudItem>
                                     <MudItem xs="6"><MudText Typo="Typo.caption">Last sample</MudText><MudText>@(_latestMetric?.ObservedAt.ToLocalTime().ToString("g") ?? "-")</MudText></MudItem>
                                 </MudGrid>
+                                <MudStack Row AlignItems="AlignItems.Center" Class="flex-wrap gap-2">
+                                    <MudChip T="string" Size="Size.Small" Color="@GetHealthColor(IsProcessHealthy)">Process: @(IsProcessHealthy ? "Running" : "Stopped")</MudChip>
+                                    <MudChip T="string" Size="Size.Small" Color="@GetHealthColor(_latestMetric?.QueryResponding == true)">Query: @((_latestMetric?.QueryResponding == true) ? "Responding" : "Unavailable")</MudChip>
+                                    <MudChip T="string" Size="Size.Small" Color="@GetHealthColor(_latestMetric?.RconResponding == true)">RCON: @((_latestMetric?.RconResponding == true) ? "Responding" : "Unavailable")</MudChip>
+                                </MudStack>
                                 <MudProgressLinear Value="@(_latestMetric?.CpuPercent ?? 0)" Color="Color.Primary" Rounded="true" />
                             </MudStack>
                         </MudPaper>
@@ -172,6 +188,7 @@ else
                     <MudStack Row AlignItems="AlignItems.Center">
                         <MudText Typo="Typo.h6">Log Files</MudText>
                         <MudSpacer />
+                        <MudButton Variant="Variant.Text" Color="Color.Warning" StartIcon="@Icons.Material.Filled.CleaningServices" OnClick="CleanupLogsAsync">Cleanup</MudButton>
                         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadLogFilesAsync">Refresh Logs</MudButton>
                     </MudStack>
                     <MudGrid>
@@ -650,6 +667,11 @@ else
     private bool SupportsConfigQueryPort => _server?.GameDefinition?.Kind is GameKind.ArmaReforger or GameKind.DayZ or GameKind.DayZExperimental;
     private bool HasFailedMods => _modPreset?.Entries.Any(x => x.UpdateState == WorkshopModUpdateState.Failed) == true;
     private bool HasRunningWorkshopUpdate => _taskExecutions.Any(x => x.ActionKind == ScheduledActionKind.UpdateMods && x.State is TaskExecutionState.Queued or TaskExecutionState.Running);
+    private bool LatestOperationNeedsAttention => _latestOperation is not null
+        && (_latestOperation.State is TaskExecutionState.Failed or TaskExecutionState.Cancelled
+            || IsSteamGuardOperation(_latestOperation)
+            || _latestOperation.ResultMessage.Contains("interrupted because the manager stopped", StringComparison.OrdinalIgnoreCase));
+    private bool IsProcessHealthy => _server?.RuntimeState == ServerRuntimeState.Running && _latestMetric is not null;
     private bool UsesGlobalSteamCmd => _server is not null
         && !string.IsNullOrWhiteSpace(_globalSteamCmdDirectory)
         && string.Equals(Path.GetFullPath(_server.SteamCmdDirectory), Path.GetFullPath(_globalSteamCmdDirectory), StringComparison.OrdinalIgnoreCase);
@@ -1062,6 +1084,21 @@ else
         }
     }
 
+    private async Task CleanupLogsAsync()
+    {
+        try
+        {
+            var settings = await AppSettings.GetLogRetentionSettingsAsync(CancellationToken.None);
+            var result = await LogService.CleanupAsync(Id, settings, CancellationToken.None);
+            Snackbar.Add($"Deleted {result.DeletedFiles} log file(s), {FormatBytes(result.DeletedBytes)}.", result.DeletedFiles == 0 ? Severity.Info : Severity.Success);
+            await LoadLogFilesAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
     private async Task ImportCollectionAsync(bool updateAfterImport)
     {
         try
@@ -1218,6 +1255,36 @@ else
         TaskExecutionState.Skipped => Color.Default,
         _ => Color.Default
     };
+
+    private static Color GetHealthColor(bool healthy) => healthy ? Color.Success : Color.Warning;
+
+    private static bool IsSteamGuardOperation(TaskExecution operation) =>
+        IsSteamGuardMessage(operation.ResultMessage)
+        || operation.Stages.Any(stage => IsSteamGuardMessage(stage.Message) || IsSteamGuardMessage(stage.FailureMessage));
+
+    private static bool IsSteamGuardMessage(string? message) =>
+        !string.IsNullOrWhiteSpace(message)
+        && SteamCmdOutputClassifier.Classify(message)?.Kind == SteamCmdFailureKind.SteamGuardRequired;
+
+    private string GetLatestOperationAttentionText()
+    {
+        if (_latestOperation is null)
+        {
+            return "";
+        }
+
+        if (IsSteamGuardOperation(_latestOperation))
+        {
+            return "The latest update needs Steam Guard attention.";
+        }
+
+        if (_latestOperation.ResultMessage.Contains("interrupted because the manager stopped", StringComparison.OrdinalIgnoreCase))
+        {
+            return "The latest operation was interrupted when the manager stopped.";
+        }
+
+        return $"The latest operation needs attention: {_latestOperation.ResultMessage}";
+    }
 
     private static string GetStageName(OperationStageKind stage) => stage switch
     {

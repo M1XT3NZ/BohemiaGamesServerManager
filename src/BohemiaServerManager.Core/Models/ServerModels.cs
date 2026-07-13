@@ -151,6 +151,16 @@ public sealed record SteamCmdRetrySettings(int MaximumAttempts, int RetryDelaySe
 
 public sealed record SteamCmdProgress(string State, int? Percent);
 
+public sealed class ScheduledTaskEditModel
+{
+    public Guid? GameServerId { get; set; }
+    public string Name { get; set; } = "";
+    public ScheduledActionKind ActionKind { get; set; } = ScheduledActionKind.Restart;
+    public string CronExpression { get; set; } = "0 4 * * *";
+    public string TimeZoneId { get; set; } = TimeZoneInfo.Local.Id;
+    public bool IsEnabled { get; set; } = true;
+}
+
 public enum SteamCmdFailureKind
 {
     None = 0,
@@ -178,6 +188,16 @@ public sealed record ServerLogFileModel(
     string DisplayPath,
     long SizeBytes,
     DateTimeOffset LastWriteTime);
+
+public sealed record ServerLogRetentionSettings(int RetentionDays, long MaximumRetainedBytes)
+{
+    public static ServerLogRetentionSettings Default { get; } = new(14, 512L * 1024 * 1024);
+
+    public int NormalizedRetentionDays => Math.Clamp(RetentionDays, 1, 3650);
+    public long NormalizedMaximumRetainedBytes => Math.Clamp(MaximumRetainedBytes, 16L * 1024 * 1024, 1024L * 1024 * 1024 * 1024);
+}
+
+public sealed record ServerLogCleanupResult(int DeletedFiles, long DeletedBytes);
 
 public sealed record ConfigurationRevisionModel(
     Guid Id,

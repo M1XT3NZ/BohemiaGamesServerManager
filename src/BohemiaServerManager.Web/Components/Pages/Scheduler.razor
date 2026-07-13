@@ -1,0 +1,132 @@
+@page "/scheduler"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "ManageServers")]
+@inject SchedulerService SchedulerService
+@inject ApplicationDbContext DbContext
+@inject ISnackbar Snackbar
+
+<PageTitle>Scheduler</PageTitle>
+
+<MudStack Spacing="3">
+    <MudStack Row AlignItems="AlignItems.Center">
+        <MudStack Spacing="0">
+            <MudText Typo="Typo.h4">Scheduler</MudText>
+            <MudText Typo="Typo.caption">Cron-style scheduled actions.</MudText>
+        </MudStack>
+        <MudSpacer />
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadAsync">Refresh</MudButton>
+    </MudStack>
+
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4">
+                <MudStack Spacing="3">
+                    <MudText Typo="Typo.h6">New Schedule</MudText>
+                    <MudTextField @bind-Value="_model.Name" Label="Name" Variant="Variant.Outlined" />
+                    <MudSelect T="Guid?" @bind-Value="_model.GameServerId" Label="Server" Variant="Variant.Outlined" Clearable="true">
+                        @foreach (var server in _servers)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)server.Id)">@server.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudSelect T="ScheduledActionKind" @bind-Value="_model.ActionKind" Label="Action" Variant="Variant.Outlined">
+                        @foreach (var action in _allowedActions)
+                        {
+                            <MudSelectItem T="ScheduledActionKind" Value="@action">@action</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudTextField @bind-Value="_model.CronExpression" Label="Cron expression" Variant="Variant.Outlined" />
+                    <MudTextField @bind-Value="_model.TimeZoneId" Label="Time zone" Variant="Variant.Outlined" />
+                    <MudSwitch @bind-Value="_model.IsEnabled" Color="Color.Primary" Label="Enabled" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateAsync">Create</MudButton>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="8">
+            <MudPaper Class="pa-4">
+                <MudTable Items="_tasks" Dense="true" Hover="true" Elevation="0">
+                    <HeaderContent>
+                        <MudTh>Name</MudTh>
+                        <MudTh>Server</MudTh>
+                        <MudTh>Action</MudTh>
+                        <MudTh>Cron</MudTh>
+                        <MudTh>State</MudTh>
+                        <MudTh></MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@context.Name</MudTd>
+                        <MudTd>@(context.GameServer?.Name ?? "Global")</MudTd>
+                        <MudTd>@context.ActionKind</MudTd>
+                        <MudTd>
+                            <MudStack Spacing="0">
+                                <MudText Typo="Typo.body2">@context.CronExpression</MudText>
+                                <MudText Typo="Typo.caption">@context.TimeZoneId</MudText>
+                            </MudStack>
+                        </MudTd>
+                        <MudTd><MudChip T="string" Size="Size.Small" Color="@(context.IsEnabled ? Color.Success : Color.Default)">@(context.IsEnabled ? "Enabled" : "Disabled")</MudChip></MudTd>
+                        <MudTd>
+                            <MudIconButton Icon="@(context.IsEnabled ? Icons.Material.Filled.Pause : Icons.Material.Filled.PlayArrow)" Size="Size.Small" OnClick="@(() => ToggleAsync(context))" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteAsync(context.Id))" />
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText Typo="Typo.body2">No schedules configured.</MudText>
+                    </NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+</MudStack>
+
+@code {
+    private readonly ScheduledActionKind[] _allowedActions =
+    [
+        ScheduledActionKind.Start,
+        ScheduledActionKind.Stop,
+        ScheduledActionKind.Restart,
+        ScheduledActionKind.UpdateServer,
+        ScheduledActionKind.UpdateMods,
+        ScheduledActionKind.ValidateFiles,
+        ScheduledActionKind.CreateBackup,
+        ScheduledActionKind.DeleteOldBackups
+    ];
+    private List<ScheduledTask> _tasks = [];
+    private List<GameServer> _servers = [];
+    private ScheduledTaskEditModel _model = new();
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _tasks = (await SchedulerService.ListAsync(CancellationToken.None)).ToList();
+        _servers = await DbContext.GameServers.AsNoTracking().OrderBy(x => x.Name).ToListAsync();
+    }
+
+    private async Task CreateAsync()
+    {
+        try
+        {
+            await SchedulerService.CreateAsync(_model, CancellationToken.None);
+            _model = new();
+            Snackbar.Add("Schedule created.", Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task ToggleAsync(ScheduledTask task)
+    {
+        await SchedulerService.SetEnabledAsync(task.Id, !task.IsEnabled, CancellationToken.None);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Guid taskId)
+    {
+        await SchedulerService.DeleteAsync(taskId, CancellationToken.None);
+        Snackbar.Add("Schedule deleted.", Severity.Success);
+        await LoadAsync();
+    }
+}

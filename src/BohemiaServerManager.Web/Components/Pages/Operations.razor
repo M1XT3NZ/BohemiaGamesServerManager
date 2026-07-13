@@ -6,6 +6,7 @@
 @inject ServerModService ModService
 @inject ISteamCredentialStore SteamCredentialStore
 @inject ISnackbar Snackbar
+@inject IJSRuntime JS
 
 <PageTitle>Operations</PageTitle>
 
@@ -16,6 +17,8 @@
             <MudText Typo="Typo.caption">Persistent update timelines and retry actions.</MudText>
         </MudStack>
         <MudSpacer />
+        <MudButton Variant="Variant.Text" Color="Color.Success" StartIcon="@Icons.Material.Filled.DoneAll" OnClick="ClearSucceededAsync">Clear Succeeded</MudButton>
+        <MudButton Variant="Variant.Text" Color="Color.Warning" StartIcon="@Icons.Material.Filled.FilterAltOff" OnClick="ClearFilteredCompletedAsync">Clear Filtered Completed</MudButton>
         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadAsync">Refresh</MudButton>
     </MudStack>
 
@@ -67,6 +70,10 @@
                             </MudItem>
                             <MudItem xs="6" md="2">
                                 <MudChip T="string" Size="Size.Small" Color="@GetTaskColor(operation.State)">@operation.State</MudChip>
+                                @if (GetRetryCount(operation) > 0)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Warning">Retries: @GetRetryCount(operation)</MudChip>
+                                }
                             </MudItem>
                             <MudItem xs="6" md="2">
                                 <MudText Typo="Typo.caption">Current stage</MudText>
@@ -146,6 +153,11 @@
                                 <MudExpansionPanels Dense="true">
                                     <MudExpansionPanel Text="@($"Output ({operation.Logs.Count})")">
                                         <MudStack Spacing="1">
+                                            <MudStack Row AlignItems="AlignItems.Center">
+                                                <MudText Typo="Typo.caption">Persisted output excerpt</MudText>
+                                                <MudSpacer />
+                                                <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Download" OnClick="@(() => DownloadOutputAsync(operation))">Download</MudButton>
+                                            </MudStack>
                                             @foreach (var line in operation.Logs.OrderBy(x => x.Sequence).TakeLast(120))
                                             {
                                                 <MudText Typo="Typo.caption" Color="@(line.IsError ? Color.Error : Color.Default)">
@@ -261,6 +273,50 @@
         Snackbar.Add("Operation cleared.", Severity.Success);
     }
 
+    private async Task ClearSucceededAsync()
+    {
+        var operations = _operations
+            .Where(x => x.State == TaskExecutionState.Succeeded)
+            .ToArray();
+        if (operations.Length == 0)
+        {
+            Snackbar.Add("No succeeded operations to clear.", Severity.Info);
+            return;
+        }
+
+        DbContext.TaskExecutions.RemoveRange(operations);
+        await DbContext.SaveChangesAsync();
+        await LoadAsync();
+        Snackbar.Add($"Cleared {operations.Length} succeeded operation(s).", Severity.Success);
+    }
+
+    private async Task ClearFilteredCompletedAsync()
+    {
+        var operations = FilteredOperations
+            .Where(x => x.State is not (TaskExecutionState.Running or TaskExecutionState.Queued))
+            .ToArray();
+        if (operations.Length == 0)
+        {
+            Snackbar.Add("No completed filtered operations to clear.", Severity.Info);
+            return;
+        }
+
+        DbContext.TaskExecutions.RemoveRange(operations);
+        await DbContext.SaveChangesAsync();
+        await LoadAsync();
+        Snackbar.Add($"Cleared {operations.Length} operation(s).", Severity.Success);
+    }
+
+    private async Task DownloadOutputAsync(TaskExecution operation)
+    {
+        var lines = operation.Logs
+            .OrderBy(x => x.Sequence)
+            .Select(x => $"{x.Timestamp:O} {(x.IsError ? "ERR" : "OUT")} {x.Line}");
+        var content = string.Join(Environment.NewLine, lines);
+        var fileName = $"operation-{operation.Id:N}.log";
+        await JS.InvokeVoidAsync("BlazorDownloadText", fileName, "text/plain", content);
+    }
+
     private async Task CancelAsync(TaskExecution operation)
     {
         if (operation.GameServerId is not { } serverId)
@@ -306,6 +362,9 @@
     private static bool IsSteamGuardMessage(string? message) =>
         !string.IsNullOrWhiteSpace(message)
         && SteamCmdOutputClassifier.Classify(message)?.Kind == SteamCmdFailureKind.SteamGuardRequired;
+
+    private static int GetRetryCount(TaskExecution operation) =>
+        operation.Logs.Count(x => x.Line.Contains("Retrying attempt", StringComparison.OrdinalIgnoreCase));
 
     private static TaskExecutionLogEntry? GetLatestProgress(TaskExecution operation) =>
         operation.Logs

@@ -11,6 +11,7 @@ public sealed class ApplicationSettingsService(ApplicationDbContext dbContext)
     private const string ServerRootKey = "paths:server-root";
     private const string SteamCmdDirectoryKey = "paths:steamcmd-directory";
     private const string SteamCmdRetrySettingsKey = "steamcmd:retry-settings";
+    private const string LogRetentionSettingsKey = "logs:retention-settings";
 
     public async Task<string> GetServerRootAsync(CancellationToken cancellationToken)
     {
@@ -117,6 +118,48 @@ public sealed class ApplicationSettingsService(ApplicationDbContext dbContext)
             dbContext.ApplicationSettings.Add(new ApplicationSetting
             {
                 Key = SteamCmdRetrySettingsKey,
+                Value = value
+            });
+        }
+        else
+        {
+            setting.Value = value;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<ServerLogRetentionSettings> GetLogRetentionSettingsAsync(CancellationToken cancellationToken)
+    {
+        var setting = await dbContext.ApplicationSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Key == LogRetentionSettingsKey, cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(setting?.Value))
+        {
+            return ServerLogRetentionSettings.Default;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<ServerLogRetentionSettings>(setting.Value) ?? ServerLogRetentionSettings.Default;
+        }
+        catch (JsonException)
+        {
+            return ServerLogRetentionSettings.Default;
+        }
+    }
+
+    public async Task SetLogRetentionSettingsAsync(ServerLogRetentionSettings settings, CancellationToken cancellationToken)
+    {
+        var normalized = new ServerLogRetentionSettings(settings.NormalizedRetentionDays, settings.NormalizedMaximumRetainedBytes);
+        var value = JsonSerializer.Serialize(normalized);
+        var setting = await dbContext.ApplicationSettings.FirstOrDefaultAsync(x => x.Key == LogRetentionSettingsKey, cancellationToken);
+        if (setting is null)
+        {
+            dbContext.ApplicationSettings.Add(new ApplicationSetting
+            {
+                Key = LogRetentionSettingsKey,
                 Value = value
             });
         }

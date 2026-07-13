@@ -62,6 +62,7 @@ public static class DependencyInjection
         services.AddScoped<ServerSettingsService>();
         services.AddScoped<ServerLogService>();
         services.AddScoped<ServerModService>();
+        services.AddScoped<SchedulerService>();
         services.AddScoped<OperationTimelineService>();
         services.AddScoped<ApplicationSettingsService>();
         services.AddSingleton<ISteamCmdService, SteamCmdService>();

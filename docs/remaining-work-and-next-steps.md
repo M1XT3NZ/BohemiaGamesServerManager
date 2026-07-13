@@ -42,14 +42,18 @@ Recently completed work includes:
 - Persisted bounded operation output for update operations.
 - Operations page filtering by server, action, state, and attention state.
 - Initial EF Core migration and migration-aware startup initialization.
+- Operations page retry count chips, bulk clear actions, and output download.
+- Server detail attention state for Steam Guard and interrupted operations.
+- Query/RCON health probes and status chips.
+- Global log retention settings and manual per-server cleanup.
+- Scheduler foundation with create, list, enable, disable, and delete actions.
+- PostgreSQL startup path adjusted away from the SQLite migration.
+- PostgreSQL model-script verification test and migration verification guide.
 
 ## Phase 1 Remaining
 
-- More detailed final retry summaries in Operations.
-- Server Update tab attention state for Steam Guard and interrupted operations.
 - Stronger live console virtualization for large output.
-- Log rotation settings.
-- Query/RCON/player count/current mission monitoring.
+- Player count/current mission monitoring through game query protocols.
 - Historical metric charts.
 - More complete platform-specific process handling.
 - Windows service and systemd helper commands.
@@ -74,7 +78,7 @@ Recently completed work includes:
 - DayZ stable/experimental-specific mod handling polish.
 - Reforger addon dependency handling.
 - Reforger scenario/addon preset support.
-- Scheduler.
+- Scheduler execution worker.
 - Restart warning sequences.
 - RCON or game-message warning delivery.
 - Scheduled update pipeline.
@@ -133,8 +137,7 @@ Recently completed work includes:
 
 ## Cross-Cutting Remaining
 
-- PostgreSQL migration verification.
-- PostgreSQL verification.
+- Live PostgreSQL database verification in an environment with PostgreSQL or Docker.
 - Docker deployment hardening.
 - Production install documentation updates.
 - More granular authorization policy coverage per action.
@@ -148,59 +151,68 @@ Recently completed work includes:
 
 ## Recommended Next Logical Steps
 
-### 1. Operations Polish
+### 1. Scheduler Execution Worker
 
-Improve operation review and recovery ergonomics.
-
-Recommended scope:
-
-- Add final retry summaries to operation headers.
-- Add clear all completed and clear all succeeded actions.
-- Add operation output download.
-- Add server detail Update tab attention state for Steam Guard and interrupted operations.
-- Add pagination once operation history grows.
-
-This is the best next step because update operations now persist enough data to make the review UI more useful.
-
-### 2. Log Rotation Settings
-
-Add retention controls for console and file logs.
+Turn the scheduler foundation into real automation.
 
 Recommended scope:
 
-- Add per-server log retention settings.
-- Add maximum retained log size.
-- Add retained days setting.
-- Add manual cleanup action.
-- Show cleanup results in operation/history events.
+- Add a hosted scheduler worker.
+- Calculate due schedules with time-zone-aware cron evaluation.
+- Persist `TaskExecution` records for each scheduled run.
+- Execute start, stop, restart, server update, mod update, validation, backup, and cleanup actions through existing services.
+- Apply operation locks so schedules cannot collide with manual operations.
+- Add missed-run handling after manager restart.
 
-This builds on the restricted log browser and persisted operation output.
+This is the next highest value step because the scheduler UI and data service now exist but do not execute actions yet.
 
-### 3. Query/RCON Monitoring
+### 2. Backup Foundation
 
-Start filling the monitoring gaps that make the dashboard more useful.
+Implement the backup pipeline before scheduled backup actions are wired deeply.
 
 Recommended scope:
 
-- Add query health state separate from process state.
-- Add RCON health state where supported.
-- Add player count/current mission fields when query data is available.
+- Add backup definitions and service methods for manual backups.
+- Include configuration, profiles, missions, save data, logs, mod presets, and manager database.
+- Exclude large Workshop folders by default.
+- Add compression, verification, retention, and restore preview.
+- Add MudBlazor backup page actions and confirmation dialogs.
+
+This pairs directly with scheduler execution and update safety.
+
+### 3. Query Protocol Depth
+
+Extend the current health probes into useful game status.
+
+Recommended scope:
+
+- Parse player counts and mission/map where each game exposes it.
+- Add provider-specific query behavior.
 - Record query timeout events without crashing monitoring.
+- Feed dashboard and monitoring charts from persisted metrics.
 
-This should be kept small and provider-aware.
+### 4. Operation Retention And Pagination
 
-### 4. PostgreSQL Migration Verification
-
-Verify the new migration flow against PostgreSQL.
+Keep operation history usable as records grow.
 
 Recommended scope:
 
-- Run migrations against a temporary PostgreSQL database.
-- Confirm old SQLite databases still use schema repair.
-- Document migration commands and backup guidance.
+- Add server-side pagination to Operations.
+- Add operation retention settings.
+- Add cleanup of old persisted operation output.
+- Add export for selected operation records.
 
-This should happen before adding scheduler, backup, and file-manager metadata tables.
+### 5. Live PostgreSQL Verification
+
+Run the documented PostgreSQL verification when PostgreSQL or Docker is available.
+
+Recommended scope:
+
+- Run against a temporary PostgreSQL database.
+- Confirm `EnsureCreated` startup succeeds.
+- Confirm generated PostgreSQL schema contains expected tables and seed data.
+- Confirm SQLite startup still uses the migration path for new SQLite databases.
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Current priority: operations polish, including final retry summaries, operation output download, bulk clear actions, and server detail attention states. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
+Continue BohemiaServerManager. Current priority: implement the scheduler execution worker, then the backup foundation. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.

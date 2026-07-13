@@ -75,6 +75,47 @@ public sealed class ServerLogService(ApplicationDbContext dbContext)
         return await reader.ReadToEndAsync(cancellationToken);
     }
 
+    public async Task<ServerLogCleanupResult> CleanupAsync(Guid serverId, ServerLogRetentionSettings settings, CancellationToken cancellationToken)
+    {
+        var files = (await GetLogFilesAsync(serverId, cancellationToken))
+            .Select(x => new FileInfo(x.FullPath))
+            .Where(x => x.Exists)
+            .OrderBy(x => x.LastWriteTimeUtc)
+            .ToList();
+        var cutoff = DateTimeOffset.UtcNow.AddDays(-settings.NormalizedRetentionDays);
+        var deletedFiles = 0;
+        var deletedBytes = 0L;
+
+        foreach (var file in files.ToArray())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (file.LastWriteTimeUtc <= cutoff)
+            {
+                deletedBytes += file.Length;
+                file.Delete();
+                files.Remove(file);
+                deletedFiles++;
+            }
+        }
+
+        var retainedBytes = files.Sum(x => x.Length);
+        foreach (var file in files)
+        {
+            if (retainedBytes <= settings.NormalizedMaximumRetainedBytes)
+            {
+                break;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            retainedBytes -= file.Length;
+            deletedBytes += file.Length;
+            file.Delete();
+            deletedFiles++;
+        }
+
+        return new ServerLogCleanupResult(deletedFiles, deletedBytes);
+    }
+
     private async Task<GameServer> LoadServerAsync(Guid serverId, CancellationToken cancellationToken) =>
         await dbContext.GameServers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == serverId, cancellationToken)
         ?? throw new InvalidOperationException("Server was not found.");
