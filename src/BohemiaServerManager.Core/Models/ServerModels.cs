@@ -174,4 +174,16 @@ public sealed record ServerModEntryModel(
     bool IsEnabled,
     bool IsServerSide,
     bool IsClientSide,
-    bool LocalPathExists);
+    bool LocalPathExists,
+    WorkshopModUpdateState UpdateState,
+    DateTimeOffset? LastUpdatedAt,
+    string? LastUpdateMessage,
+    DateTimeOffset? LastUpdateEventAt);
+
+public enum WorkshopModUpdateState
+{
+    NotDownloaded = 0,
+    Current = 1,
+    Missing = 2,
+    Failed = 3
+}

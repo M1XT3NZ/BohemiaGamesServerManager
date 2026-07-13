@@ -26,22 +26,13 @@ public sealed class ServerModService(
             .Include(x => x.WorkshopMod)
             .LoadAsync(cancellationToken);
 
+        var updateEvents = await GetModUpdateEventsAsync(serverId, cancellationToken);
         return new ServerModPresetModel(
             preset.Id,
             preset.Name,
             preset.Entries
                 .OrderBy(x => x.SortOrder)
-                .Select(x => new ServerModEntryModel(
-                    x.Id,
-                    x.WorkshopModId,
-                    x.WorkshopMod?.WorkshopId ?? "",
-                    x.WorkshopMod?.Title ?? "",
-                    x.WorkshopMod?.LocalPath ?? "",
-                    x.SortOrder,
-                    x.IsEnabled,
-                    x.IsServerSide,
-                    x.WorkshopMod?.IsClientSide ?? true,
-                    !string.IsNullOrWhiteSpace(x.WorkshopMod?.LocalPath) && Directory.Exists(x.WorkshopMod.LocalPath)))
+                .Select(x => ToModel(x, updateEvents))
                 .ToArray());
     }
 
@@ -237,6 +228,26 @@ public sealed class ServerModService(
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<int> UpdateFailedModsAsync(Guid serverId, CancellationToken cancellationToken)
+    {
+        using var serverLock = await locks.AcquireServerLockAsync(serverId, "update-failed-mods", cancellationToken);
+        var server = await LoadServerWithDefinitionAsync(serverId, cancellationToken);
+        var preset = await EnsurePresetAsync(serverId, cancellationToken);
+        var updateEvents = await GetModUpdateEventsAsync(serverId, cancellationToken);
+        var entries = await dbContext.ModPresetEntries
+            .Include(x => x.WorkshopMod)
+            .Where(x => x.ModPresetId == preset.Id && x.IsEnabled)
+            .OrderBy(x => x.SortOrder)
+            .ToListAsync(cancellationToken);
+        var failedEntries = entries
+            .Where(x => GetUpdateState(x.WorkshopMod, updateEvents).State == WorkshopModUpdateState.Failed)
+            .ToArray();
+
+        await DownloadAndUpdateEntriesAsync(server, failedEntries, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return failedEntries.Length;
+    }
+
     public async Task<int> SyncKeysAsync(Guid serverId, CancellationToken cancellationToken)
     {
         var server = await LoadServerWithModsAsync(serverId, cancellationToken);
@@ -394,6 +405,75 @@ public sealed class ServerModService(
         return preset;
     }
 
+    private async Task<IReadOnlyDictionary<string, ServerEvent>> GetModUpdateEventsAsync(Guid serverId, CancellationToken cancellationToken)
+    {
+        var events = await dbContext.ServerEvents
+            .Where(x => x.GameServerId == serverId && (x.EventType == "ModUpdated" || x.EventType == "ModUpdateFailed"))
+            .ToListAsync(cancellationToken);
+
+        return events
+            .Select(x => new { Event = x, WorkshopId = ExtractFirstWorkshopId(x.Message) })
+            .Where(x => !string.IsNullOrWhiteSpace(x.WorkshopId))
+            .GroupBy(x => x.WorkshopId!, StringComparer.Ordinal)
+            .ToDictionary(
+                x => x.Key,
+                x => x.OrderByDescending(y => y.Event.CreatedAt).First().Event,
+                StringComparer.Ordinal);
+    }
+
+    private static ServerModEntryModel ToModel(ModPresetEntry entry, IReadOnlyDictionary<string, ServerEvent> updateEvents)
+    {
+        var mod = entry.WorkshopMod;
+        var localPath = mod?.LocalPath ?? "";
+        var localPathExists = !string.IsNullOrWhiteSpace(localPath) && Directory.Exists(localPath);
+        var status = GetUpdateState(mod, updateEvents);
+        return new ServerModEntryModel(
+            entry.Id,
+            entry.WorkshopModId,
+            mod?.WorkshopId ?? "",
+            mod?.Title ?? "",
+            localPath,
+            entry.SortOrder,
+            entry.IsEnabled,
+            entry.IsServerSide,
+            mod?.IsClientSide ?? true,
+            localPathExists,
+            status.State,
+            mod?.LastUpdatedAt,
+            status.Message,
+            status.EventAt);
+    }
+
+    private static (WorkshopModUpdateState State, string? Message, DateTimeOffset? EventAt) GetUpdateState(
+        WorkshopMod? mod,
+        IReadOnlyDictionary<string, ServerEvent> updateEvents)
+    {
+        if (mod is null || string.IsNullOrWhiteSpace(mod.WorkshopId))
+        {
+            return (WorkshopModUpdateState.NotDownloaded, null, null);
+        }
+
+        updateEvents.TryGetValue(mod.WorkshopId, out var lastEvent);
+        var lastEventIsNewer = lastEvent is not null
+            && (mod.LastUpdatedAt is null || lastEvent.CreatedAt >= mod.LastUpdatedAt.Value);
+        if (lastEventIsNewer && lastEvent!.EventType == "ModUpdateFailed")
+        {
+            return (WorkshopModUpdateState.Failed, lastEvent.Message, lastEvent.CreatedAt);
+        }
+
+        if (!string.IsNullOrWhiteSpace(mod.LocalPath) && !Directory.Exists(mod.LocalPath))
+        {
+            return (WorkshopModUpdateState.Missing, "Local mod folder is missing.", lastEvent?.CreatedAt);
+        }
+
+        if (mod.LastUpdatedAt is not null || (!string.IsNullOrWhiteSpace(mod.LocalPath) && Directory.Exists(mod.LocalPath)))
+        {
+            return (WorkshopModUpdateState.Current, lastEvent?.Message, lastEvent?.CreatedAt);
+        }
+
+        return (WorkshopModUpdateState.NotDownloaded, lastEvent?.Message, lastEvent?.CreatedAt);
+    }
+
     private async Task<GameServer> LoadServerAsync(Guid serverId, CancellationToken cancellationToken) =>
         await dbContext.GameServers.FirstOrDefaultAsync(x => x.Id == serverId, cancellationToken)
         ?? throw new InvalidOperationException("Server was not found.");
@@ -430,6 +510,11 @@ public sealed class ServerModService(
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
+
+    private static string? ExtractFirstWorkshopId(string value) =>
+        Regex.Match(value, @"\d+", RegexOptions.CultureInvariant) is { Success: true } match
+            ? match.Value
+            : null;
 
     private static bool IsSteamGuardRequired(string line) =>
         line.Contains("steam guard code required", StringComparison.OrdinalIgnoreCase)

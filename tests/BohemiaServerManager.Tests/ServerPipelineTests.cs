@@ -815,6 +815,8 @@ public sealed class ServerPipelineTests
             var mod = await db.WorkshopMods.SingleAsync(x => x.WorkshopId == "123");
             mod.LocalPath.Should().Be(Path.Combine(server.InstallationDirectory, "workshop", "steamapps", "workshop", "content", server.GameDefinition.SteamWorkshopAppId!.Value.ToString(), "123"));
             mod.LastUpdatedAt.Should().NotBeNull();
+            var preset = await service.GetAsync(serverId, CancellationToken.None);
+            preset.Entries.Single().UpdateState.Should().Be(WorkshopModUpdateState.Current);
             consoleBuffer.GetRecent(serverId, 10).Should().Contain(x => x.Line == "Workshop success");
             notifier.ConsoleLines.Should().ContainSingle(x => x.Line == "Workshop success");
             (await db.ServerEvents.AnyAsync(x => x.GameServerId == serverId && x.EventType == "ModUpdated")).Should().BeTrue();
@@ -856,10 +858,22 @@ public sealed class ServerPipelineTests
             var second = await db.WorkshopMods.SingleAsync(x => x.WorkshopId == "456");
             second.LocalPath.Should().BeEmpty();
             second.LastUpdatedAt.Should().BeNull();
+            var preset = await service.GetAsync(serverId, CancellationToken.None);
+            preset.Entries.Single(x => x.WorkshopId == "123").UpdateState.Should().Be(WorkshopModUpdateState.Current);
+            preset.Entries.Single(x => x.WorkshopId == "456").UpdateState.Should().Be(WorkshopModUpdateState.Failed);
+            preset.Entries.Single(x => x.WorkshopId == "456").LastUpdateMessage.Should().Contain("failed");
             var events = await db.ServerEvents
                 .Where(x => x.GameServerId == serverId && x.EventType == "ModUpdateFailed")
                 .ToListAsync();
             events.Should().Contain(x => x.Message.Contains("456", StringComparison.Ordinal));
+
+            steamCmd.FailedWorkshopId = null;
+            var retried = await service.UpdateFailedModsAsync(serverId, CancellationToken.None);
+
+            retried.Should().Be(1);
+            steamCmd.LastWorkshopRequest!.WorkshopIds.Should().Equal("456");
+            preset = await service.GetAsync(serverId, CancellationToken.None);
+            preset.Entries.Single(x => x.WorkshopId == "456").UpdateState.Should().Be(WorkshopModUpdateState.Current);
         }
         finally
         {
@@ -1099,7 +1113,7 @@ public sealed class ServerPipelineTests
 
         public SteamCmdWorkshopBatchRequest? LastWorkshopRequest { get; private set; }
         public int WorkshopDownloadCount { get; private set; }
-        public string? FailedWorkshopId { get; init; }
+        public string? FailedWorkshopId { get; set; }
 
         public async IAsyncEnumerable<SteamCmdOutput> DownloadWorkshopItemAsync(SteamCmdWorkshopRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
@@ -1128,6 +1142,17 @@ public sealed class ServerPipelineTests
             if (!string.IsNullOrWhiteSpace(FailedWorkshopId))
             {
                 yield return new SteamCmdOutput(DateTimeOffset.UtcNow, $"ERROR! Download item {FailedWorkshopId} failed (Failure).", true);
+            }
+
+            foreach (var workshopId in request.WorkshopIds.Where(x => !string.Equals(x, FailedWorkshopId, StringComparison.Ordinal)))
+            {
+                Directory.CreateDirectory(Path.Combine(
+                    request.DownloadDirectory,
+                    "steamapps",
+                    "workshop",
+                    "content",
+                    request.WorkshopAppId.ToString(),
+                    workshopId));
             }
 
             yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "Workshop success", false);

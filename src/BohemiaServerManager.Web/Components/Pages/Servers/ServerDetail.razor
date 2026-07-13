@@ -373,16 +373,22 @@ else
                                 <MudStack Row AlignItems="AlignItems.Center">
                                     <MudText Typo="Typo.h6">@(_modPreset?.PresetName ?? "Mods")</MudText>
                                     <MudSpacer />
-                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.SystemUpdateAlt" OnClick="UpdateEnabledModsAsync">Update Enabled</MudButton>
+                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Replay" Disabled="@(!HasFailedMods || _updatingMods)" OnClick="RetryFailedModsAsync">Retry Failed</MudButton>
+                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.SystemUpdateAlt" Disabled="@_updatingMods" OnClick="UpdateEnabledModsAsync">Update Enabled</MudButton>
                                     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.VpnKey" OnClick="SyncModKeysAsync">Sync Keys</MudButton>
                                     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadModsAsync">Refresh</MudButton>
                                 </MudStack>
+                                @if (_updatingMods)
+                                {
+                                    <MudProgressLinear Indeterminate="true" Color="Color.Info" />
+                                }
                                 <MudTable Items="@(_modPreset?.Entries ?? [])" Dense="true" Hover="true" Elevation="0">
                                     <HeaderContent>
                                         <MudTh>Enabled</MudTh>
                                         <MudTh>Order</MudTh>
                                         <MudTh>Mod</MudTh>
                                         <MudTh>Type</MudTh>
+                                        <MudTh>Status</MudTh>
                                         <MudTh>Path</MudTh>
                                         <MudTh></MudTh>
                                     </HeaderContent>
@@ -402,13 +408,30 @@ else
                                             <MudChip T="string" Size="Size.Small" Color="@(context.IsServerSide ? Color.Warning : Color.Primary)">@(context.IsServerSide ? "Server" : "Client")</MudChip>
                                         </MudTd>
                                         <MudTd>
+                                            <MudStack Spacing="1">
+                                                <MudTooltip Text="@GetModStatusTooltip(context)">
+                                                    <MudChip T="string" Size="Size.Small" Color="@GetModStatusColor(context.UpdateState)">@GetModStatusText(context.UpdateState)</MudChip>
+                                                </MudTooltip>
+                                                @if (context.LastUpdatedAt is not null)
+                                                {
+                                                    <MudText Typo="Typo.caption">@context.LastUpdatedAt.Value.ToLocalTime().ToString("g")</MudText>
+                                                }
+                                            </MudStack>
+                                        </MudTd>
+                                        <MudTd>
                                             <MudStack Spacing="0">
                                                 <MudText Typo="Typo.caption">@context.LocalPath</MudText>
                                                 <MudChip T="string" Size="Size.Small" Color="@(context.LocalPathExists ? Color.Success : Color.Error)">@(context.LocalPathExists ? "Found" : "Missing")</MudChip>
                                             </MudStack>
                                         </MudTd>
                                         <MudTd>
-                                            <MudIconButton Icon="@Icons.Material.Filled.SystemUpdateAlt" Color="Color.Info" Size="Size.Small" OnClick="@(() => UpdateModAsync(context.EntryId))" />
+                                            <MudIconButton Icon="@Icons.Material.Filled.SystemUpdateAlt" Color="Color.Info" Size="Size.Small" Disabled="@_updatingMods" OnClick="@(() => UpdateModAsync(context.EntryId))" />
+                                            @if (!string.IsNullOrWhiteSpace(context.LastUpdateMessage))
+                                            {
+                                                <MudTooltip Text="Copy last update message">
+                                                    <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Color="Color.Default" Size="Size.Small" OnClick="@(() => CopyAsync(context.LastUpdateMessage!))" />
+                                                </MudTooltip>
+                                            }
                                             <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => RemoveModAsync(context.EntryId))" />
                                         </MudTd>
                                     </RowTemplate>
@@ -498,6 +521,7 @@ else
     private string _collectionIdOrUrl = "";
     private bool _newModServerSide;
     private bool _newModClientSide = true;
+    private bool _updatingMods;
     private ServerMetric? _latestMetric;
 
     private string ConfigurationPath => _server is null ? "" : Path.Combine(_server.ConfigurationDirectory, _server.ConfigurationFileName);
@@ -509,6 +533,7 @@ else
     private bool CanConfirmDelete => string.Equals(_deleteConfirmation, _server?.Name, StringComparison.Ordinal);
     private bool IsReforger => _server?.GameDefinition?.Kind == GameKind.ArmaReforger;
     private bool SupportsConfigQueryPort => _server?.GameDefinition?.Kind is GameKind.ArmaReforger or GameKind.DayZ or GameKind.DayZExperimental;
+    private bool HasFailedMods => _modPreset?.Entries.Any(x => x.UpdateState == WorkshopModUpdateState.Failed) == true;
 
     private IEnumerable<SteamCmdOutput> FilteredConsole =>
         string.IsNullOrWhiteSpace(_filter)
@@ -896,6 +921,8 @@ else
     {
         try
         {
+            _updatingMods = true;
+            await InvokeAsync(StateHasChanged);
             await ModService.UpdateModAsync(Id, entryId, CancellationToken.None);
             Snackbar.Add("Mod update completed.", Severity.Success);
             await LoadAsync();
@@ -904,12 +931,18 @@ else
         {
             Snackbar.Add(ex.Message, Severity.Error);
         }
+        finally
+        {
+            _updatingMods = false;
+        }
     }
 
     private async Task UpdateEnabledModsAsync()
     {
         try
         {
+            _updatingMods = true;
+            await InvokeAsync(StateHasChanged);
             await ModService.UpdateEnabledModsAsync(Id, CancellationToken.None);
             Snackbar.Add("Enabled mod updates completed.", Severity.Success);
             await LoadAsync();
@@ -917,6 +950,30 @@ else
         catch (Exception ex)
         {
             Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _updatingMods = false;
+        }
+    }
+
+    private async Task RetryFailedModsAsync()
+    {
+        try
+        {
+            _updatingMods = true;
+            await InvokeAsync(StateHasChanged);
+            var count = await ModService.UpdateFailedModsAsync(Id, CancellationToken.None);
+            Snackbar.Add(count == 0 ? "No failed mods need retrying." : $"Retried {count} failed mod(s).", count == 0 ? Severity.Info : Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _updatingMods = false;
         }
     }
 
@@ -993,6 +1050,27 @@ else
         TaskExecutionState.Cancelled => Color.Warning,
         _ => Color.Default
     };
+
+    private static Color GetModStatusColor(WorkshopModUpdateState state) => state switch
+    {
+        WorkshopModUpdateState.Current => Color.Success,
+        WorkshopModUpdateState.Failed => Color.Error,
+        WorkshopModUpdateState.Missing => Color.Warning,
+        _ => Color.Default
+    };
+
+    private static string GetModStatusText(WorkshopModUpdateState state) => state switch
+    {
+        WorkshopModUpdateState.Current => "Updated",
+        WorkshopModUpdateState.Failed => "Failed",
+        WorkshopModUpdateState.Missing => "Missing",
+        _ => "Not downloaded"
+    };
+
+    private static string GetModStatusTooltip(ServerModEntryModel entry) =>
+        string.IsNullOrWhiteSpace(entry.LastUpdateMessage)
+            ? GetModStatusText(entry.UpdateState)
+            : entry.LastUpdateMessage;
 
     private static string FormatBytes(long bytes) => bytes <= 0 ? "-" : $"{bytes / 1024d / 1024d:0} MB";
 
