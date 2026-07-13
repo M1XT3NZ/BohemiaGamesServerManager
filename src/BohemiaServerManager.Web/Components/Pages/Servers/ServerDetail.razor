@@ -563,7 +563,6 @@ else
                                 <MudTable Items="@(_modPreset?.Entries ?? [])" Dense="true" Hover="true" Elevation="0">
                                     <HeaderContent>
                                         <MudTh>Enabled</MudTh>
-                                        <MudTh>Order</MudTh>
                                         <MudTh>Mod</MudTh>
                                         <MudTh>Type</MudTh>
                                         <MudTh>Status</MudTh>
@@ -572,10 +571,6 @@ else
                                     </HeaderContent>
                                     <RowTemplate>
                                         <MudTd><MudSwitch Value="@context.IsEnabled" ValueChanged="@((bool value) => ToggleModAsync(context.EntryId, value))" Color="Color.Primary" /></MudTd>
-                                        <MudTd>
-                                            <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowUp" Size="Size.Small" OnClick="@(() => MoveModAsync(context.EntryId, -1))" />
-                                            <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small" OnClick="@(() => MoveModAsync(context.EntryId, 1))" />
-                                        </MudTd>
                                         <MudTd>
                                             <MudStack Spacing="0">
                                                 <MudText Typo="Typo.body2">@context.Title</MudText>
@@ -1483,12 +1478,6 @@ else
     private async Task ToggleModAsync(Guid entryId, bool enabled)
     {
         await ModService.ToggleAsync(entryId, enabled, CancellationToken.None);
-        await LoadAsync();
-    }
-
-    private async Task MoveModAsync(Guid entryId, int direction)
-    {
-        await ModService.MoveAsync(entryId, direction, CancellationToken.None);
         await LoadAsync();
     }
 

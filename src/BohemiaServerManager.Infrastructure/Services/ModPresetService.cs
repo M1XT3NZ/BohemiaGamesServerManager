@@ -384,25 +384,6 @@ public sealed class ModPresetService(
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task MoveAsync(Guid entryId, int direction, CancellationToken cancellationToken)
-    {
-        var entry = await dbContext.ModPresetEntries.FirstOrDefaultAsync(x => x.Id == entryId, cancellationToken)
-            ?? throw new InvalidOperationException("Mod entry was not found.");
-        var entries = await dbContext.ModPresetEntries
-            .Where(x => x.ModPresetId == entry.ModPresetId)
-            .OrderBy(x => x.SortOrder)
-            .ToListAsync(cancellationToken);
-        var index = entries.FindIndex(x => x.Id == entryId);
-        var targetIndex = index + Math.Sign(direction);
-        if (index < 0 || targetIndex < 0 || targetIndex >= entries.Count)
-        {
-            return;
-        }
-
-        (entries[index].SortOrder, entries[targetIndex].SortOrder) = (entries[targetIndex].SortOrder, entries[index].SortOrder);
-        await dbContext.SaveChangesAsync(cancellationToken);
-    }
-
     public async Task AssignAsync(Guid presetId, IReadOnlyCollection<Guid> serverIds, CancellationToken cancellationToken)
     {
         var preset = await dbContext.ModPresets.FirstOrDefaultAsync(x => x.Id == presetId, cancellationToken)

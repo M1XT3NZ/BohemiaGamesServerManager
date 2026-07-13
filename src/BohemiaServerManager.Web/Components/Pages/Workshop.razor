@@ -89,7 +89,7 @@
                     <MudStack AlignItems="AlignItems.Center">
                         <MudIcon Icon="@Icons.Material.Filled.ExtensionOff" Size="Size.Large" Color="Color.Default" />
                         <MudText Typo="Typo.h6">Select or create a preset</MudText>
-                        <MudText Typo="Typo.body2" Class="bsm-muted">Presets keep mod ordering, enabled state, and server/client-side flags together.</MudText>
+                        <MudText Typo="Typo.body2" Class="bsm-muted">Presets keep enabled state and server/client-side flags together.</MudText>
                     </MudStack>
                 </MudPaper>
             }
@@ -147,14 +147,13 @@
                     <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                         <MudStack Spacing="2">
                             <MudStack Row AlignItems="AlignItems.Center">
-                                <MudText Typo="Typo.h6">Mod Order</MudText>
+                                <MudText Typo="Typo.h6">Mods</MudText>
                                 <MudSpacer />
                                 <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@_detail.Entries.Count mod(s)</MudChip>
                             </MudStack>
                             <MudTable Items="_detail.Entries" Dense="true" Hover="true" Elevation="0">
                                 <HeaderContent>
                                     <MudTh>Enabled</MudTh>
-                                    <MudTh>Order</MudTh>
                                     <MudTh>Mod</MudTh>
                                     <MudTh>Type</MudTh>
                                     <MudTh>Local State</MudTh>
@@ -162,10 +161,6 @@
                                 </HeaderContent>
                                 <RowTemplate>
                                     <MudTd><MudSwitch Value="@context.IsEnabled" ValueChanged="@((bool value) => ToggleModAsync(context.EntryId, value))" Color="Color.Primary" /></MudTd>
-                                    <MudTd>
-                                        <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowUp" Size="Size.Small" OnClick="@(() => MoveModAsync(context.EntryId, -1))" />
-                                        <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small" OnClick="@(() => MoveModAsync(context.EntryId, 1))" />
-                                    </MudTd>
                                     <MudTd>
                                         <MudStack Spacing="0">
                                             <MudText Typo="Typo.body2">@context.Title</MudText>
@@ -457,12 +452,6 @@
     private async Task ToggleModAsync(Guid entryId, bool enabled)
     {
         await PresetService.ToggleAsync(entryId, enabled, CancellationToken.None);
-        await LoadAsync();
-    }
-
-    private async Task MoveModAsync(Guid entryId, int direction)
-    {
-        await PresetService.MoveAsync(entryId, direction, CancellationToken.None);
         await LoadAsync();
     }
 

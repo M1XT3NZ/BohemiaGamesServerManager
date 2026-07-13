@@ -882,7 +882,7 @@ public sealed class ServerPipelineTests
     }
 
     [Fact]
-    public async Task ServerModService_adds_orders_toggles_and_removes_mods()
+    public async Task ServerModService_adds_toggles_and_removes_mods()
     {
         var root = CreateTempRoot();
         var modOne = Path.Combine(root, "mods", "@one");
@@ -906,17 +906,13 @@ public sealed class ServerPipelineTests
             preset.Entries.Select(x => x.WorkshopId).Should().Equal("123", "456");
             preset.Entries.Should().OnlyContain(x => x.LocalPathExists);
 
-            await service.MoveAsync(preset.Entries[1].EntryId, -1, CancellationToken.None);
-            preset = await service.GetAsync(serverId, CancellationToken.None);
-            preset.Entries.Select(x => x.WorkshopId).Should().Equal("456", "123");
-
             await service.ToggleAsync(preset.Entries[0].EntryId, false, CancellationToken.None);
             preset = await service.GetAsync(serverId, CancellationToken.None);
             preset.Entries[0].IsEnabled.Should().BeFalse();
 
             await service.RemoveAsync(preset.Entries[0].EntryId, CancellationToken.None);
             preset = await service.GetAsync(serverId, CancellationToken.None);
-            preset.Entries.Should().ContainSingle(x => x.WorkshopId == "123");
+            preset.Entries.Should().ContainSingle(x => x.WorkshopId == "456");
         }
         finally
         {

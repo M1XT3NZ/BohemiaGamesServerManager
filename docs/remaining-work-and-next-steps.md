@@ -74,7 +74,6 @@ Recently completed work includes:
 
 ## Phase 2 Remaining
 
-- Drag-and-drop mod ordering with existing up/down fallback.
 - Compare installed mods against required mods.
 - Detect outdated Workshop mods.
 - Update availability checks for mods.
@@ -169,26 +168,25 @@ Start Phase 2 next.
 
 Recommended order:
 
-1. Drag-and-drop mod ordering on top of the existing up/down fallback.
-2. Mod comparison, missing/outdated detection, and update availability checks.
-3. Complete key synchronization options.
-4. Game-specific mod polish:
+1. Mod comparison, missing/outdated detection, and update availability checks.
+2. Complete key synchronization options.
+3. Game-specific mod polish:
    - Arma 3 headless client presets
    - Arma 3 preset import/export
    - DayZ stable/experimental handling
    - Reforger addon/scenario/dependency handling
-5. Scheduler execution worker:
+4. Scheduler execution worker:
    - hosted worker
    - time-zone-aware schedule evaluation
    - persisted execution records
    - missed-run handling after manager restart
    - operation locks to prevent collisions
-6. Restart warning flow:
+5. Restart warning flow:
    - 30, 15, 10, 5, and 1 minute warning presets
    - per-schedule warning settings
    - RCON or game-message delivery where available
-7. Scheduled update pipeline.
-8. Backup foundation:
+6. Scheduled update pipeline.
+7. Backup foundation:
    - manual backup
    - scheduled backup
    - backup before update/config changes
@@ -197,7 +195,7 @@ Recommended order:
    - verification
    - restore preview
    - selective restore
-9. Better schedule list:
+8. Better schedule list:
    - next run time
    - last run result
    - edit action
