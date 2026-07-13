@@ -272,6 +272,43 @@ public sealed class ServerPipelineTests
     }
 
     [Fact]
+    public async Task UpdateAsync_retries_retryable_steamcmd_failure()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var server = await db.GameServers.SingleAsync(x => x.Id == serverId);
+            Directory.CreateDirectory(server.InstallationDirectory);
+            await File.WriteAllTextAsync(server.ExecutablePath, "");
+            var steamCmd = new RecordingSteamCmdService("build-123") { TransientInstallFailuresRemaining = 1 };
+            var consoleBuffer = new ServerConsoleBuffer();
+            var commands = CreateCommandService(
+                db,
+                new RecordingProcessManager(),
+                steamCmd,
+                new FixedSteamCredentialStore("anonymous", null, null),
+                consoleBuffer);
+
+            await commands.UpdateAsync(serverId, "test-user", CancellationToken.None);
+
+            steamCmd.InstallAttemptCount.Should().Be(2);
+            (await db.GameServers.Where(x => x.Id == serverId).Select(x => x.UpdateStatus).SingleAsync()).Should().Be(ServerUpdateStatus.Current);
+            consoleBuffer.GetRecent(serverId, 20).Should().Contain(x => x.Line.Contains("Retrying attempt 2", StringComparison.OrdinalIgnoreCase));
+            var execution = await db.TaskExecutions.SingleAsync(x => x.GameServerId == serverId && x.ActionKind == ScheduledActionKind.UpdateServer);
+            execution.State.Should().Be(TaskExecutionState.Succeeded);
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
     public async Task UpdateAsync_records_steam_guard_required_event_when_prompt_is_seen()
     {
         var root = CreateTempRoot();
@@ -988,7 +1025,7 @@ public sealed class ServerPipelineTests
 
             await service.UpdateEnabledModsAsync(serverId, CancellationToken.None);
 
-            steamCmd.WorkshopDownloadCount.Should().Be(1);
+            steamCmd.WorkshopDownloadCount.Should().Be(SteamCmdRetryPolicy.MaximumAttempts);
             steamCmd.LastWorkshopRequest.Should().NotBeNull();
             steamCmd.LastWorkshopRequest!.WorkshopIds.Should().Equal("123", "456");
 
@@ -1015,6 +1052,37 @@ public sealed class ServerPipelineTests
             steamCmd.LastWorkshopRequest!.WorkshopIds.Should().Equal("456");
             preset = await service.GetAsync(serverId, CancellationToken.None);
             preset.Entries.Single(x => x.WorkshopId == "456").UpdateState.Should().Be(WorkshopModUpdateState.Current);
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task ServerModService_retries_retryable_workshop_failure()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var steamCmd = new RecordingSteamCmdService(null) { TransientWorkshopFailuresRemaining = 1 };
+            var consoleBuffer = new ServerConsoleBuffer();
+            var service = CreateModService(db, steamCmd, consoleBuffer: consoleBuffer);
+
+            await service.AddAsync(serverId, "123", "Mod One", null, isServerSide: false, isClientSide: true, CancellationToken.None);
+
+            await service.UpdateEnabledModsAsync(serverId, CancellationToken.None);
+
+            steamCmd.WorkshopDownloadCount.Should().Be(2);
+            consoleBuffer.GetRecent(serverId, 20).Should().Contain(x => x.Line.Contains("Retrying attempt 2", StringComparison.OrdinalIgnoreCase));
+            var preset = await service.GetAsync(serverId, CancellationToken.None);
+            preset.Entries.Single().UpdateState.Should().Be(WorkshopModUpdateState.Current);
+            (await db.ServerEvents.AnyAsync(x => x.GameServerId == serverId && x.EventType == "ModUpdateFailed")).Should().BeFalse();
         }
         finally
         {
@@ -1306,18 +1374,28 @@ public sealed class ServerPipelineTests
     private sealed class RecordingSteamCmdService(string? buildId) : ISteamCmdService
     {
         public SteamCmdOperationRequest? LastRequest { get; private set; }
+        public int InstallAttemptCount { get; private set; }
         public bool EmitFailure { get; init; }
         public bool EmitSteamGuardPrompt { get; init; }
+        public int TransientInstallFailuresRemaining { get; set; }
         public Action? OnInstallStarted { get; init; }
 
         public async IAsyncEnumerable<SteamCmdOutput> InstallOrUpdateAsync(SteamCmdOperationRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
             LastRequest = request;
+            InstallAttemptCount++;
             OnInstallStarted?.Invoke();
             await Task.Yield();
             if (EmitSteamGuardPrompt)
             {
                 yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "Steam Guard code required.", true);
+            }
+
+            if (TransientInstallFailuresRemaining > 0)
+            {
+                TransientInstallFailuresRemaining--;
+                yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "connection timeout", true);
+                yield break;
             }
 
             yield return EmitFailure
@@ -1328,6 +1406,7 @@ public sealed class ServerPipelineTests
         public SteamCmdWorkshopBatchRequest? LastWorkshopRequest { get; private set; }
         public int WorkshopDownloadCount { get; private set; }
         public string? FailedWorkshopId { get; set; }
+        public int TransientWorkshopFailuresRemaining { get; set; }
 
         public async IAsyncEnumerable<SteamCmdOutput> DownloadWorkshopItemAsync(SteamCmdWorkshopRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
@@ -1353,6 +1432,13 @@ public sealed class ServerPipelineTests
             LastWorkshopRequest = request;
             WorkshopDownloadCount++;
             await Task.Yield();
+            if (TransientWorkshopFailuresRemaining > 0)
+            {
+                TransientWorkshopFailuresRemaining--;
+                yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "connection timeout", true);
+                yield break;
+            }
+
             if (!string.IsNullOrWhiteSpace(FailedWorkshopId))
             {
                 yield return new SteamCmdOutput(DateTimeOffset.UtcNow, $"ERROR! Download item {FailedWorkshopId} failed (Failure).", true);

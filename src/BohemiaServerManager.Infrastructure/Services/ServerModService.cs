@@ -554,42 +554,83 @@ public sealed class ServerModService(
             await operationTimeline.StartStageAsync(executionId.Value, OperationStageKind.WorkshopBatchUpdate, $"Updating {mods.Length} Workshop item(s).", cancellationToken);
         }
 
-        await foreach (var output in steamCmdService.DownloadWorkshopItemsAsync(request, cancellationToken))
+        for (var attempt = 1; attempt <= SteamCmdRetryPolicy.MaximumAttempts; attempt++)
         {
-            consoleBuffer.Append(server.Id, output.Line, output.IsError);
-            await realtimeNotifier.ConsoleLineAsync(server.Id, output, cancellationToken);
-            if (output.IsError)
+            failed = false;
+            steamCmdFailure = null;
+            failedWorkshopIds.Clear();
+            if (executionId is not null && operationTimeline is not null)
             {
-                var failure = SteamCmdOutputClassifier.Classify(output.Line);
-                if (failure is not null && failure.Kind != SteamCmdFailureKind.SteamGuardRequired)
+                await operationTimeline.StartStageAsync(
+                    executionId.Value,
+                    OperationStageKind.WorkshopBatchUpdate,
+                    SteamCmdRetryPolicy.GetAttemptMessage($"Updating {mods.Length} Workshop item(s).", attempt),
+                    cancellationToken);
+            }
+
+            await foreach (var output in steamCmdService.DownloadWorkshopItemsAsync(request, cancellationToken))
+            {
+                consoleBuffer.Append(server.Id, output.Line, output.IsError);
+                await realtimeNotifier.ConsoleLineAsync(server.Id, output, cancellationToken);
+                if (output.IsError)
                 {
-                    steamCmdFailure ??= failure;
-                    if (!string.IsNullOrWhiteSpace(failure.WorkshopId))
+                    var failure = SteamCmdOutputClassifier.Classify(output.Line);
+                    if (failure is not null && failure.Kind != SteamCmdFailureKind.SteamGuardRequired)
                     {
-                        failedWorkshopIds.Add(failure.WorkshopId);
+                        steamCmdFailure ??= failure;
+                        if (!string.IsNullOrWhiteSpace(failure.WorkshopId))
+                        {
+                            failedWorkshopIds.Add(failure.WorkshopId);
+                        }
+                    }
+
+                    if (failure?.Kind == SteamCmdFailureKind.SteamGuardRequired)
+                    {
+                        steamGuardRequired = true;
+                        await steamCredentialStore.InvalidateSessionAsync(cancellationToken);
+                        if (executionId is not null && operationTimeline is not null)
+                        {
+                            await operationTimeline.CompleteStageAsync(
+                                executionId.Value,
+                                OperationStageKind.SteamLogin,
+                                failure.Message,
+                                cancellationToken);
+                        }
+
+                        continue;
+                    }
+
+                    failed = true;
+                    foreach (var workshopId in ExtractFailedWorkshopIds(output.Line))
+                    {
+                        failedWorkshopIds.Add(workshopId);
                     }
                 }
+            }
 
-                if (failure?.Kind == SteamCmdFailureKind.SteamGuardRequired)
+            if (!SteamCmdRetryPolicy.ShouldRetry(failed, steamCmdFailure, attempt))
+            {
+                break;
+            }
+
+            var retryMessage = SteamCmdRetryPolicy.GetRetryMessage(steamCmdFailure, attempt + 1);
+            consoleBuffer.Append(server.Id, retryMessage, isError: false);
+            await realtimeNotifier.ConsoleLineAsync(server.Id, new SteamCmdOutput(DateTimeOffset.UtcNow, retryMessage, false), cancellationToken);
+            if (executionId is not null && operationTimeline is not null)
+            {
+                await operationTimeline.StartStageAsync(executionId.Value, OperationStageKind.WorkshopBatchUpdate, retryMessage, cancellationToken);
+            }
+
+            await Task.Delay(SteamCmdRetryPolicy.RetryDelay, cancellationToken);
+        }
+
+        if (failed)
+        {
+            foreach (var outputId in mods.Select(x => x.WorkshopId))
+            {
+                if (steamCmdFailure?.WorkshopId is null)
                 {
-                    steamGuardRequired = true;
-                    await steamCredentialStore.InvalidateSessionAsync(cancellationToken);
-                    if (executionId is not null && operationTimeline is not null)
-                    {
-                        await operationTimeline.CompleteStageAsync(
-                            executionId.Value,
-                            OperationStageKind.SteamLogin,
-                            failure.Message,
-                            cancellationToken);
-                    }
-
-                    continue;
-                }
-
-                failed = true;
-                foreach (var workshopId in ExtractFailedWorkshopIds(output.Line))
-                {
-                    failedWorkshopIds.Add(workshopId);
+                    failedWorkshopIds.Add(outputId);
                 }
             }
         }

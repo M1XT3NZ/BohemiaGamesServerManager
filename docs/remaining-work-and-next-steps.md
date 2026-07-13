@@ -35,6 +35,8 @@ Recently completed work includes:
 - Operations page clear action for completed operation records.
 - Workshop collection preview with duplicate detection before import.
 - Workshop collection import-and-update action.
+- SteamCMD retry policy for retryable server update and Workshop update failures.
+- Retry attempt messages shown in operation output.
 
 ## Phase 1 Remaining
 
@@ -143,20 +145,18 @@ Recently completed work includes:
 
 ## Recommended Next Logical Steps
 
-### 1. SteamCMD Progress and Retry Policy
+### 1. SteamCMD Progress Reporting
 
-Improve SteamCMD operation reporting and recovery.
+Improve SteamCMD operation reporting.
 
 Recommended scope:
 
 - Parse SteamCMD progress lines and expose known progress states.
 - Avoid invented percentages when SteamCMD does not provide enough data.
-- Add retry settings for server updates and Workshop updates.
-- Retry only retryable classified failures by default.
-- Record retry attempts in the operation timeline.
+- Add structured current-operation details for server updates and Workshop updates.
 - Surface final retry summary in the Operations page.
 
-This is the best next step because operations are now durable, but failures still require manual retry decisions.
+This is the best next step because retryable failures now retry automatically, but progress still needs better structured display.
 
 ### 2. Live Steam Guard Waiting State
 
