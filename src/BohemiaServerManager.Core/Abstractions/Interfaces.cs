@@ -81,6 +81,7 @@ public interface IServerConsoleBuffer
 {
     void Append(Guid serverId, string line, bool isError);
     IReadOnlyList<SteamCmdOutput> GetRecent(Guid serverId, int count);
+    IDisposable Subscribe(Guid serverId, Action<SteamCmdOutput> handler);
 }
 
 public interface IRealtimeNotifier

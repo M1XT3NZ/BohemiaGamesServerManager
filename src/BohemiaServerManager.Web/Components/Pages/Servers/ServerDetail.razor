@@ -14,6 +14,7 @@
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <PageTitle>@(_server?.Name ?? "Server")</PageTitle>
 
@@ -164,15 +165,26 @@ else
             <MudTabPanel Text="Console">
                 <MudStack Class="mt-3">
                     <MudStack Row>
-                        <MudTextField @bind-Value="_filter" Placeholder="Filter" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        <MudTextField @bind-Value="ConsoleFilter" Placeholder="Filter" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" DebounceInterval="200" />
+                        <MudSelect T="int" Value="@_consoleLimit" ValueChanged="SetConsoleLimitAsync" Label="Lines" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:140px">
+                            <MudSelectItem T="int" Value="500">500</MudSelectItem>
+                            <MudSelectItem T="int" Value="1000">1000</MudSelectItem>
+                            <MudSelectItem T="int" Value="2000">2000</MudSelectItem>
+                        </MudSelect>
+                        <MudSwitch T="bool" Value="@_consolePaused" ValueChanged="SetConsolePausedAsync" Color="Color.Warning" Label="Pause live view" />
+                        @if (_pendingConsoleLines > 0)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Warning">@_pendingConsoleLines new</MudChip>
+                        }
                         <MudSpacer />
                         <MudButton StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadConsole">Refresh</MudButton>
                     </MudStack>
                     <MudPaper Class="pa-3" Style="height:480px;overflow:auto;font-family:Consolas,monospace">
-                        <Virtualize TItem="SteamCmdOutput" Items="@FilteredConsole.ToList()" Context="line">
+                        <Virtualize @ref="_consoleVirtualize" TItem="SteamCmdOutput" ItemsProvider="LoadConsoleItems" ItemSize="24" Context="line">
                             <div class="@(line.IsError ? "mud-error-text" : "")">[@line.Timestamp.ToLocalTime().ToString("HH:mm:ss")] @line.Line</div>
                         </Virtualize>
                     </MudPaper>
+                    <MudText Typo="Typo.caption">@_filteredConsole.Count visible line(s) from @_console.Count buffered line(s).</MudText>
                     @if (_latestUpdate is not null)
                     {
                         <MudAlert Severity="@(_latestUpdate.State == TaskExecutionState.Failed ? Severity.Error : Severity.Info)">
@@ -261,7 +273,7 @@ else
                                     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadConsole">Refresh</MudButton>
                                 </MudStack>
                                 <MudPaper Class="pa-3" Style="height:360px;overflow:auto;font-family:Consolas,monospace">
-                                    <Virtualize TItem="SteamCmdOutput" Items="@_console.TakeLast(300).ToList()" Context="line">
+                                    <Virtualize @ref="_updateConsoleVirtualize" TItem="SteamCmdOutput" ItemsProvider="LoadRecentConsoleItems" ItemSize="24" Context="line">
                                         <div class="@(line.IsError ? "mud-error-text" : "")">[@line.Timestamp.ToLocalTime().ToString("HH:mm:ss")] @line.Line</div>
                                     </Virtualize>
                                 </MudPaper>
@@ -614,10 +626,21 @@ else
 
 @code {
     [Parameter] public Guid Id { get; set; }
+    private const int MaximumConsoleLines = 2000;
     private GameServer? _server;
     private string _launchPreview = "";
     private string? _filter;
     private List<SteamCmdOutput> _console = [];
+    private List<SteamCmdOutput> _filteredConsole = [];
+    private Virtualize<SteamCmdOutput>? _consoleVirtualize;
+    private Virtualize<SteamCmdOutput>? _updateConsoleVirtualize;
+    private IDisposable? _consoleSubscription;
+    private Guid? _subscribedConsoleServerId;
+    private bool _consolePaused;
+    private bool _consoleRefreshQueued;
+    private bool _disposed;
+    private int _consoleLimit = 1000;
+    private int _pendingConsoleLines;
     private List<ServerLogFileModel> _logFiles = [];
     private string _selectedLogText = "";
     private string _selectedLogPath = "";
@@ -671,15 +694,27 @@ else
         && !string.IsNullOrWhiteSpace(_globalSteamCmdDirectory)
         && string.Equals(Path.GetFullPath(_server.SteamCmdDirectory), Path.GetFullPath(_globalSteamCmdDirectory), StringComparison.OrdinalIgnoreCase);
 
-    private IEnumerable<SteamCmdOutput> FilteredConsole =>
-        string.IsNullOrWhiteSpace(_filter)
-            ? _console
-            : _console.Where(x => x.Line.Contains(_filter, StringComparison.OrdinalIgnoreCase));
+    private string? ConsoleFilter
+    {
+        get => _filter;
+        set
+        {
+            if (string.Equals(_filter, value, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _filter = value;
+            RebuildFilteredConsole();
+            QueueConsoleRefresh();
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {
         await LoadAsync();
         LoadConsole();
+        EnsureConsoleSubscription();
     }
 
     private async Task LoadAsync()
@@ -713,7 +748,146 @@ else
         LoadSettingsModel();
     }
 
-    private void LoadConsole() => _console = ConsoleBuffer.GetRecent(Id, 1000).ToList();
+    private void LoadConsole()
+    {
+        _console = ConsoleBuffer.GetRecent(Id, _consoleLimit).ToList();
+        _pendingConsoleLines = 0;
+        RebuildFilteredConsole();
+        QueueConsoleRefresh();
+    }
+
+    private async Task SetConsoleLimitAsync(int value)
+    {
+        _consoleLimit = Math.Clamp(value, 1, MaximumConsoleLines);
+        LoadConsole();
+        await Task.CompletedTask;
+    }
+
+    private async Task SetConsolePausedAsync(bool paused)
+    {
+        _consolePaused = paused;
+        if (!paused && _pendingConsoleLines > 0)
+        {
+            LoadConsole();
+        }
+
+        await Task.CompletedTask;
+    }
+
+    private ValueTask<ItemsProviderResult<SteamCmdOutput>> LoadConsoleItems(ItemsProviderRequest request)
+    {
+        var items = _filteredConsole
+            .Skip(request.StartIndex)
+            .Take(request.Count)
+            .ToArray();
+        return ValueTask.FromResult(new ItemsProviderResult<SteamCmdOutput>(items, _filteredConsole.Count));
+    }
+
+    private ValueTask<ItemsProviderResult<SteamCmdOutput>> LoadRecentConsoleItems(ItemsProviderRequest request)
+    {
+        var recent = _console.Count <= 300
+            ? _console
+            : _console.Skip(_console.Count - 300).ToList();
+        var items = recent
+            .Skip(request.StartIndex)
+            .Take(request.Count)
+            .ToArray();
+        return ValueTask.FromResult(new ItemsProviderResult<SteamCmdOutput>(items, recent.Count));
+    }
+
+    private void RebuildFilteredConsole()
+    {
+        _filteredConsole = string.IsNullOrWhiteSpace(_filter)
+            ? [.. _console]
+            : _console.Where(x => x.Line.Contains(_filter, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    private void EnsureConsoleSubscription()
+    {
+        if (_subscribedConsoleServerId == Id)
+        {
+            return;
+        }
+
+        _consoleSubscription?.Dispose();
+        _consoleSubscription = ConsoleBuffer.Subscribe(Id, output =>
+        {
+            _ = InvokeAsync(() => AddConsoleLine(output));
+        });
+        _subscribedConsoleServerId = Id;
+    }
+
+    private void AddConsoleLine(SteamCmdOutput output)
+    {
+        if (_consolePaused)
+        {
+            _pendingConsoleLines++;
+            StateHasChanged();
+            return;
+        }
+
+        _console.Add(output);
+        TrimConsole();
+        if (string.IsNullOrWhiteSpace(_filter) || output.Line.Contains(_filter, StringComparison.OrdinalIgnoreCase))
+        {
+            _filteredConsole.Add(output);
+            while (_filteredConsole.Count > _consoleLimit)
+            {
+                _filteredConsole.RemoveAt(0);
+            }
+        }
+
+        QueueConsoleRefresh();
+    }
+
+    private void TrimConsole()
+    {
+        while (_console.Count > _consoleLimit)
+        {
+            _console.RemoveAt(0);
+        }
+    }
+
+    private void QueueConsoleRefresh()
+    {
+        if (_consoleRefreshQueued)
+        {
+            return;
+        }
+
+        _consoleRefreshQueued = true;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(250);
+            await InvokeAsync(async () =>
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _consoleRefreshQueued = false;
+                if (_consoleVirtualize is not null)
+                {
+                    await _consoleVirtualize.RefreshDataAsync();
+                }
+
+                if (_updateConsoleVirtualize is not null)
+                {
+                    await _updateConsoleVirtualize.RefreshDataAsync();
+                }
+
+                StateHasChanged();
+            });
+        });
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        _consoleSubscription?.Dispose();
+        await Task.CompletedTask;
+    }
 
     private async Task LoadLogFilesAsync()
     {

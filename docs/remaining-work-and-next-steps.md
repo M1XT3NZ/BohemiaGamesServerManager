@@ -47,12 +47,13 @@ Recently completed work includes:
 - Query/RCON health probes and status chips.
 - Global log retention settings and manual per-server cleanup.
 - Scheduler foundation with create, list, enable, disable, and delete actions.
+- Scheduler creation UX with daily, weekday, weekly, and every-few-hours schedule builders.
 - PostgreSQL startup path adjusted away from the SQLite migration.
 - PostgreSQL model-script verification test and migration verification guide.
+- Live console SignalR subscription, pause/resume, line limits, and slice-based virtualization.
 
 ## Phase 1 Remaining
 
-- Stronger live console virtualization for large output.
 - Player count/current mission monitoring through game query protocols.
 - Historical metric charts.
 - More complete platform-specific process handling.
@@ -151,68 +152,108 @@ Recently completed work includes:
 
 ## Recommended Next Logical Steps
 
-### 1. Scheduler Execution Worker
+Work should continue phase by phase. Do not start Phase 2 feature work until the remaining Phase 1 items are complete or intentionally deferred.
 
-Turn the scheduler foundation into real automation.
+### Phase 1 Completion
 
-Recommended scope:
+Finish the first usable server-management baseline.
 
-- Add a hosted scheduler worker.
-- Calculate due schedules with time-zone-aware cron evaluation.
-- Persist `TaskExecution` records for each scheduled run.
-- Execute start, stop, restart, server update, mod update, validation, backup, and cleanup actions through existing services.
-- Apply operation locks so schedules cannot collide with manual operations.
-- Add missed-run handling after manager restart.
+Recommended order:
 
-This is the next highest value step because the scheduler UI and data service now exist but do not execute actions yet.
+1. Query protocol depth:
+   - player count
+   - current mission or map
+   - provider-aware query behavior
+   - timeout events that do not crash monitoring
+2. Historical metric charts for CPU, memory, disk, player count, query state, and RCON state.
+3. Platform process handling polish:
+   - Windows background/service-friendly behavior
+   - Linux dedicated-user/systemd-friendly behavior
+   - child process handling
+   - priority and affinity hardening
+4. Windows service and systemd helper commands.
 
-### 2. Backup Foundation
+Phase 1 is complete when a local server can be created, configured, started, stopped, updated, monitored, logged, and administered without requiring raw technical knowledge for ordinary workflows.
 
-Implement the backup pipeline before scheduled backup actions are wired deeply.
+### Phase 2 Work
 
-Recommended scope:
+Start only after Phase 1 completion.
 
-- Add backup definitions and service methods for manual backups.
-- Include configuration, profiles, missions, save data, logs, mod presets, and manager database.
-- Exclude large Workshop folders by default.
-- Add compression, verification, retention, and restore preview.
-- Add MudBlazor backup page actions and confirmation dialogs.
+Recommended order:
 
-This pairs directly with scheduler execution and update safety.
+1. Full mod preset management.
+2. Mod comparison, missing/outdated detection, and update availability checks.
+3. Complete key synchronization options.
+4. Game-specific mod polish:
+   - Arma 3 headless client presets
+   - Arma 3 preset import/export
+   - DayZ stable/experimental handling
+   - Reforger addon/scenario/dependency handling
+5. Scheduler execution worker:
+   - hosted worker
+   - time-zone-aware schedule evaluation
+   - persisted execution records
+   - missed-run handling after manager restart
+   - operation locks to prevent collisions
+6. Restart warning flow:
+   - 30, 15, 10, 5, and 1 minute warning presets
+   - per-schedule warning settings
+   - RCON or game-message delivery where available
+7. Scheduled update pipeline.
+8. Backup foundation:
+   - manual backup
+   - scheduled backup
+   - backup before update/config changes
+   - compression
+   - retention
+   - verification
+   - restore preview
+   - selective restore
+9. Better schedule list:
+   - next run time
+   - last run result
+   - edit action
+   - delete confirmation
 
-### 3. Query Protocol Depth
+### Phase 3 Work
 
-Extend the current health probes into useful game status.
+Start after Phase 2 is stable.
 
-Recommended scope:
+Recommended order:
 
-- Parse player counts and mission/map where each game exposes it.
-- Add provider-specific query behavior.
-- Record query timeout events without crashing monitoring.
-- Feed dashboard and monitoring charts from persisted metrics.
+1. Detailed game-specific configuration editors.
+2. Raw editor integration with Monaco or CodeMirror.
+3. Configuration compare, upload, download, and revision workflow.
+4. Import existing installations.
+5. Notifications.
+6. Audit log page.
+7. Restricted file manager.
+8. Advanced metrics, including Query/RCON health timeline and disk warning events.
 
-### 4. Operation Retention And Pagination
+### Phase 4 Work
 
-Keep operation history usable as records grow.
+Start after the local manager is solid.
 
-Recommended scope:
+Recommended order:
 
-- Add server-side pagination to Operations.
-- Add operation retention settings.
-- Add cleanup of old persisted operation output.
-- Add export for selected operation records.
+1. Remote host agent.
+2. Secure registration.
+3. Multi-host dashboard.
+4. Remote commands, logs, files, SteamCMD operations, and metrics.
 
-### 5. Live PostgreSQL Verification
+### Cross-Cutting Work
 
-Run the documented PostgreSQL verification when PostgreSQL or Docker is available.
+Do alongside the active phase when it supports the current work.
 
-Recommended scope:
+Recommended items:
 
-- Run against a temporary PostgreSQL database.
-- Confirm `EnsureCreated` startup succeeds.
-- Confirm generated PostgreSQL schema contains expected tables and seed data.
-- Confirm SQLite startup still uses the migration path for new SQLite databases.
+- Live PostgreSQL verification when PostgreSQL or Docker is available.
+- Docker deployment hardening.
+- Documentation updates for completed phase features.
+- Authorization and security review of touched action paths.
+- Packaging and publish scripts once Phase 1 is complete.
+- Additional UI validation and SignalR tests as pages mature.
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Current priority: implement the scheduler execution worker, then the backup foundation. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
+Continue BohemiaServerManager. Current priority: finish Phase 1 before starting Phase 2. Start with query/player/mission monitoring, then historical metric charts, then platform process handling polish. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
