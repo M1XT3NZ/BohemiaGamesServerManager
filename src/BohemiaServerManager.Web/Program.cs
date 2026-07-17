@@ -1,9 +1,10 @@
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using MudBlazor.Services;
 using Serilog;
-using System.Threading.RateLimiting;
 using BohemiaServerManager.Core.Abstractions;
 using BohemiaServerManager.Infrastructure;
 using BohemiaServerManager.Infrastructure.Data;
@@ -14,6 +15,11 @@ using BohemiaServerManager.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddWindowsService(options =>
+{
+    options.ServiceName = "BohemiaServerManager";
+});
+
 Log.Logger = new LoggerConfiguration()
     .ReadFrom.Configuration(builder.Configuration)
     .Enrich.FromLogContext()
@@ -23,8 +29,23 @@ Log.Logger = new LoggerConfiguration()
 
 builder.Host.UseSerilog();
 
-builder.Services.AddDataProtection();
+var dataProtectionKeysDirectory = new DirectoryInfo(
+    Path.Combine(builder.Environment.ContentRootPath, "Data", "DataProtection-Keys"));
+dataProtectionKeysDirectory.Create();
+var dataProtection = builder.Services.AddDataProtection()
+    .SetApplicationName("BohemiaServerManager")
+    .PersistKeysToFileSystem(dataProtectionKeysDirectory);
+if (OperatingSystem.IsWindows())
+{
+    dataProtection.ProtectKeysWithDpapi(protectToLocalMachine: true);
+}
+
 builder.Services.AddMudServices();
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+});
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -33,22 +54,10 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<IdentityRedirectManager>();
 builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
 builder.Services.AddSingleton<IRealtimeNotifier, SignalRRealtimeNotifier>();
-builder.Services.AddBohemiaServerManagerInfrastructure(builder.Configuration);
+builder.Services.AddBohemiaServerManagerInfrastructure(builder.Configuration, builder.Environment.ContentRootPath);
 builder.Services.AddSignalR(options =>
 {
     options.MaximumReceiveMessageSize = 1024 * 64;
-});
-builder.Services.AddRateLimiter(options =>
-{
-    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            context.User.Identity?.Name ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 120,
-                Window = TimeSpan.FromMinutes(1),
-                QueueLimit = 0
-            }));
 });
 
 builder.Services.AddAuthentication(options =>
@@ -62,7 +71,9 @@ builder.Services.AddAuthentication(options =>
         {
             cookie.Cookie.HttpOnly = true;
             cookie.Cookie.SameSite = SameSiteMode.Strict;
-            cookie.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+            cookie.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+                ? CookieSecurePolicy.SameAsRequest
+                : CookieSecurePolicy.Always;
         });
     });
 
@@ -96,6 +107,8 @@ builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSe
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseMigrationsEndPoint();
@@ -109,9 +122,6 @@ else
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 
 app.UseHttpsRedirection();
-app.UseRateLimiter();
-
-
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();

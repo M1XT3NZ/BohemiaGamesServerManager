@@ -9,7 +9,7 @@ namespace BohemiaServerManager.Tests;
 public sealed class ApplicationSettingsServiceTests
 {
     [Fact]
-    public async Task GetServerRootAsync_defaults_to_user_data_folder()
+    public async Task GetServerRootAsync_uses_platform_default()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -21,8 +21,35 @@ public sealed class ApplicationSettingsServiceTests
         root.Should().Be(Path.GetFullPath(ApplicationSettingsService.GetDefaultServerRoot()));
         if (OperatingSystem.IsWindows())
         {
-            root.Should().StartWith(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+            root.Should().Be(Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, "servers"));
         }
+    }
+
+    [Fact]
+    public async Task System_profile_defaults_are_replaced_with_machine_data_defaults()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        db.ApplicationSettings.AddRange(
+            new()
+            {
+                Key = "paths:server-root",
+                Value = @"C:\WINDOWS\system32\config\systemprofile\AppData\Local\BohemiaServerManager"
+            },
+            new()
+            {
+                Key = "paths:steamcmd-directory",
+                Value = @"C:\WINDOWS\system32\config\systemprofile\AppData\Local\BohemiaServerManager\steamcmd"
+            });
+        await db.SaveChangesAsync();
+        var service = new ApplicationSettingsService(db);
+
+        var root = await service.GetServerRootAsync(CancellationToken.None);
+        var steamCmd = await service.GetSteamCmdDirectoryAsync(CancellationToken.None);
+
+        root.Should().Be(Path.GetFullPath(ApplicationSettingsService.GetDefaultServerRoot()));
+        steamCmd.Should().Be(Path.GetFullPath(ApplicationSettingsService.GetDefaultSteamCmdDirectory()));
     }
 
     [Fact]
@@ -64,7 +91,10 @@ public sealed class ApplicationSettingsServiceTests
             var service = new ApplicationSettingsService(db);
 
             await service.SetServerRootAsync(root, CancellationToken.None);
-            (await service.GetSteamCmdDirectoryAsync(CancellationToken.None)).Should().Be(Path.Combine(Path.GetFullPath(root), "steamcmd"));
+            var expectedDefault = OperatingSystem.IsWindows()
+                ? ApplicationSettingsService.GetDefaultSteamCmdDirectory()
+                : Path.Combine(Path.GetFullPath(root), "steamcmd");
+            (await service.GetSteamCmdDirectoryAsync(CancellationToken.None)).Should().Be(expectedDefault);
 
             await service.SetSteamCmdDirectoryAsync(steamCmd, CancellationToken.None);
 

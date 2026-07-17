@@ -19,7 +19,7 @@ public sealed class ApplicationSettingsService(ApplicationDbContext dbContext)
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Key == ServerRootKey, cancellationToken);
 
-        return string.IsNullOrWhiteSpace(setting?.Value)
+        return string.IsNullOrWhiteSpace(setting?.Value) || IsSystemProfilePath(setting.Value)
             ? GetDefaultServerRoot()
             : Path.GetFullPath(setting.Value);
     }
@@ -56,9 +56,14 @@ public sealed class ApplicationSettingsService(ApplicationDbContext dbContext)
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Key == SteamCmdDirectoryKey, cancellationToken);
 
-        return string.IsNullOrWhiteSpace(setting?.Value)
-            ? Path.Combine(await GetServerRootAsync(cancellationToken), "steamcmd")
-            : Path.GetFullPath(setting.Value);
+        if (!string.IsNullOrWhiteSpace(setting?.Value) && !IsSystemProfilePath(setting.Value))
+        {
+            return Path.GetFullPath(setting.Value);
+        }
+
+        return OperatingSystem.IsWindows()
+            ? GetDefaultSteamCmdDirectory()
+            : Path.Combine(await GetServerRootAsync(cancellationToken), "steamcmd");
     }
 
     public async Task SetSteamCmdDirectoryAsync(string path, CancellationToken cancellationToken)
@@ -178,8 +183,7 @@ public sealed class ApplicationSettingsService(ApplicationDbContext dbContext)
     {
         if (OperatingSystem.IsWindows())
         {
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            return Path.Combine(appData, "BohemiaServerManager");
+            return Path.Combine(GetWindowsSystemDrive(), "servers");
         }
 
         var xdgDataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
@@ -188,5 +192,21 @@ public sealed class ApplicationSettingsService(ApplicationDbContext dbContext)
             : xdgDataHome;
 
         return Path.Combine(basePath, "bohemia-server-manager");
+    }
+
+    public static string GetDefaultSteamCmdDirectory() =>
+        OperatingSystem.IsWindows()
+            ? Path.Combine(GetWindowsSystemDrive(), "steamcmd")
+            : Path.Combine(GetDefaultServerRoot(), "steamcmd");
+
+    private static string GetWindowsSystemDrive() =>
+        Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\";
+
+    private static bool IsSystemProfilePath(string path)
+    {
+        var normalized = path.Replace('\\', '/').TrimEnd('/');
+        return normalized.Contains(
+            "/system32/config/systemprofile/",
+            StringComparison.OrdinalIgnoreCase);
     }
 }

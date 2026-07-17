@@ -169,7 +169,7 @@ public static class ApplicationDbContextSchema
                 .SingleAsync(cancellationToken);
             if (tableCount == 0)
             {
-                return true;
+                return false;
             }
 
             var migrationHistoryCount = await dbContext.Database

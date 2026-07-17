@@ -7,6 +7,7 @@ using BohemiaServerManager.Infrastructure.Data;
 using BohemiaServerManager.Infrastructure.Platform;
 using BohemiaServerManager.Infrastructure.Services;
 using FluentValidation;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,11 +18,17 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddBohemiaServerManagerInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        string contentRootPath)
     {
         var provider = configuration.GetValue("Database:Provider", "Sqlite");
         var connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? "Data Source=Data/app.db;Cache=Shared";
+
+        if (!string.Equals(provider, "PostgreSQL", StringComparison.OrdinalIgnoreCase))
+        {
+            connectionString = PrepareSqliteConnection(connectionString, contentRootPath);
+        }
 
         services.AddDbContext<ApplicationDbContext>(options =>
         {
@@ -74,5 +81,29 @@ public static class DependencyInjection
         services.AddHostedService<OperationRecoveryHostedService>();
         services.AddHostedService<ServerMonitoringService>();
         return services;
+    }
+
+    private static string PrepareSqliteConnection(string connectionString, string contentRootPath)
+    {
+        var builder = new SqliteConnectionStringBuilder(connectionString);
+        var dataSource = builder.DataSource;
+        if (string.IsNullOrWhiteSpace(dataSource) ||
+            string.Equals(dataSource, ":memory:", StringComparison.OrdinalIgnoreCase) ||
+            dataSource.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+        {
+            return connectionString;
+        }
+
+        var databasePath = Path.IsPathRooted(dataSource)
+            ? Path.GetFullPath(dataSource)
+            : Path.GetFullPath(dataSource, contentRootPath);
+        var databaseDirectory = Path.GetDirectoryName(databasePath);
+        if (!string.IsNullOrEmpty(databaseDirectory))
+        {
+            Directory.CreateDirectory(databaseDirectory);
+        }
+
+        builder.DataSource = databasePath;
+        return builder.ConnectionString;
     }
 }

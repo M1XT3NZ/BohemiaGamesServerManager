@@ -4,10 +4,15 @@ using BohemiaServerManager.Core.Models;
 using BohemiaServerManager.Infrastructure.Data;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using System.Security.Cryptography;
 
 namespace BohemiaServerManager.Infrastructure.Services;
 
-public sealed class SteamCredentialStore(ApplicationDbContext dbContext, IDataProtectionProvider dataProtectionProvider)
+public sealed class SteamCredentialStore(
+    ApplicationDbContext dbContext,
+    IDataProtectionProvider dataProtectionProvider,
+    ILogger<SteamCredentialStore>? logger = null)
     : ISteamCredentialStore
 {
     private readonly IDataProtector _protector = dataProtectionProvider.CreateProtector("BohemiaServerManager.SteamCredentials.v1");
@@ -21,7 +26,9 @@ public sealed class SteamCredentialStore(ApplicationDbContext dbContext, IDataPr
         }
 
         var protectedPassword = await GetValueAsync(PasswordKey, cancellationToken);
-        var password = string.IsNullOrWhiteSpace(protectedPassword) ? null : _protector.Unprotect(protectedPassword);
+        var password = string.IsNullOrWhiteSpace(protectedPassword)
+            ? null
+            : await UnprotectOrDiscardAsync(PasswordKey, protectedPassword, invalidateSession: true, cancellationToken);
         return new SteamCredentials(loginName, password);
     }
 
@@ -75,7 +82,16 @@ public sealed class SteamCredentialStore(ApplicationDbContext dbContext, IDataPr
             return null;
         }
 
-        var code = _protector.Unprotect(protectedCode);
+        var code = await UnprotectOrDiscardAsync(
+            SteamGuardCodeKey,
+            protectedCode,
+            invalidateSession: false,
+            cancellationToken);
+        if (code is null)
+        {
+            return null;
+        }
+
         await DeleteAsync(SteamGuardCodeKey, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         return code;
@@ -140,6 +156,32 @@ public sealed class SteamCredentialStore(ApplicationDbContext dbContext, IDataPr
         if (setting is not null)
         {
             dbContext.ApplicationSettings.Remove(setting);
+        }
+    }
+
+    private async Task<string?> UnprotectOrDiscardAsync(
+        string key,
+        string protectedValue,
+        bool invalidateSession,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return _protector.Unprotect(protectedValue);
+        }
+        catch (CryptographicException ex)
+        {
+            logger?.LogWarning(ex, "Discarding {SecretKey} because its data protection key is unavailable.", key);
+            await DeleteAsync(key, cancellationToken);
+            if (invalidateSession)
+            {
+                await DeleteAsync(SessionLoginKey, cancellationToken);
+                await DeleteAsync(SessionDirectoryKey, cancellationToken);
+                await DeleteAsync(SessionValidatedAtKey, cancellationToken);
+            }
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return null;
         }
     }
 

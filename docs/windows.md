@@ -9,13 +9,24 @@ dotnet publish src/BohemiaServerManager.Web -c Release -o C:\bsm\app
 Create data directories:
 
 ```powershell
-New-Item -ItemType Directory -Force C:\bsm\data, C:\bsm\logs, C:\servers, C:\steamcmd
+New-Item -ItemType Directory -Force C:\bsm\app\Data, C:\bsm\app\logs, C:\servers, C:\steamcmd
 ```
+
+When no paths have been saved in Settings, server storage defaults to `C:\servers` and
+SteamCMD defaults to `C:\steamcmd`. Neither path depends on the Windows service account's
+system profile.
+
+The `C:\bsm\app\Data\DataProtection-Keys` directory contains the persistent encryption
+key ring for authentication cookies and stored Steam credentials. Preserve this directory
+between deployments and restrict write access to the service account and administrators.
 
 Run as a Windows service:
 
 ```powershell
-sc.exe create BohemiaServerManager binPath= "C:\bsm\app\BohemiaServerManager.Web.exe" start= auto
+sc.exe create BohemiaServerManager `
+  binPath= '"C:\bsm\app\BohemiaServerManager.Web.exe" --contentRoot "C:\bsm\app"' `
+  start= auto `
+  DisplayName= "Bohemia Server Manager"
 sc.exe start BohemiaServerManager
 ```
 

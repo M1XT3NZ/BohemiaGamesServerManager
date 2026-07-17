@@ -15,7 +15,7 @@ Phase 1 is implemented as a working foundation:
 
 - Clean solution structure with Web, Core, Infrastructure, and Tests projects
 - MudBlazor application shell with a dark-only, game-server-panel visual theme (violet accent)
-- ASP.NET Core Identity authentication, roles, lockout, secure cookies, CSRF protection, rate limiting, and authorization policies
+- ASP.NET Core Identity authentication, roles, lockout, secure cookies, CSRF protection, and authorization policies
 - EF Core database model with SQLite default and optional PostgreSQL provider
 - Editable seeded game definitions
 - Guided server creation
@@ -32,6 +32,10 @@ Default first-run administrator:
 - Password: `admin1234`
 
 Change this account immediately after first login.
+
+On Windows, server storage defaults to `C:\servers` and SteamCMD defaults to
+`C:\steamcmd`. Saved custom paths remain supported, and neither default depends on the
+interactive user profile or the Windows service account's system profile.
 
 ## Development
 

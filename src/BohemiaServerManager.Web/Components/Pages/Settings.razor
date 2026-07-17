@@ -102,7 +102,7 @@
             </MudStack>
             <PathField Label="Default server folder" @bind-Value="_serverRoot" />
             <MudStack Row AlignItems="AlignItems.Center">
-                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Restore" OnClick="ResetServerRoot">Use AppData Default</MudButton>
+                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Restore" OnClick="ResetServerRoot">Use Platform Defaults</MudButton>
                 <MudSpacer />
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveServerRootAsync">Save Storage Settings</MudButton>
             </MudStack>
@@ -308,7 +308,7 @@
     private void ResetServerRoot()
     {
         _serverRoot = ApplicationSettingsService.GetDefaultServerRoot();
-        _steamCmdDirectory = Path.Combine(_serverRoot, "steamcmd");
+        _steamCmdDirectory = ApplicationSettingsService.GetDefaultSteamCmdDirectory();
     }
 
     private async Task TestSteamLoginAsync()
