@@ -13,6 +13,7 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
 {
     private static readonly Uri WindowsDownload = new("https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip");
     private static readonly Uri LinuxDownload = new("https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz");
+    private static readonly Uri MacOsDownload = new("https://steamcdn-a.akamaihd.net/client/installer/steamcmd_osx.tar.gz");
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> DirectoryLocks = new(StringComparer.OrdinalIgnoreCase);
 
     public async IAsyncEnumerable<SteamCmdOutput> InstallOrUpdateAsync(
@@ -314,7 +315,7 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
     {
         Directory.CreateDirectory(steamCmdDirectory);
         var executable = GetSteamCmdExecutable(steamCmdDirectory);
-        if (File.Exists(executable))
+        if (IsSteamCmdInstalled(steamCmdDirectory, executable))
         {
             return;
         }
@@ -334,8 +335,11 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
             return;
         }
 
-        var tarball = Path.Combine(steamCmdDirectory, "steamcmd_linux.tar.gz");
-        await using (var stream = await http.GetStreamAsync(LinuxDownload, cancellationToken))
+        var download = OperatingSystem.IsMacOS() ? MacOsDownload : LinuxDownload;
+        var tarball = Path.Combine(
+            steamCmdDirectory,
+            OperatingSystem.IsMacOS() ? "steamcmd_osx.tar.gz" : "steamcmd_linux.tar.gz");
+        await using (var stream = await http.GetStreamAsync(download, cancellationToken))
         await using (var file = File.Create(tarball))
         {
             await stream.CopyToAsync(file, cancellationToken);
@@ -395,6 +399,20 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
 
     private static string GetSteamCmdExecutable(string directory) =>
         Path.Combine(directory, OperatingSystem.IsWindows() ? "steamcmd.exe" : "steamcmd.sh");
+
+    private static bool IsSteamCmdInstalled(string directory, string executable)
+    {
+        if (!File.Exists(executable))
+        {
+            return false;
+        }
+
+        // The Linux archive also contains steamcmd.sh, but that wrapper cannot run
+        // on macOS without the native binary supplied by the macOS archive.
+        return !OperatingSystem.IsMacOS()
+            || File.Exists(Path.Combine(directory, "steamcmd"))
+            || File.Exists(Path.Combine(directory, "Steam.AppBundle", "Steam", "Contents", "MacOS", "steamcmd"));
+    }
 
     private static SemaphoreSlim GetDirectoryLock(string directory) =>
         DirectoryLocks.GetOrAdd(Path.GetFullPath(directory), _ => new SemaphoreSlim(1, 1));
