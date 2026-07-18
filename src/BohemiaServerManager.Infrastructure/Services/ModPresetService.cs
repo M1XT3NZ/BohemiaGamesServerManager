@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Net;
 using System.Xml.Linq;
 using BohemiaServerManager.Core.Abstractions;
 using BohemiaServerManager.Core.Entities;
@@ -184,6 +185,63 @@ public sealed class ModPresetService(
                 .ToArray());
 
         return JsonSerializer.Serialize(model, JsonOptions);
+    }
+
+    public async Task<string> ExportArma3LauncherHtmlAsync(Guid presetId, CancellationToken cancellationToken)
+    {
+        var preset = await dbContext.ModPresets
+            .Include(x => x.GameDefinition)
+            .Include(x => x.Entries)
+                .ThenInclude(x => x.WorkshopMod)
+            .FirstOrDefaultAsync(x => x.Id == presetId, cancellationToken)
+            ?? throw new InvalidOperationException("Mod preset was not found.");
+
+        if (preset.GameDefinition?.Kind != GameKind.Arma3)
+        {
+            throw new InvalidOperationException("Arma 3 Launcher export is only available for Arma 3 presets.");
+        }
+
+        var mods = preset.Entries
+            .Where(x => x.IsEnabled)
+            .OrderBy(x => x.SortOrder)
+            .Select(x => x.WorkshopMod)
+            .Where(x => x is not null && !string.IsNullOrWhiteSpace(x.WorkshopId))
+            .Cast<WorkshopMod>()
+            .DistinctBy(x => x.WorkshopId)
+            .ToArray();
+
+        if (mods.Length == 0)
+        {
+            throw new InvalidOperationException("Preset has no enabled Workshop mods to export.");
+        }
+
+        var rows = string.Join(
+            Environment.NewLine,
+            mods.Select(mod =>
+                $"""
+                    <tr data-type="ModContainer">
+                      <td data-type="DisplayName">{Html(mod.Title)}</td>
+                      <td><span class="from-steam">Steam</span></td>
+                      <td><a href="https://steamcommunity.com/sharedfiles/filedetails/?id={Html(mod.WorkshopId)}" data-type="Link">https://steamcommunity.com/sharedfiles/filedetails/?id={Html(mod.WorkshopId)}</a></td>
+                    </tr>
+                """));
+
+        return $"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <html>
+              <head>
+                <meta name="arma:Type" content="preset" />
+                <meta name="arma:PresetName" content="{Html(preset.Name)}" />
+              </head>
+              <body>
+                <div class="mod-list">
+                  <table>
+            {rows}
+                  </table>
+                </div>
+              </body>
+            </html>
+            """;
     }
 
     public async Task<ModPresetImportResult> ImportAsync(
@@ -653,6 +711,8 @@ public sealed class ModPresetService(
             ? item.Title.Trim()
             : $"Workshop {workshopId}";
     }
+
+    private static string Html(string value) => WebUtility.HtmlEncode(value);
 
     private static IReadOnlyList<string> ExtractWorkshopIds(string value) =>
         Regex.Matches(value, @"\d{4,}", RegexOptions.CultureInvariant)

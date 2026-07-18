@@ -186,6 +186,53 @@ public sealed class ModPresetServiceTests
     }
 
     [Fact]
+    public async Task ExportArma3LauncherHtmlAsync_exports_importable_launcher_html()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var service = new ModPresetService(
+            db,
+            new FixedWorkshopFileMetadataResolver(
+                ("843425103", "CBA_A3"),
+                ("450814997", "ACE <Medical>")),
+            new FixedWorkshopCollectionResolver());
+        var presetId = await service.CreateAsync(KnownIds.Arma3Definition, "Exported & Ready", CancellationToken.None);
+        await service.AddManyAsync(presetId, "843425103 450814997", isServerSide: false, isClientSide: true, CancellationToken.None);
+
+        var html = await service.ExportArma3LauncherHtmlAsync(presetId, CancellationToken.None);
+        var imported = await service.ImportArma3LauncherPresetAsync(html, "Roundtrip", CancellationToken.None);
+
+        html.Should().Contain("arma:Type");
+        html.Should().Contain("arma:PresetName");
+        html.Should().Contain("ModContainer");
+        html.Should().Contain("https://steamcommunity.com/sharedfiles/filedetails/?id=843425103");
+        html.Should().Contain("ACE &lt;Medical&gt;");
+        var detail = await service.GetAsync(imported.PresetId, CancellationToken.None);
+        detail.Entries.Select(x => x.WorkshopId).Should().Equal("843425103", "450814997");
+        detail.Entries.Select(x => x.Title).Should().Equal("CBA_A3", "ACE <Medical>");
+    }
+
+    [Fact]
+    public async Task ExportArma3LauncherHtmlAsync_rejects_non_arma3_presets()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var service = new ModPresetService(
+            db,
+            new FixedWorkshopFileMetadataResolver(("1559212036", "CF")),
+            new FixedWorkshopCollectionResolver());
+        var presetId = await service.CreateAsync(KnownIds.DayZDefinition, "DayZ Preset", CancellationToken.None);
+        await service.AddManyAsync(presetId, "1559212036", isServerSide: false, isClientSide: true, CancellationToken.None);
+
+        var act = () => service.ExportArma3LauncherHtmlAsync(presetId, CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*only available for Arma 3*");
+    }
+
+    [Fact]
     public async Task ServerModService_uses_workshop_metadata_title_when_title_is_empty()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

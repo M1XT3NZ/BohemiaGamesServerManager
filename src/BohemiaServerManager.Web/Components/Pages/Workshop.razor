@@ -105,6 +105,10 @@
                                 </MudStack>
                                 <MudSpacer />
                                 <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportPresetAsync">Export</MudButton>
+                                @if (IsArma3Preset)
+                                {
+                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.FileDownload" OnClick="ExportArma3LauncherPresetAsync">Export Arma 3</MudButton>
+                                }
                                 <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="DuplicatePresetAsync">Duplicate</MudButton>
                                 <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ManageSearch" OnClick="CheckPresetUpdatesAsync">Check Updates</MudButton>
                                 <MudButton Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => _confirmDelete = true)">Delete</MudButton>
@@ -408,6 +412,26 @@
         }
     }
 
+    private async Task ExportArma3LauncherPresetAsync()
+    {
+        if (_detail is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var html = await PresetService.ExportArma3LauncherHtmlAsync(_detail.Id, CancellationToken.None);
+            var fileName = $"{MakeSafeFileName(_detail.Name)}.html";
+            await JS.InvokeVoidAsync("BlazorDownloadText", fileName, "text/html", html);
+            Snackbar.Add("Arma 3 Launcher preset exported.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
     private async Task ImportPresetFileAsync(IBrowserFile? file)
     {
         if (file is null)
@@ -560,6 +584,9 @@
         state is null
             ? _detail?.Entries.Count ?? 0
             : _detail?.Entries.Count(x => x.UpdateState == state.Value) ?? 0;
+
+    private bool IsArma3Preset =>
+        _detail is not null && _gameDefinitions.Any(x => x.Id == _detail.GameDefinitionId && x.Kind == GameKind.Arma3);
 
     private static string MakeSafeFileName(string value)
     {
