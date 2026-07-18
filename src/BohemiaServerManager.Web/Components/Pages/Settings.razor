@@ -181,7 +181,7 @@
     private int _steamRetryDelaySeconds = SteamCmdRetrySettings.Default.RetryDelaySeconds;
     private int _logRetentionDays = ServerLogRetentionSettings.Default.RetentionDays;
     private long _logRetentionMegabytes = ServerLogRetentionSettings.Default.MaximumRetainedBytes / 1024 / 1024;
-    private TaskCompletionSource<string?>? _steamGuardCodeCompletion;
+    private TaskCompletionSource<string>? _steamGuardCodeCompletion;
     private List<SteamCmdOutput> _steamTestLines = [];
 
     private string SteamLoginStatus => _useAnonymousSteamLogin ? "Anonymous" : _steamLoginName;
@@ -322,7 +322,7 @@
         _testingSteamLogin = true;
         _steamTestLines = [];
         _steamGuardPromptActive = true;
-        _steamGuardCodeCompletion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _steamGuardCodeCompletion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
             await SteamCredentialStore.SetAsync(_steamLoginName, _steamPassword, CancellationToken.None);
@@ -341,7 +341,7 @@
                 credentials.LoginName,
                 credentials.Password,
                 _steamGuardCode,
-                WaitForSteamGuardCodeAsync);
+                async cancellationToken => await WaitForSteamGuardCodeAsync(cancellationToken));
             var steamGuardRequired = false;
             await foreach (var output in SteamCmd.TestLoginAsync(request, CancellationToken.None))
             {
@@ -392,19 +392,19 @@
         }
         finally
         {
-            _steamGuardCodeCompletion?.TrySetResult(null);
+            _steamGuardCodeCompletion?.TrySetResult(string.Empty);
             _steamGuardCodeCompletion = null;
             _testingSteamLogin = false;
         }
     }
 
-    private async Task<string?> WaitForSteamGuardCodeAsync(CancellationToken cancellationToken)
+    private async Task<string> WaitForSteamGuardCodeAsync(CancellationToken cancellationToken)
     {
         _steamGuardPromptActive = true;
         await InvokeAsync(StateHasChanged);
-        _steamGuardCodeCompletion ??= new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _steamGuardCodeCompletion ??= new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var registration = cancellationToken.Register(
-            static state => ((TaskCompletionSource<string?>)state!).TrySetCanceled(),
+            static state => ((TaskCompletionSource<string>)state!).TrySetCanceled(),
             _steamGuardCodeCompletion);
         return await _steamGuardCodeCompletion.Task;
     }
