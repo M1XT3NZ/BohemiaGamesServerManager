@@ -92,7 +92,7 @@ Recently completed work includes:
   - Windows directory junction
   - direct folder reference
 - Arma 3 headless client mod presets.
-- Arma 3 preset import and export.
+- Official Arma 3 Launcher-compatible preset export.
 - DayZ stable/experimental-specific mod handling polish.
 - Reforger addon dependency handling.
 - Reforger scenario/addon preset support.
@@ -101,7 +101,7 @@ Recently completed work includes:
 - RCON or game-message warning delivery.
 - Scheduled update pipeline.
 - Backup execution worker.
-- Backup retention.
+- Backup retention execution/enforcement.
 - Restore preview.
 - Selective restore.
 - Backup verification.
@@ -110,9 +110,8 @@ Recently completed work includes:
 
 - Strongly typed forms for:
   - Arma 3 difficulty settings
-  - Arma 3 full mission rotation
   - DayZ profile and economy paths
-  - BattlEye and RCON settings
+  - advanced BattlEye and RCON settings
 - Raw editor integration with Monaco or CodeMirror.
 - Search and replace in raw editor.
 - Line numbers.
@@ -132,7 +131,7 @@ Recently completed work includes:
 - Restricted file manager.
 - ZIP extract and create actions.
 - Advanced metrics.
-- Query/RCON health timeline.
+- Query/RCON health event timeline.
 - Disk space warning events.
 
 ## Phase 4 Remaining
@@ -175,7 +174,7 @@ Recommended order:
 1. Complete key synchronization options.
 2. Game-specific mod polish:
    - Arma 3 headless client presets
-   - Arma 3 preset import/export
+   - Official Arma 3 Launcher-compatible preset export
    - DayZ stable/experimental handling
    - Reforger addon/scenario/dependency handling
 3. Scheduler execution worker:
@@ -210,14 +209,14 @@ Start after Phase 2 is stable.
 
 Recommended order:
 
-1. Detailed game-specific configuration editors.
+1. Finish remaining strongly typed configuration editor gaps.
 2. Raw editor integration with Monaco or CodeMirror.
 3. Configuration compare, upload, download, and revision workflow.
 4. Import existing installations.
 5. Notifications.
-6. Audit log page.
+6. Audit log detail view and filtering polish.
 7. Restricted file manager.
-8. Advanced metrics, including Query/RCON health timeline and disk warning events.
+8. Advanced metrics, including Query/RCON health event timeline and disk warning events.
 
 ### Phase 4 Work
 
@@ -245,4 +244,4 @@ Recommended items:
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Phase 1 is complete enough to begin Phase 2. Start with full mod preset management, then mod comparison/missing/outdated detection, then complete key synchronization options. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
+Continue BohemiaServerManager. Phase 1 is complete and Phase 2 is in progress. Start with complete key synchronization options, then implement the scheduler execution worker, then wire scheduled updates/backups through that worker. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
