@@ -233,6 +233,46 @@ public sealed class ModPresetServiceTests
     }
 
     [Fact]
+    public async Task GetAsync_keeps_dayz_stable_and_experimental_assignments_separate()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var stableServer = await CreateServerAsync(db, KnownIds.DayZDefinition, "DayZ Stable", 2302);
+        var experimentalServer = await CreateServerAsync(db, KnownIds.DayZExperimentalDefinition, "DayZ Experimental", 2402);
+        var service = new ModPresetService(
+            db,
+            new FixedWorkshopFileMetadataResolver(("1559212036", "CF")),
+            new FixedWorkshopCollectionResolver());
+        var presetId = await service.CreateAsync(KnownIds.DayZDefinition, "Stable DayZ Preset", CancellationToken.None);
+
+        var detail = await service.GetAsync(presetId, CancellationToken.None);
+
+        detail.GameName.Should().Contain("Workshop app 221100");
+        detail.Servers.Should().ContainSingle(x => x.ServerId == stableServer.Id);
+        detail.Servers.Should().NotContain(x => x.ServerId == experimentalServer.Id);
+    }
+
+    [Fact]
+    public async Task AssignAsync_rejects_dayz_preset_assignment_to_experimental_server()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var experimentalServer = await CreateServerAsync(db, KnownIds.DayZExperimentalDefinition, "DayZ Experimental", 2402);
+        var service = new ModPresetService(
+            db,
+            new FixedWorkshopFileMetadataResolver(("1559212036", "CF")),
+            new FixedWorkshopCollectionResolver());
+        var presetId = await service.CreateAsync(KnownIds.DayZDefinition, "Stable DayZ Preset", CancellationToken.None);
+
+        var act = () => service.AssignAsync(presetId, [experimentalServer.Id], CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*same game branch and Steam Workshop app*");
+    }
+
+    [Fact]
     public async Task ServerModService_uses_workshop_metadata_title_when_title_is_empty()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
@@ -267,32 +307,39 @@ public sealed class ModPresetServiceTests
         return db;
     }
 
-    private static async Task<GameServer> CreateServerAsync(ApplicationDbContext db)
+    private static async Task<GameServer> CreateServerAsync(
+        ApplicationDbContext db,
+        Guid? gameDefinitionId = null,
+        string name = "Server 1",
+        int port = 2302)
     {
-        var host = new ManagedHost
+        if (!await db.ManagedHosts.AnyAsync(x => x.Id == KnownIds.LocalHost))
         {
-            Id = KnownIds.LocalHost,
-            Name = "Local",
-            MachineName = "local",
-            IsLocal = true,
-            IsOnline = true
-        };
+            db.ManagedHosts.Add(new ManagedHost
+            {
+                Id = KnownIds.LocalHost,
+                Name = "Local",
+                MachineName = "local",
+                IsLocal = true,
+                IsOnline = true
+            });
+        }
+
         var server = new GameServer
         {
-            ManagedHostId = host.Id,
-            GameDefinitionId = KnownIds.Arma3Definition,
-            Name = "Server 1",
+            ManagedHostId = KnownIds.LocalHost,
+            GameDefinitionId = gameDefinitionId ?? KnownIds.Arma3Definition,
+            Name = name,
             ProfileName = "default",
-            InstallationDirectory = "server",
-            SteamCmdDirectory = "steamcmd",
-            ProfileDirectory = "profile",
-            ConfigurationDirectory = "config",
+            InstallationDirectory = name,
+            SteamCmdDirectory = Path.Combine(name, "steamcmd"),
+            ProfileDirectory = Path.Combine(name, "profile"),
+            ConfigurationDirectory = Path.Combine(name, "config"),
             ConfigurationFileName = "server.cfg",
-            Port = 2302,
-            QueryPort = 2303,
-            RconPort = 2304
+            Port = port,
+            QueryPort = port + 1,
+            RconPort = port + 2
         };
-        db.ManagedHosts.Add(host);
         db.GameServers.Add(server);
         await db.SaveChangesAsync();
         return server;

@@ -34,18 +34,18 @@
             <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                 <MudStack Spacing="3">
                     <MudText Typo="Typo.h6">Create Preset</MudText>
-                    <MudAlert Severity="Severity.Info" Dense="true">A preset is a reusable ordered mod list. Assign one preset to one or more servers that run the same game.</MudAlert>
+                    <MudAlert Severity="Severity.Info" Dense="true">A preset is a reusable ordered mod list. Assign one preset to one or more servers that run the same game branch and Workshop app. DayZ Stable and DayZ Experimental are separate Workshop targets.</MudAlert>
                     <MudSelect T="Guid" @bind-Value="_newPresetGameDefinitionId" Label="Game" Variant="Variant.Outlined" Dense="true">
                         @foreach (var game in _gameDefinitions)
                         {
-                            <MudSelectItem T="Guid" Value="@game.Id">@game.Name</MudSelectItem>
+                            <MudSelectItem T="Guid" Value="@game.Id">@GetPresetGameLabel(game)</MudSelectItem>
                         }
                     </MudSelect>
                     <MudTextField @bind-Value="_newPresetName" Label="Preset name" Variant="Variant.Outlined" />
                     <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" OnClick="CreatePresetAsync">Create Preset</MudButton>
                     <MudDivider />
                     <MudText Typo="Typo.h6">Import Preset</MudText>
-                    <MudAlert Severity="Severity.Info" Dense="true">Import a manager JSON export or an official Arma 3 Launcher HTML preset. Imported presets are created as new presets.</MudAlert>
+                    <MudAlert Severity="Severity.Info" Dense="true">Import a manager JSON export or an official Arma 3 Launcher HTML preset. JSON imports preserve the source game branch, including separate DayZ Stable and Experimental presets.</MudAlert>
                     <MudTextField @bind-Value="_importNameOverride" Label="Optional new name" Variant="Variant.Outlined" />
                     <MudStack Row AlignItems="AlignItems.Center">
                         <MudFileUpload T="IBrowserFile" FilesChanged="ImportPresetFileAsync" Accept=".json,.html,.htm" MaximumFileCount="1">
@@ -228,7 +228,7 @@
                             <MudStack Row AlignItems="AlignItems.Center">
                                 <MudStack Spacing="0">
                                     <MudText Typo="Typo.h6">Server Assignment</MudText>
-                                    <MudText Typo="Typo.caption">Assigning replaces the server's current mod preset.</MudText>
+                                    <MudText Typo="Typo.caption">Assigning replaces the server's current mod preset. Only servers with this exact game branch are listed.</MudText>
                                 </MudStack>
                                 <MudSpacer />
                                 <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Link" Disabled="@(_selectedServerIds.Count == 0)" OnClick="AssignPresetAsync">Assign Selected</MudButton>
@@ -249,7 +249,7 @@
                                     </MudTd>
                                 </RowTemplate>
                                 <NoRecordsContent>
-                                    <MudText Typo="Typo.body2">No servers for this game exist yet.</MudText>
+                                    <MudText Typo="Typo.body2">No servers for this game branch exist yet.</MudText>
                                 </NoRecordsContent>
                             </MudTable>
                         </MudStack>
@@ -587,6 +587,11 @@
 
     private bool IsArma3Preset =>
         _detail is not null && _gameDefinitions.Any(x => x.Id == _detail.GameDefinitionId && x.Kind == GameKind.Arma3);
+
+    private static string GetPresetGameLabel(GameDefinition game) =>
+        game.Kind is GameKind.DayZ or GameKind.DayZExperimental && game.SteamWorkshopAppId is not null
+            ? $"{game.Name} ({game.Branch}, Workshop app {game.SteamWorkshopAppId})"
+            : game.Name;
 
     private static string MakeSafeFileName(string value)
     {

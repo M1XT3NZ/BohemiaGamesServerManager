@@ -40,7 +40,7 @@ public sealed class ModPresetService(
                 x.Id,
                 x.GameDefinitionId,
                 x.Name,
-                x.GameDefinition?.Name ?? "Unknown game",
+                FormatGameName(x.GameDefinition),
                 x.Entries.Count,
                 assignments.Count(y => y.ModPresetId == x.Id)))
             .ToArray();
@@ -70,7 +70,7 @@ public sealed class ModPresetService(
             preset.Id,
             preset.GameDefinitionId,
             preset.Name,
-            preset.GameDefinition?.Name ?? "Unknown game",
+            FormatGameName(preset.GameDefinition),
             preset.Entries
                 .OrderBy(x => x.SortOrder)
                 .Select(ToModel)
@@ -462,7 +462,7 @@ public sealed class ModPresetService(
 
         if (servers.Any(x => x.GameDefinitionId != preset.GameDefinitionId))
         {
-            throw new InvalidOperationException("A preset can only be assigned to servers for the same game.");
+            throw new InvalidOperationException("A preset can only be assigned to servers for the same game branch and Steam Workshop app. DayZ Stable and DayZ Experimental use separate Workshop apps.");
         }
 
         var existing = await dbContext.ServerModAssignments
@@ -695,6 +695,18 @@ public sealed class ModPresetService(
         }
 
         return cleanName;
+    }
+
+    private static string FormatGameName(GameDefinition? game)
+    {
+        if (game is null)
+        {
+            return "Unknown game";
+        }
+
+        return game.Kind is GameKind.DayZ or GameKind.DayZExperimental && game.SteamWorkshopAppId is not null
+            ? $"{game.Name} ({game.Branch}, Workshop app {game.SteamWorkshopAppId})"
+            : game.Name;
     }
 
     private static string ResolveTitle(
