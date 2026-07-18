@@ -76,6 +76,9 @@ Recently completed work includes:
 - Detailed game-specific configuration form editors for Arma 3, DayZ, DayZ Experimental, and Arma Reforger.
 - Game-aware configuration save/load path that preserves raw unknown settings where possible.
 - Expanded Arma 3 server.cfg form editor with grouped security, network, voting, voice, mission, headless client, and file access settings.
+- Arma 3 configuration form support for multiple managed missions with add, remove, reorder, difficulty selection, and structured mission parameters.
+- Arma 3 mission form saves preserve custom/unmanaged child classes inside `class Missions` when they do not contain a mission template.
+- Create-server port allocation now skips ports already assigned to managed servers and ports currently bound by local TCP/UDP listeners.
 
 ## Phase 1 Remaining
 

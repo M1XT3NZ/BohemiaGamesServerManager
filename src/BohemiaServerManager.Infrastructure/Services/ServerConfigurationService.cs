@@ -400,6 +400,42 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
         return TrimCommonIndent(parameters).Trim();
     }
 
+    private static IReadOnlyList<Arma3MissionConfigurationModel> ReadArma3Missions(string content)
+    {
+        if (!TryFindClassBlock(content, "Missions", out var missionsBlock))
+        {
+            var legacyTemplate = ReadMissionTemplate(content);
+            return string.IsNullOrWhiteSpace(legacyTemplate)
+                ? []
+                : [new Arma3MissionConfigurationModel("Mission1", legacyTemplate, ReadCfgString(content, "difficulty") ?? "Regular", "")];
+        }
+
+        var missions = new List<Arma3MissionConfigurationModel>();
+        foreach (var missionBlock in GetChildClassBlocks(content, missionsBlock))
+        {
+            var missionBody = content.Substring(missionBlock.BodyStart, missionBlock.BodyEnd - missionBlock.BodyStart);
+            var template = ReadCfgString(missionBody, "template");
+            if (string.IsNullOrWhiteSpace(template))
+            {
+                continue;
+            }
+
+            var parameters = "";
+            if (TryFindClassBlock(missionBody, "Params", out var paramsBlock))
+            {
+                parameters = TrimCommonIndent(missionBody.Substring(paramsBlock.BodyStart, paramsBlock.BodyEnd - paramsBlock.BodyStart)).Trim();
+            }
+
+            missions.Add(new Arma3MissionConfigurationModel(
+                missionBlock.Name,
+                template,
+                ReadCfgString(missionBody, "difficulty") ?? "Regular",
+                parameters));
+        }
+
+        return missions;
+    }
+
     private static string ApplyCfgCommon(string content, ConfigurationCommonModel model, GameKind? gameKind)
     {
         content = ReplaceCfgAssignment(content, "hostname", QuoteCfg(model.ServerName));
@@ -414,8 +450,12 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
         return content;
     }
 
-    private static Arma3ConfigurationModel ReadArma3(string content, GameServer server) =>
-        new(
+    private static Arma3ConfigurationModel ReadArma3(string content, GameServer server)
+    {
+        var missions = ReadArma3Missions(content);
+        var primaryMission = missions.FirstOrDefault();
+
+        return new Arma3ConfigurationModel(
             ReadCfgString(content, "hostname") ?? server.Name,
             ReadCfgString(content, "password"),
             ReadCfgString(content, "passwordAdmin"),
@@ -443,8 +483,8 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
             ReadCfgInt(content, "vonCodecQuality") ?? 20,
             ReadCfgArrayFirstString(content, "motd") ?? $"Welcome to {server.Name}",
             ReadCfgInt(content, "motdInterval") ?? 5,
-            ReadCfgString(content, "difficulty") ?? "",
-            ReadMissionTemplate(content) ?? "",
+            primaryMission?.Difficulty ?? ReadCfgString(content, "difficulty") ?? "",
+            primaryMission?.Template ?? ReadMissionTemplate(content) ?? "",
             ToCsv(ReadCfgArrayStrings(content, "missionWhitelist")),
             ToCsv(ReadCfgArrayStrings(content, "admins")),
             ToCsv(ReadCfgArrayStrings(content, "headlessClients")),
@@ -458,8 +498,10 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
             ToCsv(ReadCfgArrayStrings(content, "allowedHTMLLoadExtensions")),
             ToCsv(ReadCfgArrayStrings(content, "allowedHTMLLoadURIs")),
             ToCsv(ReadCfgArrayStrings(content, "filePatchingExceptions")),
-            ReadMissionClassName(content),
-            ReadMissionParameters(content));
+            primaryMission?.ClassName ?? ReadMissionClassName(content),
+            primaryMission?.Parameters ?? ReadMissionParameters(content),
+            missions);
+    }
 
     private static DayZConfigurationModel ReadDayZ(string content, GameServer server) =>
         new(
@@ -578,7 +620,7 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
         content = ReplaceCsvArray(content, "allowedHTMLLoadExtensions", model.AllowedHtmlLoadExtensionsCsv);
         content = ReplaceCsvArray(content, "allowedHTMLLoadURIs", model.AllowedHtmlLoadUrisCsv);
         content = ReplaceCsvArray(content, "filePatchingExceptions", model.FilePatchingExceptionsCsv);
-        return ReplaceArma3Mission(content, model);
+        return ReplaceArma3Missions(content, model);
     }
 
     private static string ApplyDayZ(string content, DayZConfigurationModel model)
@@ -738,36 +780,96 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
             : content;
     }
 
-    private static string ReplaceArma3Mission(string content, Arma3ConfigurationModel model)
+    private static string ReplaceArma3Missions(string content, Arma3ConfigurationModel model)
     {
-        if (string.IsNullOrWhiteSpace(model.MissionTemplate))
+        var managedMissions = GetManagedMissions(model);
+        if (managedMissions.Count == 0)
         {
             return content;
         }
 
-        var missionBlock = BuildArma3MissionBlock(model);
+        var missionBlocks = managedMissions
+            .GroupBy(x => SanitizeCfgClassName(x.ClassName), StringComparer.OrdinalIgnoreCase)
+            .Select(x => x.First())
+            .ToDictionary(x => SanitizeCfgClassName(x.ClassName), BuildArma3MissionBlock, StringComparer.OrdinalIgnoreCase);
+
         if (!TryFindClassBlock(content, "Missions", out var missionsBlock))
         {
-            return content.TrimEnd() + Environment.NewLine + Environment.NewLine + "class Missions" + Environment.NewLine + "{" + Environment.NewLine + missionBlock + Environment.NewLine + "};" + Environment.NewLine;
+            return content.TrimEnd()
+                + Environment.NewLine
+                + Environment.NewLine
+                + "class Missions"
+                + Environment.NewLine
+                + "{"
+                + Environment.NewLine
+                + string.Join(Environment.NewLine, missionBlocks.Values)
+                + Environment.NewLine
+                + "};"
+                + Environment.NewLine;
         }
 
-        if (TryFindFirstMissionBlock(content, out var existingMissionBlock))
+        var existingBlocks = GetChildClassBlocks(content, missionsBlock);
+        var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var replacementBody = new System.Text.StringBuilder();
+        var cursor = missionsBlock.BodyStart;
+
+        foreach (var existingBlock in existingBlocks)
         {
-            return content[..existingMissionBlock.Start] + missionBlock + content[existingMissionBlock.End..];
+            replacementBody.Append(content[cursor..existingBlock.Start]);
+            if (missionBlocks.TryGetValue(existingBlock.Name, out var replacement))
+            {
+                replacementBody.Append(replacement);
+                written.Add(existingBlock.Name);
+            }
+            else if (!IsParseableMissionBlock(content, existingBlock))
+            {
+                replacementBody.Append(content[existingBlock.Start..existingBlock.End]);
+            }
+
+            cursor = existingBlock.End;
         }
 
-        return content[..missionsBlock.BodyEnd]
-            + Environment.NewLine
-            + missionBlock
-            + Environment.NewLine
-            + content[missionsBlock.BodyEnd..];
+        replacementBody.Append(content[cursor..missionsBlock.BodyEnd]);
+
+        foreach (var mission in missionBlocks.Where(x => !written.Contains(x.Key)))
+        {
+            if (replacementBody.Length > 0 && !replacementBody.ToString().EndsWith(Environment.NewLine, StringComparison.Ordinal))
+            {
+                replacementBody.AppendLine();
+            }
+
+            replacementBody.AppendLine();
+            replacementBody.Append(mission.Value);
+        }
+
+        return content[..missionsBlock.BodyStart] + replacementBody + content[missionsBlock.BodyEnd..];
     }
 
-    private static string BuildArma3MissionBlock(Arma3ConfigurationModel model)
+    private static IReadOnlyList<Arma3MissionConfigurationModel> GetManagedMissions(Arma3ConfigurationModel model)
     {
-        var className = SanitizeCfgClassName(model.MissionClassName);
-        var difficulty = NormalizeArma3Difficulty(model.Difficulty);
-        var template = model.MissionTemplate.Replace("\"", "\\\"", StringComparison.Ordinal);
+        if (model.Missions is { Count: > 0 })
+        {
+            return model.Missions
+                .Where(x => !string.IsNullOrWhiteSpace(x.Template))
+                .ToArray();
+        }
+
+        return string.IsNullOrWhiteSpace(model.MissionTemplate)
+            ? []
+            : [new Arma3MissionConfigurationModel(model.MissionClassName, model.MissionTemplate, model.Difficulty, model.MissionParameters)];
+    }
+
+    private static bool IsParseableMissionBlock(string content, CfgClassBlock missionBlock)
+    {
+        var missionBody = content.Substring(missionBlock.BodyStart, missionBlock.BodyEnd - missionBlock.BodyStart);
+        return !string.IsNullOrWhiteSpace(ReadCfgString(missionBody, "template"));
+    }
+
+    private static string BuildArma3MissionBlock(Arma3MissionConfigurationModel mission)
+    {
+        var className = SanitizeCfgClassName(mission.ClassName);
+        var difficulty = NormalizeArma3Difficulty(mission.Difficulty);
+        var template = mission.Template.Replace("\"", "\\\"", StringComparison.Ordinal);
         var lines = new List<string>
         {
             $"    class {className}",
@@ -776,7 +878,7 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
             $"        difficulty = \"{difficulty}\";"
         };
 
-        var parameters = TrimCommonIndent(model.MissionParameters ?? "").Trim();
+        var parameters = TrimCommonIndent(mission.Parameters ?? "").Trim();
         if (!string.IsNullOrWhiteSpace(parameters))
         {
             lines.Add("        class Params");
@@ -853,6 +955,15 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
     private static bool TryFindClassBlockAt(string content, int classStart, out CfgClassBlock block)
     {
         block = default;
+        var nameMatch = Regex.Match(
+            content[classStart..],
+            @"^\s*class\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*\{",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!nameMatch.Success)
+        {
+            return false;
+        }
+
         var openBrace = content.IndexOf('{', classStart);
         if (openBrace < 0)
         {
@@ -882,13 +993,41 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
                         end++;
                     }
 
-                    block = new CfgClassBlock(classStart, openBrace + 1, index, end);
+                    block = new CfgClassBlock(nameMatch.Groups["name"].Value, classStart, openBrace + 1, index, end);
                     return true;
                 }
             }
         }
 
         return false;
+    }
+
+    private static IReadOnlyList<CfgClassBlock> GetChildClassBlocks(string content, CfgClassBlock parentBlock)
+    {
+        var blocks = new List<CfgClassBlock>();
+        var searchIndex = parentBlock.BodyStart;
+        while (searchIndex < parentBlock.BodyEnd)
+        {
+            var match = Regex.Match(
+                content[searchIndex..parentBlock.BodyEnd],
+                @"\bclass\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*\{",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (!match.Success)
+            {
+                break;
+            }
+
+            var absoluteStart = searchIndex + match.Index;
+            if (!TryFindClassBlockAt(content, absoluteStart, out var block) || block.End > parentBlock.BodyEnd)
+            {
+                break;
+            }
+
+            blocks.Add(block);
+            searchIndex = block.End;
+        }
+
+        return blocks;
     }
 
     private static string TrimCommonIndent(string value)
@@ -909,5 +1048,5 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
     private static string QuoteCfg(string? value) =>
         "\"" + (value ?? "").Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
 
-    private readonly record struct CfgClassBlock(int Start, int BodyStart, int BodyEnd, int End);
+    private readonly record struct CfgClassBlock(string Name, int Start, int BodyStart, int BodyEnd, int End);
 }

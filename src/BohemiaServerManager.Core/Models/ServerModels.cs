@@ -268,7 +268,14 @@ public sealed record Arma3ConfigurationModel(
     string AllowedHtmlLoadUrisCsv,
     string FilePatchingExceptionsCsv,
     string MissionClassName = "Mission1",
-    string MissionParameters = "");
+    string MissionParameters = "",
+    IReadOnlyList<Arma3MissionConfigurationModel>? Missions = null);
+
+public sealed record Arma3MissionConfigurationModel(
+    string ClassName,
+    string Template,
+    string Difficulty,
+    string Parameters);
 
 public sealed record DayZConfigurationModel(
     string ServerName,

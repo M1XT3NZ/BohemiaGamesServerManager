@@ -1,5 +1,6 @@
 @page "/servers/create"
 @attribute [Authorize(Policy = "ManageServers")]
+@using System.Net.NetworkInformation
 @using BohemiaServerManager.Core.Services
 @inject ApplicationDbContext DbContext
 @inject ServerProvisioningService Provisioning
@@ -149,6 +150,7 @@
     private List<GameServer> _existingServers = [];
     private bool _pathsCustomized;
     private string? _portsAdjustedMessage;
+    private string? _portAvailabilityWarning;
     private string _defaultServerRoot = "";
     private string _defaultSteamCmdDirectory = "";
     private readonly List<BreadcrumbItem> _breadcrumbs = [new("Servers", "servers"), new("Create", null, disabled: true)];
@@ -202,6 +204,11 @@
             if (!string.IsNullOrWhiteSpace(_portsAdjustedMessage))
             {
                 yield return _portsAdjustedMessage;
+            }
+
+            if (!string.IsNullOrWhiteSpace(_portAvailabilityWarning))
+            {
+                yield return _portAvailabilityWarning;
             }
 
             foreach (var path in PathRows.Where(x => !Path.IsPathRooted(x.Value)))
@@ -276,19 +283,23 @@
     private void UseNextAvailablePorts()
     {
         var current = new ServerPortSet(_model.Port, _model.QueryPort, _model.RconPort);
-        var next = ServerPortAllocator.FindNextAvailable(_existingServers, current);
+        var usedPorts = GetUnavailablePorts();
+        var next = ServerPortAllocator.FindNextAvailable(usedPorts, current);
         ApplyPorts(next);
         _portsAdjustedMessage = next == current
             ? null
             : $"Ports adjusted to next available block: {next.Port} / {next.QueryPort} / {next.RconPort}.";
+        _portAvailabilityWarning = null;
     }
 
     private void EnsureNextAvailablePorts()
     {
         var current = new ServerPortSet(_model.Port, _model.QueryPort, _model.RconPort);
-        var next = ServerPortAllocator.FindNextAvailable(_existingServers, current);
+        var usedPorts = GetUnavailablePorts();
+        var next = ServerPortAllocator.FindNextAvailable(usedPorts, current);
         if (next == current)
         {
+            _portAvailabilityWarning = null;
             return;
         }
 
@@ -302,6 +313,34 @@
         _model.Port = ports.Port;
         _model.QueryPort = ports.QueryPort;
         _model.RconPort = ports.RconPort;
+    }
+
+    private HashSet<int> GetUnavailablePorts()
+    {
+        _portAvailabilityWarning = null;
+        var usedPorts = _existingServers
+            .SelectMany(x => new[] { x.Port, x.QueryPort, x.RconPort })
+            .ToHashSet();
+
+        try
+        {
+            var properties = IPGlobalProperties.GetIPGlobalProperties();
+            foreach (var endpoint in properties.GetActiveTcpListeners())
+            {
+                usedPorts.Add(endpoint.Port);
+            }
+
+            foreach (var endpoint in properties.GetActiveUdpListeners())
+            {
+                usedPorts.Add(endpoint.Port);
+            }
+        }
+        catch (Exception ex)
+        {
+            _portAvailabilityWarning = $"Could not inspect local TCP/UDP listeners: {ex.Message}";
+        }
+
+        return usedPorts;
     }
 
     private async Task CreateAsync()

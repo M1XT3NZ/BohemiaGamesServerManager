@@ -762,6 +762,118 @@ public sealed class ServerPipelineTests
     }
 
     [Fact]
+    public async Task ConfigurationService_arma3_mission_form_updates_multiple_missions_and_preserves_unmanaged_classes()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var service = new ServerConfigurationService(db);
+            await service.SaveAsync(serverId, """
+                hostname = "Arma";
+                password = "";
+                passwordAdmin = "";
+                serverCommandPassword = "";
+                maxPlayers = 32;
+                class Missions
+                {
+                    class Mission1
+                    {
+                        template = "First.Altis";
+                        difficulty = "Regular";
+                    };
+                    class CustomUnmanaged
+                    {
+                        note = "preserve me";
+                    };
+                    class Mission2
+                    {
+                        template = "Second.Altis";
+                        difficulty = "Veteran";
+                    };
+                };
+                """, "test-user", CancellationToken.None);
+
+            var readForm = await service.ReadGameFormAsync(serverId, CancellationToken.None);
+            readForm.Arma3!.Missions.Should().HaveCount(2);
+            readForm.Arma3.Missions.Select(x => x.ClassName).Should().Equal("Mission1", "Mission2");
+
+            var result = await service.SaveGameFormAsync(serverId, new GameConfigurationFormModel(
+                GameKind.Arma3,
+                new Arma3ConfigurationModel(
+                    ServerName: "Arma",
+                    Password: "",
+                    AdminPassword: "",
+                    ServerCommandPassword: "",
+                    MaxPlayers: 32,
+                    Persistent: true,
+                    BattleEye: true,
+                    VerifySignatures: 2,
+                    AllowedFilePatching: 0,
+                    KickDuplicate: true,
+                    Loopback: false,
+                    Upnp: false,
+                    DrawingInMap: true,
+                    DisableRemoteSensors: false,
+                    Netlog: false,
+                    StatisticsEnabled: true,
+                    VoteMissionPlayers: 1,
+                    VoteThreshold: 0.33,
+                    VotingTimeout: 60,
+                    RoleTimeout: 90,
+                    BriefingTimeout: 60,
+                    DebriefingTimeout: 45,
+                    LobbyIdleTimeout: 300,
+                    VonEnabled: true,
+                    VonCodecQuality: 20,
+                    MotdText: "Welcome",
+                    MotdInterval: 5,
+                    Difficulty: "Veteran",
+                    MissionTemplate: "SecondUpdated.Altis",
+                    MissionWhitelistCsv: "",
+                    AdminsCsv: "",
+                    HeadlessClientsCsv: "",
+                    LocalClientsCsv: "",
+                    MaxPing: 0,
+                    MaxDesync: 0,
+                    MaxPacketLoss: 0,
+                    DisconnectTimeout: 5,
+                    AllowedLoadFileExtensionsCsv: "",
+                    AllowedPreprocessFileExtensionsCsv: "",
+                    AllowedHtmlLoadExtensionsCsv: "",
+                    AllowedHtmlLoadUrisCsv: "",
+                    FilePatchingExceptionsCsv: "",
+                    MissionClassName: "Mission2",
+                    MissionParameters: "updated = 1;",
+                    Missions:
+                    [
+                        new Arma3MissionConfigurationModel("Mission2", "SecondUpdated.Altis", "Veteran", "updated = 1;"),
+                        new Arma3MissionConfigurationModel("Mission3", "Third.Stratis", "Recruit", "third = 3;")
+                    ]),
+                null,
+                null), "test-user", CancellationToken.None);
+
+            result.IsValid.Should().BeTrue();
+            var content = await service.ReadAsync(serverId, CancellationToken.None);
+            content.Should().NotContain("First.Altis");
+            content.Should().Contain("class CustomUnmanaged");
+            content.Should().Contain("note = \"preserve me\";");
+            content.Should().Contain("class Mission2");
+            content.Should().Contain("template = \"SecondUpdated.Altis\";");
+            content.Should().Contain("class Mission3");
+            content.IndexOf("class Mission2", StringComparison.Ordinal).Should().BeLessThan(content.IndexOf("class Mission3", StringComparison.Ordinal));
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
     public async Task ConfigurationService_game_form_updates_dayz_cfg_values()
     {
         var root = CreateTempRoot();

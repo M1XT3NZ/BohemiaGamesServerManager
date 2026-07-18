@@ -553,37 +553,71 @@ else
                                         </MudExpansionPanel>
                                         <MudExpansionPanel Text="Missions And Headless Clients">
                                             <MudGrid>
-                                                <MudItem xs="12" md="4"><MudTextField @bind-Value="_arma3Configuration.MissionClassName" Label="Mission class" HelperText="Usually Mission1." Variant="Variant.Outlined" /></MudItem>
-                                                <MudItem xs="12" md="8"><MudTextField @bind-Value="_arma3Configuration.MissionTemplate" Label="Mission template" HelperText="Example: Antistasi_mapname.mapname or MP_COOP_m01.Stratis." Variant="Variant.Outlined" /></MudItem>
                                                 <MudItem xs="12">
                                                     <MudStack Spacing="2">
                                                         <MudStack Row AlignItems="AlignItems.Center">
-                                                            <MudText Typo="Typo.subtitle2">Mission parameters</MudText>
+                                                            <MudText Typo="Typo.subtitle2">Missions</MudText>
                                                             <MudSpacer />
-                                                            <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="AddArma3MissionParameter">Add Parameter</MudButton>
+                                                            <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="AddArma3Mission">Add Mission</MudButton>
                                                         </MudStack>
-                                                        <MudText Typo="Typo.caption" Class="bsm-muted">Assignments inside class Params. Strings are quoted automatically; booleans are written as 1 or 0.</MudText>
-                                                        @if (_arma3Configuration.MissionParameters.Count == 0)
+                                                        <MudText Typo="Typo.caption" Class="bsm-muted">The form manages mission classes with a template. Custom child classes without a template are preserved in the raw config.</MudText>
+                                                        @if (_arma3Configuration.Missions.Count == 0)
                                                         {
-                                                            <MudAlert Severity="Severity.Info" Dense="true">No mission parameters configured.</MudAlert>
+                                                            <MudAlert Severity="Severity.Info" Dense="true">No missions configured.</MudAlert>
                                                         }
-                                                        @foreach (var parameter in _arma3Configuration.MissionParameters)
+                                                        @for (var missionIndex = 0; missionIndex < _arma3Configuration.Missions.Count; missionIndex++)
                                                         {
-                                                            <MudGrid Spacing="2">
-                                                                <MudItem xs="12" md="3"><MudTextField @bind-Value="parameter.Name" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-                                                                <MudItem xs="12" md="3">
-                                                                    <MudSelect T="string" @bind-Value="parameter.ValueKind" Label="Type" Variant="Variant.Outlined" Margin="Margin.Dense">
-                                                                        @foreach (var kind in MissionParameterKindOptions)
-                                                                        {
-                                                                            <MudSelectItem T="string" Value="@kind">@kind</MudSelectItem>
-                                                                        }
-                                                                    </MudSelect>
-                                                                </MudItem>
-                                                                <MudItem xs="12" md="5"><MudTextField @bind-Value="parameter.Value" Label="Value" HelperText="For Raw, enter the full assignment line." Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-                                                                <MudItem xs="12" md="1" Class="d-flex align-center">
-                                                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => RemoveArma3MissionParameter(parameter))" />
-                                                                </MudItem>
-                                                            </MudGrid>
+                                                            var mission = _arma3Configuration.Missions[missionIndex];
+                                                            <MudPaper Class="pa-3" Elevation="0">
+                                                                <MudStack Spacing="2">
+                                                                    <MudStack Row AlignItems="AlignItems.Center">
+                                                                        <MudText Typo="Typo.subtitle2">@mission.ClassName</MudText>
+                                                                        <MudSpacer />
+                                                                        <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" Disabled="@(missionIndex == 0)" OnClick="@(() => MoveArma3Mission(mission, -1))" />
+                                                                        <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" Disabled="@(missionIndex == _arma3Configuration.Missions.Count - 1)" OnClick="@(() => MoveArma3Mission(mission, 1))" />
+                                                                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => RemoveArma3Mission(mission))" />
+                                                                    </MudStack>
+                                                                    <MudGrid Spacing="2">
+                                                                        <MudItem xs="12" md="4"><MudTextField @bind-Value="mission.ClassName" Label="Mission class" HelperText="Usually Mission1." Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                                                                        <MudItem xs="12" md="5"><MudTextField @bind-Value="mission.Template" Label="Mission template" HelperText="Example: Antistasi_mapname.mapname." Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                                                                        <MudItem xs="12" md="3">
+                                                                            <MudSelect T="string" @bind-Value="mission.Difficulty" Label="Difficulty" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                                                                @foreach (var difficulty in Arma3DifficultyOptions)
+                                                                                {
+                                                                                    <MudSelectItem T="string" Value="@difficulty">@difficulty</MudSelectItem>
+                                                                                }
+                                                                            </MudSelect>
+                                                                        </MudItem>
+                                                                    </MudGrid>
+                                                                    <MudStack Row AlignItems="AlignItems.Center">
+                                                                        <MudText Typo="Typo.subtitle2">Parameters</MudText>
+                                                                        <MudSpacer />
+                                                                        <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => AddArma3MissionParameter(mission))">Add Parameter</MudButton>
+                                                                    </MudStack>
+                                                                    @if (mission.Parameters.Count == 0)
+                                                                    {
+                                                                        <MudAlert Severity="Severity.Info" Dense="true">No mission parameters configured.</MudAlert>
+                                                                    }
+                                                                    @foreach (var parameter in mission.Parameters)
+                                                                    {
+                                                                        <MudGrid Spacing="2">
+                                                                            <MudItem xs="12" md="3"><MudTextField @bind-Value="parameter.Name" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                                                                            <MudItem xs="12" md="3">
+                                                                                <MudSelect T="string" @bind-Value="parameter.ValueKind" Label="Type" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                                                                    @foreach (var kind in MissionParameterKindOptions)
+                                                                                    {
+                                                                                        <MudSelectItem T="string" Value="@kind">@kind</MudSelectItem>
+                                                                                    }
+                                                                                </MudSelect>
+                                                                            </MudItem>
+                                                                            <MudItem xs="12" md="5"><MudTextField @bind-Value="parameter.Value" Label="Value" HelperText="For Raw, enter the full assignment line." Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                                                                            <MudItem xs="12" md="1" Class="d-flex align-center">
+                                                                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => RemoveArma3MissionParameter(mission, parameter))" />
+                                                                            </MudItem>
+                                                                        </MudGrid>
+                                                                    }
+                                                                </MudStack>
+                                                            </MudPaper>
                                                         }
                                                     </MudStack>
                                                 </MudItem>
@@ -1508,11 +1542,34 @@ else
         }
     }
 
-    private void AddArma3MissionParameter() =>
-        _arma3Configuration.MissionParameters.Add(new MissionParameterEditModel());
+    private void AddArma3Mission() =>
+        _arma3Configuration.Missions.Add(new Arma3MissionEditModel
+        {
+            ClassName = $"Mission{_arma3Configuration.Missions.Count + 1}",
+            Difficulty = "Regular"
+        });
 
-    private void RemoveArma3MissionParameter(MissionParameterEditModel parameter) =>
-        _arma3Configuration.MissionParameters.Remove(parameter);
+    private void RemoveArma3Mission(Arma3MissionEditModel mission) =>
+        _arma3Configuration.Missions.Remove(mission);
+
+    private void MoveArma3Mission(Arma3MissionEditModel mission, int offset)
+    {
+        var index = _arma3Configuration.Missions.IndexOf(mission);
+        var newIndex = index + offset;
+        if (index < 0 || newIndex < 0 || newIndex >= _arma3Configuration.Missions.Count)
+        {
+            return;
+        }
+
+        _arma3Configuration.Missions.RemoveAt(index);
+        _arma3Configuration.Missions.Insert(newIndex, mission);
+    }
+
+    private static void AddArma3MissionParameter(Arma3MissionEditModel mission) =>
+        mission.Parameters.Add(new MissionParameterEditModel());
+
+    private static void RemoveArma3MissionParameter(Arma3MissionEditModel mission, MissionParameterEditModel parameter) =>
+        mission.Parameters.Remove(parameter);
 
     private void LoadSettingsModel()
     {
@@ -2029,7 +2086,7 @@ else
         public string Difficulty { get; set; } = "Regular";
         public string MissionClassName { get; set; } = "Mission1";
         public string MissionTemplate { get; set; } = "";
-        public List<MissionParameterEditModel> MissionParameters { get; set; } = [];
+        public List<Arma3MissionEditModel> Missions { get; set; } = [];
         public string MissionWhitelistCsv { get; set; } = "";
         public string AdminsCsv { get; set; } = "";
         public string HeadlessClientsCsv { get; set; } = "";
@@ -2076,7 +2133,7 @@ else
             Difficulty = string.IsNullOrWhiteSpace(model.Difficulty) ? "Regular" : model.Difficulty,
             MissionClassName = model.MissionClassName,
             MissionTemplate = model.MissionTemplate,
-            MissionParameters = MissionParameterEditModel.ParseMany(model.MissionParameters),
+            Missions = Arma3MissionEditModel.FromModel(model),
             MissionWhitelistCsv = model.MissionWhitelistCsv,
             AdminsCsv = model.AdminsCsv,
             HeadlessClientsCsv = model.HeadlessClientsCsv,
@@ -2092,58 +2149,124 @@ else
             FilePatchingExceptionsCsv = model.FilePatchingExceptionsCsv
         };
 
-        public Arma3ConfigurationModel ToModel() => new(
-            ServerName,
-            Password,
-            AdminPassword,
-            ServerCommandPassword,
-            MaxPlayers,
-            Persistent,
-            BattleEye,
-            VerifySignatures,
-            AllowedFilePatching,
-            KickDuplicate,
-            Loopback,
-            Upnp,
-            DrawingInMap,
-            DisableRemoteSensors,
-            Netlog,
-            StatisticsEnabled,
-            VoteMissionPlayers,
-            VoteThreshold,
-            VotingTimeout,
-            RoleTimeout,
-            BriefingTimeout,
-            DebriefingTimeout,
-            LobbyIdleTimeout,
-            VonEnabled,
-            VonCodecQuality,
-            MotdText,
-            MotdInterval,
-            Difficulty,
-            MissionTemplate,
-            MissionWhitelistCsv,
-            AdminsCsv,
-            HeadlessClientsCsv,
-            LocalClientsCsv,
-            MaxPing,
-            MaxDesync,
-            MaxPacketLoss,
-            DisconnectTimeout,
-            AllowedLoadFileExtensionsCsv,
-            AllowedPreprocessFileExtensionsCsv,
-            AllowedHtmlLoadExtensionsCsv,
-            AllowedHtmlLoadUrisCsv,
-            FilePatchingExceptionsCsv,
-            MissionClassName,
-            SerializeMissionParameters());
+        public Arma3ConfigurationModel ToModel()
+        {
+            var firstMission = FirstMission();
+            return new Arma3ConfigurationModel(
+                ServerName,
+                Password,
+                AdminPassword,
+                ServerCommandPassword,
+                MaxPlayers,
+                Persistent,
+                BattleEye,
+                VerifySignatures,
+                AllowedFilePatching,
+                KickDuplicate,
+                Loopback,
+                Upnp,
+                DrawingInMap,
+                DisableRemoteSensors,
+                Netlog,
+                StatisticsEnabled,
+                VoteMissionPlayers,
+                VoteThreshold,
+                VotingTimeout,
+                RoleTimeout,
+                BriefingTimeout,
+                DebriefingTimeout,
+                LobbyIdleTimeout,
+                VonEnabled,
+                VonCodecQuality,
+                MotdText,
+                MotdInterval,
+                Difficulty,
+                MissionTemplate,
+                MissionWhitelistCsv,
+                AdminsCsv,
+                HeadlessClientsCsv,
+                LocalClientsCsv,
+                MaxPing,
+                MaxDesync,
+                MaxPacketLoss,
+                DisconnectTimeout,
+                AllowedLoadFileExtensionsCsv,
+                AllowedPreprocessFileExtensionsCsv,
+                AllowedHtmlLoadExtensionsCsv,
+                AllowedHtmlLoadUrisCsv,
+                FilePatchingExceptionsCsv,
+                MissionClassName,
+                firstMission?.SerializeParameters() ?? "",
+                Missions
+                    .Where(x => !string.IsNullOrWhiteSpace(x.Template))
+                    .Select(x => x.ToModel())
+                    .ToArray());
+        }
 
-        private string SerializeMissionParameters() =>
+        private Arma3MissionEditModel? FirstMission()
+        {
+            var mission = Missions.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x.Template));
+            if (mission is not null)
+            {
+                MissionClassName = mission.ClassName;
+                MissionTemplate = mission.Template;
+                Difficulty = mission.Difficulty;
+            }
+
+            return mission;
+        }
+    }
+
+    private sealed class Arma3MissionEditModel
+    {
+        public string ClassName { get; set; } = "Mission1";
+        public string Template { get; set; } = "";
+        public string Difficulty { get; set; } = "Regular";
+        public List<MissionParameterEditModel> Parameters { get; set; } = [];
+
+        public static List<Arma3MissionEditModel> FromModel(Arma3ConfigurationModel model)
+        {
+            if (model.Missions is { Count: > 0 })
+            {
+                return model.Missions
+                    .Select(FromMissionModel)
+                    .ToList();
+            }
+
+            if (string.IsNullOrWhiteSpace(model.MissionTemplate))
+            {
+                return [];
+            }
+
+            return
+            [
+                new()
+                {
+                    ClassName = model.MissionClassName,
+                    Template = model.MissionTemplate,
+                    Difficulty = string.IsNullOrWhiteSpace(model.Difficulty) ? "Regular" : model.Difficulty,
+                    Parameters = MissionParameterEditModel.ParseMany(model.MissionParameters)
+                }
+            ];
+        }
+
+        public Arma3MissionConfigurationModel ToModel() =>
+            new(ClassName, Template, Difficulty, SerializeParameters());
+
+        public string SerializeParameters() =>
             string.Join(
                 Environment.NewLine,
-                MissionParameters
+                Parameters
                     .Select(x => x.ToCfgAssignment())
                     .Where(x => !string.IsNullOrWhiteSpace(x)));
+
+        private static Arma3MissionEditModel FromMissionModel(Arma3MissionConfigurationModel model) => new()
+        {
+            ClassName = model.ClassName,
+            Template = model.Template,
+            Difficulty = string.IsNullOrWhiteSpace(model.Difficulty) ? "Regular" : model.Difficulty,
+            Parameters = MissionParameterEditModel.ParseMany(model.Parameters)
+        };
     }
 
     private sealed class MissionParameterEditModel
