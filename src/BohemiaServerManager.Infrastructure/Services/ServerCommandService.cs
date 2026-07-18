@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using BohemiaServerManager.Core.Abstractions;
 using BohemiaServerManager.Core.Entities;
 using BohemiaServerManager.Core.Enums;
@@ -50,6 +51,11 @@ public sealed class ServerCommandService(
             await dbContext.SaveChangesAsync(cancellationToken);
             await realtimeNotifier.ServerChangedAsync(server.Id, cancellationToken);
             throw new InvalidOperationException(validationError);
+        }
+
+        if (server.GameDefinition.UsesReforgerAddons)
+        {
+            await SyncReforgerAddonPresetAsync(server, configurationPath, cancellationToken);
         }
 
         server.RuntimeState = ServerRuntimeState.Starting;
@@ -653,6 +659,72 @@ public sealed class ServerCommandService(
         }
 
         return null;
+    }
+
+    private static async Task SyncReforgerAddonPresetAsync(
+        GameServer server,
+        string configurationPath,
+        CancellationToken cancellationToken)
+    {
+        var assignedEntries = server.ModAssignments
+            .Where(x => x.ModPreset is not null)
+            .SelectMany(x => x.ModPreset!.Entries)
+            .ToArray();
+        if (server.ModAssignments.All(x => x.ModPreset is null))
+        {
+            return;
+        }
+
+        var addonMods = assignedEntries
+            .Where(x => x.IsEnabled)
+            .OrderBy(x => x.SortOrder)
+            .Select(x => x.WorkshopMod)
+            .Where(x => x is not null && !string.IsNullOrWhiteSpace(x.WorkshopId))
+            .Cast<WorkshopMod>()
+            .DistinctBy(x => x.WorkshopId, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var content = await File.ReadAllTextAsync(configurationPath, cancellationToken);
+        var root = JsonNode.Parse(content)?.AsObject() ?? new JsonObject();
+        var game = root["game"] as JsonObject ?? new JsonObject();
+        if (game.Parent is null)
+        {
+            root["game"] = game;
+        }
+
+        var existingVersions = (game["mods"] as JsonArray)?
+            .OfType<JsonObject>()
+            .Select(x => new
+            {
+                ModId = x["modId"]?.GetValue<string>(),
+                Version = x["version"]?.GetValue<string>()
+            })
+            .Where(x => !string.IsNullOrWhiteSpace(x.ModId) && !string.IsNullOrWhiteSpace(x.Version))
+            .GroupBy(x => x.ModId!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(x => x.Key, x => x.First().Version!, StringComparer.OrdinalIgnoreCase)
+            ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        game["mods"] = new JsonArray(addonMods
+            .Select(mod =>
+            {
+                var item = new JsonObject
+                {
+                    ["modId"] = mod.WorkshopId,
+                    ["name"] = string.IsNullOrWhiteSpace(mod.Title) ? mod.WorkshopId : mod.Title
+                };
+                if (existingVersions.TryGetValue(mod.WorkshopId, out var version))
+                {
+                    item["version"] = version;
+                }
+
+                return item;
+            })
+            .ToArray<JsonNode?>());
+
+        await File.WriteAllTextAsync(
+            configurationPath,
+            root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }),
+            cancellationToken);
     }
 
     private static bool IsSteamGuardRequired(string line) =>

@@ -85,6 +85,7 @@ Recently completed work includes:
 - Arma 3 headless client mod preset entries with `-clientMod` launch argument generation and JSON import/export preservation.
 - Official Arma 3 Launcher-compatible HTML preset export from Arma 3 mod presets.
 - DayZ Stable and DayZ Experimental Workshop preset handling clarified as separate game-branch targets, including branch/app labels, assignment messaging, and regression coverage.
+- Reforger add-on IDs accepted in server/global mod presets, written to `server.json` `game.mods` before server start, with existing version pins preserved and unsupported Steam collection/update paths guarded.
 
 ## Phase 1 Remaining
 
@@ -92,8 +93,8 @@ Recently completed work includes:
 
 ## Phase 2 Remaining
 
-- Reforger addon dependency handling.
-- Reforger scenario/addon preset support.
+- Reforger add-on dependency resolution and metadata/version lookup.
+- Reforger scenario preset support.
 
 ## Phase 3 Remaining
 
@@ -176,7 +177,7 @@ Start Phase 2 next.
 Recommended order:
 
 1. Game-specific mod polish:
-   - Reforger addon/scenario/dependency handling
+   - Reforger add-on dependency resolution and scenario preset support
 
 ### Phase 3 Work
 
@@ -228,4 +229,4 @@ Recommended items:
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Phase 1 is complete and Phase 2 is in progress. Start with Reforger addon/scenario/dependency handling. Treat scheduled updates, backup execution, restart warning delivery, and scheduler edit/delete polish as Phase 5 non-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
+Continue BohemiaServerManager. Phase 1 is complete and Phase 2 is in progress. Continue Reforger-specific mod polish with add-on dependency resolution/metadata lookup and scenario preset support. Treat scheduled updates, backup execution, restart warning delivery, and scheduler edit/delete polish as Phase 5 non-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.

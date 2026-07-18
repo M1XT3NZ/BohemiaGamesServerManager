@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using BohemiaServerManager.Core.Abstractions;
 using BohemiaServerManager.Core.Entities;
 using BohemiaServerManager.Core.Enums;
@@ -159,6 +160,64 @@ public sealed class ServerPipelineTests
             processManager.StartCalled.Should().BeFalse();
             (await db.GameServers.Where(x => x.Id == serverId).Select(x => x.RuntimeState).SingleAsync()).Should().Be(ServerRuntimeState.Stopped);
             (await db.ServerEvents.AnyAsync(x => x.GameServerId == serverId && x.EventType == "StartRejected")).Should().BeTrue();
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task StartAsync_writes_assigned_reforger_addons_to_server_config()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.ArmaReforger, ReleaseBranch.Stable, "Reforger local"), CancellationToken.None);
+            var server = await db.GameServers.Include(x => x.GameDefinition).SingleAsync(x => x.Id == serverId);
+            Directory.CreateDirectory(server.InstallationDirectory);
+            Directory.CreateDirectory(server.ConfigurationDirectory);
+            await File.WriteAllTextAsync(server.ExecutablePath, "");
+
+            var configPath = Path.Combine(server.ConfigurationDirectory, server.ConfigurationFileName);
+            var config = await File.ReadAllTextAsync(configPath);
+            config = config.Replace(
+                "\"mods\": []",
+                """
+                "mods": [
+                    {
+                      "modId": "59673B6FBB95459F",
+                      "name": "Old Name",
+                      "version": "1.0.5"
+                    }
+                  ]
+                """,
+                StringComparison.Ordinal);
+            await File.WriteAllTextAsync(configPath, config);
+
+            var mods = CreateModService(db);
+            await mods.AddAsync(
+                serverId,
+                "59673b6fbb95459f",
+                "BetterTracers",
+                localPath: null,
+                isServerSide: false,
+                isClientSide: true,
+                CancellationToken.None);
+
+            var commands = CreateCommandService(db, new RecordingProcessManager());
+
+            await commands.StartAsync(serverId, "test-user", CancellationToken.None);
+
+            var rootJson = JsonNode.Parse(await File.ReadAllTextAsync(configPath))!.AsObject();
+            var addon = rootJson["game"]!["mods"]!.AsArray().Single()!.AsObject();
+            addon["modId"]!.GetValue<string>().Should().Be("59673B6FBB95459F");
+            addon["name"]!.GetValue<string>().Should().Be("BetterTracers");
+            addon["version"]!.GetValue<string>().Should().Be("1.0.5");
         }
         finally
         {

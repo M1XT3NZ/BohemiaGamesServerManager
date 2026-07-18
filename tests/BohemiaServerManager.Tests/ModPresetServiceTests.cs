@@ -273,6 +273,33 @@ public sealed class ModPresetServiceTests
     }
 
     [Fact]
+    public async Task AddManyAsync_accepts_reforger_addon_ids_and_rejects_collection_import()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var service = new ModPresetService(
+            db,
+            new FixedWorkshopFileMetadataResolver(("59673b6fbb95459f", "BetterTracers")),
+            new FixedWorkshopCollectionResolver("123456"));
+        var presetId = await service.CreateAsync(KnownIds.ArmaReforgerDefinition, "Reforger Addons", CancellationToken.None);
+
+        var added = await service.AddManyAsync(
+            presetId,
+            "https://reforger.armaplatform.com/workshop/59673b6fbb95459f",
+            isServerSide: false,
+            isClientSide: true,
+            CancellationToken.None);
+        var importCollection = () => service.ImportCollectionAsync(presetId, "123456", false, true, CancellationToken.None);
+
+        added.Should().Be(1);
+        var detail = await service.GetAsync(presetId, CancellationToken.None);
+        detail.Entries.Should().ContainSingle(x => x.WorkshopId == "59673B6FBB95459F");
+        await importCollection.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*collection import is not supported for Reforger presets*");
+    }
+
+    [Fact]
     public async Task ServerModService_uses_workshop_metadata_title_when_title_is_empty()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

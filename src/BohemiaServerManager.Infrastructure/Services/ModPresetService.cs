@@ -323,16 +323,22 @@ public sealed class ModPresetService(
         CancellationToken cancellationToken,
         bool isHeadlessClientSide = false)
     {
-        var ids = ExtractWorkshopIds(workshopIds);
-        if (ids.Count == 0)
-        {
-            throw new InvalidOperationException("Enter at least one numeric Workshop ID.");
-        }
-
-        var preset = await dbContext.ModPresets.FirstOrDefaultAsync(x => x.Id == presetId, cancellationToken)
+        var preset = await dbContext.ModPresets
+            .Include(x => x.GameDefinition)
+            .FirstOrDefaultAsync(x => x.Id == presetId, cancellationToken)
             ?? throw new InvalidOperationException("Mod preset was not found.");
 
-        var metadata = await ResolveMetadataAsync(ids, cancellationToken);
+        var ids = ExtractWorkshopIds(workshopIds, preset.GameDefinition?.UsesReforgerAddons == true);
+        if (ids.Count == 0)
+        {
+            throw new InvalidOperationException(preset.GameDefinition?.UsesReforgerAddons == true
+                ? "Enter at least one 16-character Reforger add-on ID."
+                : "Enter at least one numeric Workshop ID.");
+        }
+
+        var metadata = preset.GameDefinition?.UsesReforgerAddons == true
+            ? new Dictionary<string, WorkshopFileMetadata>(StringComparer.Ordinal)
+            : await ResolveMetadataAsync(ids, cancellationToken);
         var added = 0;
         foreach (var id in ids)
         {
@@ -354,14 +360,20 @@ public sealed class ModPresetService(
         CancellationToken cancellationToken,
         bool isHeadlessClientSide = false)
     {
+        var preset = await dbContext.ModPresets
+            .Include(x => x.GameDefinition)
+            .FirstOrDefaultAsync(x => x.Id == presetId, cancellationToken)
+            ?? throw new InvalidOperationException("Mod preset was not found.");
+        if (preset.GameDefinition?.UsesReforgerAddons == true)
+        {
+            throw new InvalidOperationException("Reforger add-ons use 16-character add-on IDs; Steam Workshop collection import is not supported for Reforger presets.");
+        }
+
         var ids = await collectionResolver.ResolveWorkshopIdsAsync(collectionIdOrUrl, cancellationToken);
         if (ids.Count == 0)
         {
             throw new InvalidOperationException("No Workshop items were found in that collection.");
         }
-
-        var preset = await dbContext.ModPresets.FirstOrDefaultAsync(x => x.Id == presetId, cancellationToken)
-            ?? throw new InvalidOperationException("Mod preset was not found.");
 
         var metadata = await ResolveMetadataAsync(ids, cancellationToken);
         var added = 0;
@@ -514,6 +526,14 @@ public sealed class ModPresetService(
         IReadOnlyDictionary<string, WorkshopFileMetadata> metadata,
         CancellationToken cancellationToken)
     {
+        var usesReforgerAddons = preset.GameDefinition?.UsesReforgerAddons
+            ?? await dbContext.GameDefinitions
+                .Where(x => x.Id == preset.GameDefinitionId)
+                .Select(x => x.UsesReforgerAddons)
+                .FirstOrDefaultAsync(cancellationToken);
+
+        workshopId = NormalizeWorkshopId(workshopId, usesReforgerAddons);
+
         var mod = await dbContext.WorkshopMods.FirstOrDefaultAsync(
             x => x.GameDefinitionId == preset.GameDefinitionId && x.WorkshopId == workshopId,
             cancellationToken);
@@ -580,10 +600,15 @@ public sealed class ModPresetService(
     public async Task<int> CheckForUpdatesAsync(Guid presetId, CancellationToken cancellationToken)
     {
         var preset = await dbContext.ModPresets
+            .Include(x => x.GameDefinition)
             .Include(x => x.Entries)
                 .ThenInclude(x => x.WorkshopMod)
             .FirstOrDefaultAsync(x => x.Id == presetId, cancellationToken)
             ?? throw new InvalidOperationException("Mod preset was not found.");
+        if (preset.GameDefinition?.UsesReforgerAddons == true)
+        {
+            return 0;
+        }
 
         return await RefreshMetadataAsync(
             preset.Entries.Select(x => x.WorkshopMod).Where(x => x is not null).Cast<WorkshopMod>().ToArray(),
@@ -726,11 +751,35 @@ public sealed class ModPresetService(
 
     private static string Html(string value) => WebUtility.HtmlEncode(value);
 
-    private static IReadOnlyList<string> ExtractWorkshopIds(string value) =>
-        Regex.Matches(value, @"\d{4,}", RegexOptions.CultureInvariant)
-            .Select(x => x.Value)
+    private static IReadOnlyList<string> ExtractWorkshopIds(string value, bool usesReforgerAddons) =>
+        Regex.Matches(
+                value,
+                usesReforgerAddons ? @"(?<![A-Fa-f0-9])[A-Fa-f0-9]{16}(?![A-Fa-f0-9])" : @"\d{4,}",
+                RegexOptions.CultureInvariant)
+            .Select(x => usesReforgerAddons ? x.Value.ToUpperInvariant() : x.Value)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
+
+    private static string NormalizeWorkshopId(string workshopId, bool usesReforgerAddons)
+    {
+        workshopId = workshopId.Trim();
+        if (usesReforgerAddons)
+        {
+            if (!Regex.IsMatch(workshopId, @"\A[A-Fa-f0-9]{16}\z", RegexOptions.CultureInvariant))
+            {
+                throw new InvalidOperationException("Reforger add-on ID must be a 16-character hexadecimal value.");
+            }
+
+            return workshopId.ToUpperInvariant();
+        }
+
+        if (string.IsNullOrWhiteSpace(workshopId) || !workshopId.All(char.IsDigit))
+        {
+            throw new InvalidOperationException("Workshop ID must contain digits only.");
+        }
+
+        return workshopId;
+    }
 
     private static bool LooksLikeArma3LauncherPreset(string fileName, string content) =>
         fileName.EndsWith(".html", StringComparison.OrdinalIgnoreCase)

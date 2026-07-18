@@ -110,7 +110,10 @@
                                     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.FileDownload" OnClick="ExportArma3LauncherPresetAsync">Export Arma 3</MudButton>
                                 }
                                 <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="DuplicatePresetAsync">Duplicate</MudButton>
-                                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ManageSearch" OnClick="CheckPresetUpdatesAsync">Check Updates</MudButton>
+                                @if (!IsReforgerPreset)
+                                {
+                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ManageSearch" OnClick="CheckPresetUpdatesAsync">Check Updates</MudButton>
+                                }
                                 <MudButton Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => _confirmDelete = true)">Delete</MudButton>
                             </MudStack>
                             <MudGrid>
@@ -126,26 +129,36 @@
 
                     <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                         <MudStack Spacing="3">
-                            <MudText Typo="Typo.h6">Add Mods</MudText>
-                            <MudAlert Severity="Severity.Info" Dense="true">Paste Workshop IDs or Steam Workshop links. Titles are resolved automatically when Steam returns metadata.</MudAlert>
+                            <MudText Typo="Typo.h6">@(IsReforgerPreset ? "Add Reforger Add-ons" : "Add Mods")</MudText>
+                            <MudAlert Severity="Severity.Info" Dense="true">
+                                @(IsReforgerPreset
+                                    ? "Paste 16-character Reforger add-on IDs or Reforger Workshop links. Enabled entries are written to server.json game.mods before server start."
+                                    : "Paste Workshop IDs or Steam Workshop links. Titles are resolved automatically when Steam returns metadata.")
+                            </MudAlert>
                             <MudGrid>
                                 <MudItem xs="12" md="7">
-                                    <MudTextField @bind-Value="_workshopIds" Label="Workshop IDs or links" Lines="4" Variant="Variant.Outlined" />
+                                    <MudTextField @bind-Value="_workshopIds" Label="@(IsReforgerPreset ? "Add-on IDs or links" : "Workshop IDs or links")" Lines="4" Variant="Variant.Outlined" />
                                 </MudItem>
                                 <MudItem xs="12" md="5">
                                     <MudStack Spacing="2">
-                                        <MudCheckBox @bind-Value="_addServerSide" Color="Color.Primary" Label="Server-side mod" />
-                                        <MudCheckBox @bind-Value="_addClientSide" Color="Color.Primary" Label="Client-side mod" />
-                                        <MudCheckBox @bind-Value="_addHeadlessClientSide" Color="Color.Primary" Label="Arma 3 headless client mod" />
-                                        <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.PlaylistAdd" OnClick="AddModsAsync">Add IDs</MudButton>
+                                        @if (!IsReforgerPreset)
+                                        {
+                                            <MudCheckBox @bind-Value="_addServerSide" Color="Color.Primary" Label="Server-side mod" />
+                                            <MudCheckBox @bind-Value="_addClientSide" Color="Color.Primary" Label="Client-side mod" />
+                                            <MudCheckBox @bind-Value="_addHeadlessClientSide" Color="Color.Primary" Label="Arma 3 headless client mod" />
+                                        }
+                                        <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.PlaylistAdd" OnClick="AddModsAsync">@(IsReforgerPreset ? "Add Add-ons" : "Add IDs")</MudButton>
                                     </MudStack>
                                 </MudItem>
-                                <MudItem xs="12" md="7">
-                                    <MudTextField @bind-Value="_collectionIdOrUrl" Label="Collection ID or URL" Variant="Variant.Outlined" />
-                                </MudItem>
-                                <MudItem xs="12" md="5" Class="d-flex align-center">
-                                    <MudButton Color="Color.Secondary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CollectionsBookmark" OnClick="ImportCollectionAsync">Import Collection</MudButton>
-                                </MudItem>
+                                @if (!IsReforgerPreset)
+                                {
+                                    <MudItem xs="12" md="7">
+                                        <MudTextField @bind-Value="_collectionIdOrUrl" Label="Collection ID or URL" Variant="Variant.Outlined" />
+                                    </MudItem>
+                                    <MudItem xs="12" md="5" Class="d-flex align-center">
+                                        <MudButton Color="Color.Secondary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CollectionsBookmark" OnClick="ImportCollectionAsync">Import Collection</MudButton>
+                                    </MudItem>
+                                }
                             </MudGrid>
                         </MudStack>
                     </MudPaper>
@@ -587,6 +600,9 @@
 
     private bool IsArma3Preset =>
         _detail is not null && _gameDefinitions.Any(x => x.Id == _detail.GameDefinitionId && x.Kind == GameKind.Arma3);
+
+    private bool IsReforgerPreset =>
+        _detail is not null && _gameDefinitions.Any(x => x.Id == _detail.GameDefinitionId && x.UsesReforgerAddons);
 
     private static string GetPresetGameLabel(GameDefinition game) =>
         game.Kind is GameKind.DayZ or GameKind.DayZExperimental && game.SteamWorkshopAppId is not null
