@@ -94,14 +94,6 @@ Recently completed work includes:
 - DayZ stable/experimental-specific mod handling polish.
 - Reforger addon dependency handling.
 - Reforger scenario/addon preset support.
-- Restart warning sequences.
-- RCON or game-message warning delivery.
-- Scheduled update pipeline.
-- Backup execution worker.
-- Backup retention execution/enforcement.
-- Restore preview.
-- Selective restore.
-- Backup verification.
 
 ## Phase 3 Remaining
 
@@ -144,6 +136,21 @@ Recently completed work includes:
 - Remote metrics reporting.
 - Centralized multi-host operations.
 
+## Phase 5 Remaining
+
+These items are intentionally tracked as lower-priority follow-up work, not current priorities.
+
+- Scheduled update pipeline.
+- Backup execution worker.
+- Backup retention execution/enforcement.
+- Restore preview.
+- Selective restore.
+- Backup verification.
+- Restart warning sequences.
+- RCON or game-message warning delivery.
+- Scheduler edit action.
+- Scheduler delete confirmation.
+
 ## Cross-Cutting Remaining
 
 - Live PostgreSQL database verification in an environment with PostgreSQL or Docker.
@@ -168,24 +175,7 @@ Start Phase 2 next.
 
 Recommended order:
 
-1. Scheduled update pipeline.
-2. Backup foundation:
-   - manual backup
-   - scheduled backup
-   - backup before update/config changes
-   - compression
-   - retention
-   - verification
-   - restore preview
-   - selective restore
-3. Restart warning flow:
-   - 30, 15, 10, 5, and 1 minute warning presets
-   - per-schedule warning settings
-   - RCON or game-message delivery where available
-4. Better schedule list:
-   - edit action
-   - delete confirmation
-5. Game-specific mod polish:
+1. Game-specific mod polish:
    - Arma 3 headless client presets
    - Official Arma 3 Launcher-compatible preset export
    - DayZ stable/experimental handling
@@ -217,6 +207,15 @@ Recommended order:
 3. Multi-host dashboard.
 4. Remote commands, logs, files, SteamCMD operations, and metrics.
 
+### Phase 5 Work
+
+Track as non-priority follow-up work until explicitly promoted:
+
+1. Scheduled update pipeline.
+2. Backup execution, retention, restore, and verification.
+3. Restart warning flow and RCON/game-message delivery.
+4. Scheduler edit/delete polish.
+
 ### Cross-Cutting Work
 
 Do alongside the active phase when it supports the current work.
@@ -232,4 +231,4 @@ Recommended items:
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Phase 1 is complete and Phase 2 is in progress. Start with the scheduled update pipeline, then implement backup execution/retention/verification, then continue restart warning delivery and game-specific mod polish. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
+Continue BohemiaServerManager. Phase 1 is complete and Phase 2 is in progress. Start with game-specific mod polish: Arma 3 headless client presets, Official Arma 3 Launcher-compatible preset export, DayZ stable/experimental handling, and Reforger addon/scenario/dependency handling. Treat scheduled updates, backup execution, restart warning delivery, and scheduler edit/delete polish as Phase 5 non-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
