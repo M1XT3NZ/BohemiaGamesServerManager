@@ -136,6 +136,22 @@ public static class ApplicationDbContextSchema
                     cancellationToken);
             }
 
+            if (await SqliteTableExistsAsync(dbContext, "GameServers", cancellationToken)
+                && !await SqliteColumnExistsAsync(dbContext, "GameServers", "ModKeySyncMode", cancellationToken))
+            {
+                await dbContext.Database.ExecuteSqlRawAsync(
+                    """ALTER TABLE "GameServers" ADD COLUMN "ModKeySyncMode" INTEGER NOT NULL DEFAULT 1;""",
+                    cancellationToken);
+            }
+
+            if (await SqliteTableExistsAsync(dbContext, "GameServers", cancellationToken)
+                && !await SqliteColumnExistsAsync(dbContext, "GameServers", "CustomKeysDirectory", cancellationToken))
+            {
+                await dbContext.Database.ExecuteSqlRawAsync(
+                    """ALTER TABLE "GameServers" ADD COLUMN "CustomKeysDirectory" TEXT NULL;""",
+                    cancellationToken);
+            }
+
             return;
         }
 
@@ -153,6 +169,19 @@ public static class ApplicationDbContextSchema
                     ) THEN
                         ALTER TABLE "WorkshopMods"
                             ADD COLUMN IF NOT EXISTS "RemoteUpdatedAt" timestamp with time zone NULL;
+                    END IF;
+
+                    IF EXISTS (
+                        SELECT 1
+                        FROM information_schema.tables
+                        WHERE table_schema = current_schema()
+                            AND table_name = 'GameServers'
+                    ) THEN
+                        ALTER TABLE "GameServers"
+                            ADD COLUMN IF NOT EXISTS "ModKeySyncMode" integer NOT NULL DEFAULT 1;
+
+                        ALTER TABLE "GameServers"
+                            ADD COLUMN IF NOT EXISTS "CustomKeysDirectory" text NULL;
                     END IF;
                 END $$;
                 """,

@@ -25,6 +25,8 @@ public sealed class GameServer : BaseEntity
     public string? ProcessPriority { get; set; }
     public bool AutoRestart { get; set; }
     public bool AutoUpdate { get; set; }
+    public ModKeySyncMode ModKeySyncMode { get; set; } = ModKeySyncMode.Copy;
+    public string? CustomKeysDirectory { get; set; }
     public string StartupParameters { get; set; } = "";
     public string EnvironmentVariablesJson { get; set; } = "{}";
     public ServerRuntimeState RuntimeState { get; set; } = ServerRuntimeState.Stopped;

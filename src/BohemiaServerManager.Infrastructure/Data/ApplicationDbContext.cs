@@ -37,6 +37,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
         base.OnModelCreating(builder);
 
         builder.Entity<GameDefinition>().HasIndex(x => new { x.Kind, x.Branch }).IsUnique();
+        builder.Entity<GameServer>().Property(x => x.ModKeySyncMode).HasDefaultValue(ModKeySyncMode.Copy);
         builder.Entity<GameServer>().HasIndex(x => new { x.ManagedHostId, x.Port });
         builder.Entity<GameServer>().HasIndex(x => new { x.ManagedHostId, x.QueryPort });
         builder.Entity<GameServer>().HasIndex(x => new { x.ManagedHostId, x.RconPort });

@@ -79,6 +79,7 @@ Recently completed work includes:
 - Arma 3 configuration form support for multiple managed missions with add, remove, reorder, difficulty selection, and structured mission parameters.
 - Arma 3 mission form saves preserve custom/unmanaged child classes inside `class Missions` when they do not contain a mission template.
 - Create-server port allocation now skips ports already assigned to managed servers and ports currently bound by local TCP/UDP listeners.
+- Mod key synchronization modes for copy, symbolic links, Windows directory junctions, and direct/custom keys folder references.
 
 ## Phase 1 Remaining
 
@@ -86,11 +87,6 @@ Recently completed work includes:
 
 ## Phase 2 Remaining
 
-- More complete key synchronization options:
-  - copy
-  - symbolic link
-  - Windows directory junction
-  - direct folder reference
 - Arma 3 headless client mod presets.
 - Official Arma 3 Launcher-compatible preset export.
 - DayZ stable/experimental-specific mod handling polish.
@@ -171,24 +167,18 @@ Start Phase 2 next.
 
 Recommended order:
 
-1. Complete key synchronization options.
-2. Game-specific mod polish:
-   - Arma 3 headless client presets
-   - Official Arma 3 Launcher-compatible preset export
-   - DayZ stable/experimental handling
-   - Reforger addon/scenario/dependency handling
-3. Scheduler execution worker:
+1. Scheduler execution worker:
    - hosted worker
    - time-zone-aware schedule evaluation
    - persisted execution records
    - missed-run handling after manager restart
    - operation locks to prevent collisions
-4. Restart warning flow:
+2. Restart warning flow:
    - 30, 15, 10, 5, and 1 minute warning presets
    - per-schedule warning settings
    - RCON or game-message delivery where available
-5. Scheduled update pipeline.
-6. Backup foundation:
+3. Scheduled update pipeline.
+4. Backup foundation:
    - manual backup
    - scheduled backup
    - backup before update/config changes
@@ -197,11 +187,16 @@ Recommended order:
    - verification
    - restore preview
    - selective restore
-7. Better schedule list:
+5. Better schedule list:
    - next run time
    - last run result
    - edit action
    - delete confirmation
+6. Game-specific mod polish:
+   - Arma 3 headless client presets
+   - Official Arma 3 Launcher-compatible preset export
+   - DayZ stable/experimental handling
+   - Reforger addon/scenario/dependency handling
 
 ### Phase 3 Work
 
@@ -244,4 +239,4 @@ Recommended items:
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Phase 1 is complete and Phase 2 is in progress. Start with complete key synchronization options, then implement the scheduler execution worker, then wire scheduled updates/backups through that worker. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
+Continue BohemiaServerManager. Phase 1 is complete and Phase 2 is in progress. Start with the scheduler execution worker, then wire scheduled updates/backups through that worker, then continue game-specific mod polish. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.

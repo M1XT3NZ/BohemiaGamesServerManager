@@ -39,6 +39,8 @@ public sealed record ServerSettingsUpdateRequest(
     string? ProcessPriority,
     bool AutoRestart,
     bool AutoUpdate,
+    ModKeySyncMode ModKeySyncMode,
+    string? CustomKeysDirectory,
     string StartupParameters,
     bool CreateMissingDirectories);
 

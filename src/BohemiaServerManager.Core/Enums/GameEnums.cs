@@ -89,6 +89,14 @@ public enum ProfileKind
     Logging = 9
 }
 
+public enum ModKeySyncMode
+{
+    Copy = 1,
+    SymbolicLink = 2,
+    WindowsDirectoryJunction = 3,
+    DirectFolderReference = 4
+}
+
 public enum NotificationProviderKind
 {
     DiscordWebhook = 1,

@@ -119,4 +119,45 @@ public sealed class ApplicationDbContextTests
 
         columnCount.Should().Be(1);
     }
+
+    [Fact]
+    public async Task InitializeSchemaAsync_adds_missing_server_key_sync_columns_to_legacy_sqlite_schema()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                CREATE TABLE "GameServers" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_GameServers" PRIMARY KEY,
+                    "CreatedAt" TEXT NOT NULL,
+                    "UpdatedAt" TEXT NOT NULL,
+                    "ManagedHostId" TEXT NOT NULL,
+                    "GameDefinitionId" TEXT NOT NULL,
+                    "Name" TEXT NOT NULL
+                );
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        await using var db = new ApplicationDbContext(options);
+
+        await db.InitializeSchemaAsync(CancellationToken.None);
+
+        await using var modeCommand = connection.CreateCommand();
+        modeCommand.CommandText = "SELECT COUNT(*) FROM pragma_table_info('GameServers') WHERE name = 'ModKeySyncMode'";
+        var modeColumnCount = Convert.ToInt32(await modeCommand.ExecuteScalarAsync());
+
+        await using var pathCommand = connection.CreateCommand();
+        pathCommand.CommandText = "SELECT COUNT(*) FROM pragma_table_info('GameServers') WHERE name = 'CustomKeysDirectory'";
+        var pathColumnCount = Convert.ToInt32(await pathCommand.ExecuteScalarAsync());
+
+        modeColumnCount.Should().Be(1);
+        pathColumnCount.Should().Be(1);
+    }
 }

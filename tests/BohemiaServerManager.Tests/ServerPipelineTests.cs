@@ -1067,6 +1067,8 @@ public sealed class ServerPipelineTests
                 "High",
                 AutoRestart: false,
                 AutoUpdate: true,
+                ModKeySyncMode.SymbolicLink,
+                Path.Combine(newRoot, "custom-keys"),
                 "-custom",
                 CreateMissingDirectories: true), "test-user", CancellationToken.None);
 
@@ -1078,6 +1080,8 @@ public sealed class ServerPipelineTests
             server.Port.Should().Be(2502);
             server.MaxPlayers.Should().Be(60);
             server.AutoRestart.Should().BeFalse();
+            server.ModKeySyncMode.Should().Be(ModKeySyncMode.SymbolicLink);
+            server.CustomKeysDirectory.Should().Be(Path.GetFullPath(Path.Combine(newRoot, "custom-keys")));
             server.StartupParameters.Should().Be("-custom");
             Directory.Exists(server.ConfigurationDirectory).Should().BeTrue();
             File.Exists(Path.Combine(server.ConfigurationDirectory, server.ConfigurationFileName)).Should().BeTrue();
@@ -1188,6 +1192,8 @@ public sealed class ServerPipelineTests
                 null,
                 second.AutoRestart,
                 second.AutoUpdate,
+                second.ModKeySyncMode,
+                second.CustomKeysDirectory,
                 second.StartupParameters,
                 CreateMissingDirectories: false), "test-user", CancellationToken.None);
 
@@ -1538,6 +1544,79 @@ public sealed class ServerPipelineTests
             copied.Should().Be(1);
             File.Exists(Path.Combine(server.InstallationDirectory, "keys", "test.bikey")).Should().BeTrue();
             (await db.ServerEvents.AnyAsync(x => x.GameServerId == serverId && x.EventType == "ModKeysSynced")).Should().BeTrue();
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task ServerModService_syncs_keys_into_custom_keys_folder()
+    {
+        var root = CreateTempRoot();
+        var modPath = Path.Combine(root, "mods", "@custom");
+        var customKeysPath = Path.Combine(root, "shared-keys");
+        Directory.CreateDirectory(Path.Combine(modPath, "keys"));
+        await File.WriteAllTextAsync(Path.Combine(modPath, "keys", "custom.bikey"), "key-data");
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var server = await db.GameServers.SingleAsync(x => x.Id == serverId);
+            server.CustomKeysDirectory = customKeysPath;
+            server.ModKeySyncMode = ModKeySyncMode.Copy;
+            await db.SaveChangesAsync();
+            var service = CreateModService(db);
+
+            await service.AddAsync(serverId, "456", "Key Mod", modPath, isServerSide: false, isClientSide: true, CancellationToken.None);
+
+            var copied = await service.SyncKeysAsync(serverId, CancellationToken.None);
+
+            copied.Should().Be(1);
+            File.Exists(Path.Combine(customKeysPath, "custom.bikey")).Should().BeTrue();
+            File.Exists(Path.Combine(server.InstallationDirectory, "keys", "custom.bikey")).Should().BeFalse();
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task ServerModService_direct_folder_reference_counts_existing_keys_without_copying()
+    {
+        var root = CreateTempRoot();
+        var modPath = Path.Combine(root, "mods", "@direct");
+        var directKeysPath = Path.Combine(root, "direct-keys");
+        Directory.CreateDirectory(Path.Combine(modPath, "keys"));
+        Directory.CreateDirectory(directKeysPath);
+        await File.WriteAllTextAsync(Path.Combine(modPath, "keys", "mod.bikey"), "mod-key-data");
+        await File.WriteAllTextAsync(Path.Combine(directKeysPath, "direct.bikey"), "direct-key-data");
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.DayZ, ReleaseBranch.Stable, "DayZ local"), CancellationToken.None);
+            var server = await db.GameServers.SingleAsync(x => x.Id == serverId);
+            server.CustomKeysDirectory = directKeysPath;
+            server.ModKeySyncMode = ModKeySyncMode.DirectFolderReference;
+            await db.SaveChangesAsync();
+            var service = CreateModService(db);
+
+            await service.AddAsync(serverId, "456", "Key Mod", modPath, isServerSide: false, isClientSide: true, CancellationToken.None);
+
+            var referenced = await service.SyncKeysAsync(serverId, CancellationToken.None);
+
+            referenced.Should().Be(1);
+            File.Exists(Path.Combine(directKeysPath, "direct.bikey")).Should().BeTrue();
+            File.Exists(Path.Combine(directKeysPath, "mod.bikey")).Should().BeFalse();
+            File.Exists(Path.Combine(server.InstallationDirectory, "keys", "mod.bikey")).Should().BeFalse();
         }
         finally
         {

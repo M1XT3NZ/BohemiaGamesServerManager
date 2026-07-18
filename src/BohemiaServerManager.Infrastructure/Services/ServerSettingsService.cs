@@ -41,6 +41,9 @@ public sealed class ServerSettingsService(
         var steamCmdDirectory = Path.GetFullPath(request.SteamCmdDirectory);
         var profileDirectory = Path.GetFullPath(request.ProfileDirectory);
         var configurationDirectory = Path.GetFullPath(request.ConfigurationDirectory);
+        var customKeysDirectory = string.IsNullOrWhiteSpace(request.CustomKeysDirectory)
+            ? null
+            : Path.GetFullPath(request.CustomKeysDirectory);
         var oldConfigurationPath = Path.Combine(server.ConfigurationDirectory, server.ConfigurationFileName);
         var newConfigurationPath = Path.Combine(configurationDirectory, server.ConfigurationFileName);
 
@@ -48,6 +51,10 @@ public sealed class ServerSettingsService(
         EnsureDirectory(steamCmdDirectory, request.CreateMissingDirectories, "SteamCMD directory");
         EnsureDirectory(profileDirectory, request.CreateMissingDirectories, "Profile directory");
         EnsureDirectory(configurationDirectory, request.CreateMissingDirectories, "Configuration directory");
+        if (customKeysDirectory is not null)
+        {
+            EnsureDirectory(customKeysDirectory, request.CreateMissingDirectories, "Custom keys directory");
+        }
 
         if (!string.Equals(oldConfigurationPath, newConfigurationPath, StringComparison.OrdinalIgnoreCase)
             && File.Exists(oldConfigurationPath)
@@ -72,6 +79,8 @@ public sealed class ServerSettingsService(
         server.ProcessPriority = request.ProcessPriority;
         server.AutoRestart = request.AutoRestart;
         server.AutoUpdate = request.AutoUpdate;
+        server.ModKeySyncMode = request.ModKeySyncMode;
+        server.CustomKeysDirectory = customKeysDirectory;
         server.StartupParameters = request.StartupParameters;
 
         var installation = await dbContext.ServerInstallations.FirstOrDefaultAsync(x => x.GameServerId == server.Id, cancellationToken);

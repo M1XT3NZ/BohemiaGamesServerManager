@@ -15,7 +15,7 @@ namespace BohemiaServerManager.Infrastructure.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.9");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.10");
 
             modelBuilder.Entity("BohemiaServerManager.Core.Entities.ApplicationSetting", b =>
                 {
@@ -349,6 +349,9 @@ namespace BohemiaServerManager.Infrastructure.Data.Migrations
                     b.Property<int>("CurrentPlayers")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("CustomKeysDirectory")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("EnvironmentVariablesJson")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -383,6 +386,10 @@ namespace BohemiaServerManager.Infrastructure.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<int>("MaxPlayers")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ModKeySyncMode")
+                        .HasDefaultValue(1)
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Name")

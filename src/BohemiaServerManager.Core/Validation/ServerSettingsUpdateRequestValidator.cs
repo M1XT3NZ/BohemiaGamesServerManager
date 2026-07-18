@@ -17,6 +17,10 @@ public sealed class ServerSettingsUpdateRequestValidator : AbstractValidator<Ser
         RuleFor(x => x.QueryPort).InclusiveBetween(1024, 65535).NotEqual(x => x.Port);
         RuleFor(x => x.RconPort).InclusiveBetween(1024, 65535).NotEqual(x => x.Port).NotEqual(x => x.QueryPort);
         RuleFor(x => x.MaxPlayers).InclusiveBetween(1, 256);
+        RuleFor(x => x.ModKeySyncMode).IsInEnum();
+        RuleFor(x => x.CustomKeysDirectory)
+            .Must(path => string.IsNullOrWhiteSpace(path) || BeRootedPath(path))
+            .WithMessage("Custom keys directory must be an absolute path.");
     }
 
     private static bool BeRootedPath(string path) =>
