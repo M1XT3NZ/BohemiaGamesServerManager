@@ -80,6 +80,7 @@ public static class DependencyInjection
         services.AddSingleton<ISteamCmdService, SteamCmdService>();
         services.AddHttpClient<IWorkshopCollectionResolver, WorkshopCollectionResolver>();
         services.AddHttpClient<IWorkshopFileMetadataResolver, SteamWorkshopFileMetadataResolver>();
+        services.AddHttpClient<IReforgerWorkshopResolver, ReforgerWorkshopResolver>();
         services.AddHostedService<OperationRecoveryHostedService>();
         services.AddHostedService<SchedulerHostedService>();
         services.AddHostedService<ServerMonitoringService>();

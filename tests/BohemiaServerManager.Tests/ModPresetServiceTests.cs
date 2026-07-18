@@ -280,8 +280,9 @@ public sealed class ModPresetServiceTests
         await using var db = await CreateDbAsync(connection);
         var service = new ModPresetService(
             db,
-            new FixedWorkshopFileMetadataResolver(("59673b6fbb95459f", "BetterTracers")),
-            new FixedWorkshopCollectionResolver("123456"));
+            new FixedWorkshopFileMetadataResolver(Array.Empty<(string Id, string Title)>()),
+            new FixedWorkshopCollectionResolver("123456"),
+            new FixedReforgerWorkshopResolver());
         var presetId = await service.CreateAsync(KnownIds.ArmaReforgerDefinition, "Reforger Addons", CancellationToken.None);
 
         var added = await service.AddManyAsync(
@@ -292,9 +293,12 @@ public sealed class ModPresetServiceTests
             CancellationToken.None);
         var importCollection = () => service.ImportCollectionAsync(presetId, "123456", false, true, CancellationToken.None);
 
-        added.Should().Be(1);
+        added.Should().Be(2);
         var detail = await service.GetAsync(presetId, CancellationToken.None);
-        detail.Entries.Should().ContainSingle(x => x.WorkshopId == "59673B6FBB95459F");
+        detail.Entries.Select(x => x.WorkshopId).Should().Equal("1111111111111111", "59673B6FBB95459F");
+        var rootMod = await db.WorkshopMods.SingleAsync(x => x.WorkshopId == "59673B6FBB95459F");
+        rootMod.Title.Should().Be("BetterTracers");
+        rootMod.RemoteVersion.Should().Be("3.0.4");
         await importCollection.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*collection import is not supported for Reforger presets*");
     }
@@ -400,6 +404,42 @@ public sealed class ModPresetServiceTests
     {
         public Task<IReadOnlyList<string>> ResolveWorkshopIdsAsync(string collectionIdOrUrl, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<string>>(ids);
+    }
+
+    private sealed class FixedReforgerWorkshopResolver : IReforgerWorkshopResolver
+    {
+        public Task<IReadOnlyList<ReforgerWorkshopAssetModel>> ResolveWithDependenciesAsync(
+            IEnumerable<string> addonIds,
+            CancellationToken cancellationToken)
+        {
+            var assets = new List<ReforgerWorkshopAssetModel>();
+            foreach (var id in addonIds.Select(x => x.ToUpperInvariant()))
+            {
+                assets.Add(new ReforgerWorkshopAssetModel(
+                    "1111111111111111",
+                    "Dependency Addon",
+                    "1.0.0",
+                    100,
+                    DateTimeOffset.UtcNow,
+                    [],
+                    []));
+                assets.Add(new ReforgerWorkshopAssetModel(
+                    id,
+                    "BetterTracers",
+                    "3.0.4",
+                    200,
+                    DateTimeOffset.UtcNow,
+                    ["1111111111111111"],
+                    []));
+            }
+
+            return Task.FromResult<IReadOnlyList<ReforgerWorkshopAssetModel>>(assets.DistinctBy(x => x.AddonId).ToArray());
+        }
+
+        public Task<IReadOnlyList<ReforgerScenarioPresetModel>> ResolveScenariosAsync(
+            string addonId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ReforgerScenarioPresetModel>>([]);
     }
 
     private sealed class FixedSteamCredentialStore : ISteamCredentialStore

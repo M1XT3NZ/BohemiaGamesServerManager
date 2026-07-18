@@ -10,6 +10,7 @@ public sealed class WorkshopMod : BaseEntity
     public long InstalledSizeBytes { get; set; }
     public DateTimeOffset? LastUpdatedAt { get; set; }
     public DateTimeOffset? RemoteUpdatedAt { get; set; }
+    public string? RemoteVersion { get; set; }
     public bool IsServerSide { get; set; }
     public bool IsClientSide { get; set; } = true;
 }

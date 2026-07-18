@@ -86,6 +86,9 @@ Recently completed work includes:
 - Official Arma 3 Launcher-compatible HTML preset export from Arma 3 mod presets.
 - DayZ Stable and DayZ Experimental Workshop preset handling clarified as separate game-branch targets, including branch/app labels, assignment messaging, and regression coverage.
 - Reforger add-on IDs accepted in server/global mod presets, written to `server.json` `game.mods` before server start, with existing version pins preserved and unsupported Steam collection/update paths guarded.
+- Reforger Workshop metadata resolver using the official Reforger Workshop page payload for add-on names, versions, file sizes, dependency expansion, and scenario presets.
+- Reforger add-on dependency expansion for server and global presets with dependency-first `server.json` output and stored remote version pins.
+- Reforger scenario preset selector in the configuration form based on enabled Reforger add-ons.
 
 ## Phase 1 Remaining
 
@@ -93,8 +96,7 @@ Recently completed work includes:
 
 ## Phase 2 Remaining
 
-- Reforger add-on dependency resolution and metadata/version lookup.
-- Reforger scenario preset support.
+- No remaining Phase 2 items currently tracked.
 
 ## Phase 3 Remaining
 
@@ -172,12 +174,11 @@ Work should continue phase by phase. Phase 1 is complete enough to start Phase 2
 
 ### Phase 2 Work
 
-Start Phase 2 next.
+Phase 2 is complete enough to start Phase 3.
 
 Recommended order:
 
-1. Game-specific mod polish:
-   - Reforger add-on dependency resolution and scenario preset support
+1. Move to Phase 3 configuration editor and import workflow polish.
 
 ### Phase 3 Work
 
@@ -229,4 +230,4 @@ Recommended items:
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Phase 1 is complete and Phase 2 is in progress. Continue Reforger-specific mod polish with add-on dependency resolution/metadata lookup and scenario preset support. Treat scheduled updates, backup execution, restart warning delivery, and scheduler edit/delete polish as Phase 5 non-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
+Continue BohemiaServerManager. Phase 1 and Phase 2 are complete enough to start Phase 3. Start with the remaining strongly typed configuration editor gaps, then raw editor integration with Monaco or CodeMirror. Treat scheduled updates, backup execution, restart warning delivery, and scheduler edit/delete polish as Phase 5 non-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.

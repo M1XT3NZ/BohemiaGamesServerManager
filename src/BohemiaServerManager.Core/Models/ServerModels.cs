@@ -365,7 +365,25 @@ public sealed record WorkshopFileMetadata(
     string WorkshopId,
     string Title,
     long? FileSizeBytes,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+    string? Version = null);
+
+public sealed record ReforgerWorkshopAssetModel(
+    string AddonId,
+    string Name,
+    string? Version,
+    long? FileSizeBytes,
+    DateTimeOffset? UpdatedAt,
+    IReadOnlyList<string> DependencyIds,
+    IReadOnlyList<ReforgerScenarioPresetModel> Scenarios);
+
+public sealed record ReforgerScenarioPresetModel(
+    string AddonId,
+    string AddonName,
+    string ScenarioId,
+    string Name,
+    string? GameMode,
+    int? PlayerCount);
 
 public sealed record ModPresetSummaryModel(
     Guid Id,

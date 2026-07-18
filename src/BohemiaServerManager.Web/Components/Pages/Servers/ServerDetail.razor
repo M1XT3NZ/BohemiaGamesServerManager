@@ -416,7 +416,26 @@ else
                                         <MudItem xs="12" md="6"><MudNumericField @bind-Value="_reforgerConfiguration.MaxPlayers" Label="Maximum players" Min="1" Max="128" Variant="Variant.Outlined" /></MudItem>
                                         <MudItem xs="12" md="6"><MudTextField @bind-Value="_reforgerConfiguration.Password" Label="Server password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
                                         <MudItem xs="12" md="6"><MudTextField @bind-Value="_reforgerConfiguration.AdminPassword" Label="Admin/RCON password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
-                                        <MudItem xs="12" md="8"><MudTextField @bind-Value="_reforgerConfiguration.ScenarioId" Label="Scenario ID" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="8">
+                                            @if (_reforgerScenarioPresets.Count > 0)
+                                            {
+                                                <MudSelect T="string" @bind-Value="_reforgerConfiguration.ScenarioId" Label="Scenario preset" HelperText="Loaded from enabled Reforger add-ons in the Mods tab." Variant="Variant.Outlined">
+                                                    @if (!string.IsNullOrWhiteSpace(_reforgerConfiguration.ScenarioId)
+                                                        && !_reforgerScenarioPresets.Any(x => string.Equals(x.ScenarioId, _reforgerConfiguration.ScenarioId, StringComparison.OrdinalIgnoreCase)))
+                                                    {
+                                                        <MudSelectItem T="string" Value="@_reforgerConfiguration.ScenarioId">Current: @_reforgerConfiguration.ScenarioId</MudSelectItem>
+                                                    }
+                                                    @foreach (var scenario in _reforgerScenarioPresets)
+                                                    {
+                                                        <MudSelectItem T="string" Value="@scenario.ScenarioId">@GetReforgerScenarioLabel(scenario)</MudSelectItem>
+                                                    }
+                                                </MudSelect>
+                                            }
+                                            else
+                                            {
+                                                <MudTextField @bind-Value="_reforgerConfiguration.ScenarioId" Label="Scenario ID" HelperText="Assign Reforger add-ons in the Mods tab to load scenario presets." Variant="Variant.Outlined" />
+                                            }
+                                        </MudItem>
                                         <MudItem xs="12" md="4"><MudSwitch @bind-Value="_reforgerConfiguration.Visible" Color="Color.Primary" Label="Publicly visible" /></MudItem>
                                         <MudItem xs="12" md="6"><MudTextField @bind-Value="_reforgerConfiguration.BindAddress" Label="Bind address" Variant="Variant.Outlined" /></MudItem>
                                         <MudItem xs="12" md="6"><MudNumericField @bind-Value="_reforgerConfiguration.BindPort" Label="Bind port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
@@ -988,6 +1007,7 @@ else
     private string? _configurationStatus;
     private List<TaskExecution> _taskExecutions = [];
     private List<ServerEvent> _events = [];
+    private List<ReforgerScenarioPresetModel> _reforgerScenarioPresets = [];
     private TaskExecution? _latestUpdate;
     private TaskExecution? _latestOperation;
     private bool _confirmDelete;
@@ -1481,6 +1501,7 @@ else
             if (form.Reforger is not null)
             {
                 _reforgerConfiguration = ReforgerConfigurationEditModel.From(form.Reforger);
+                _reforgerScenarioPresets = (await ConfigurationService.GetReforgerScenarioPresetsAsync(Id, CancellationToken.None)).ToList();
             }
             _configurationRevisions = (await ConfigurationService.GetRevisionsAsync(Id, CancellationToken.None)).ToList();
         }
@@ -2083,6 +2104,12 @@ else
         }
 
         return item.IsDuplicateInCollection ? "Duplicate" : "New";
+    }
+
+    private static string GetReforgerScenarioLabel(ReforgerScenarioPresetModel scenario)
+    {
+        var playerCount = scenario.PlayerCount is null ? "" : $" ({scenario.PlayerCount} players)";
+        return $"{scenario.AddonName} - {scenario.Name}{playerCount}";
     }
 
     private static string FormatBytes(long bytes) => bytes <= 0 ? "-" : $"{bytes / 1024d / 1024d:0} MB";

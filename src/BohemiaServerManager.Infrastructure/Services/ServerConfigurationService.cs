@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using BohemiaServerManager.Core.Abstractions;
 using BohemiaServerManager.Core.Entities;
 using BohemiaServerManager.Core.Enums;
 using BohemiaServerManager.Core.Models;
@@ -9,7 +10,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BohemiaServerManager.Infrastructure.Services;
 
-public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
+public sealed class ServerConfigurationService(
+    ApplicationDbContext dbContext,
+    IReforgerWorkshopResolver? reforgerWorkshopResolver = null)
 {
     public async Task<string> ReadAsync(Guid serverId, CancellationToken cancellationToken)
     {
@@ -93,6 +96,51 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
             GameKind.DayZExperimental => new GameConfigurationFormModel(GameKind.DayZExperimental, null, ReadDayZ(content, server), null),
             _ => new GameConfigurationFormModel(GameKind.Arma3, ReadArma3(content, server), null, null)
         };
+    }
+
+    public async Task<IReadOnlyList<ReforgerScenarioPresetModel>> GetReforgerScenarioPresetsAsync(
+        Guid serverId,
+        CancellationToken cancellationToken)
+    {
+        var server = await dbContext.GameServers
+            .Include(x => x.GameDefinition)
+            .Include(x => x.ModAssignments)
+                .ThenInclude(x => x.ModPreset)
+                    .ThenInclude(x => x!.Entries)
+                        .ThenInclude(x => x.WorkshopMod)
+            .FirstOrDefaultAsync(x => x.Id == serverId, cancellationToken)
+            ?? throw new InvalidOperationException("Server was not found.");
+        if (server.GameDefinition?.UsesReforgerAddons != true)
+        {
+            return [];
+        }
+
+        if (reforgerWorkshopResolver is null)
+        {
+            throw new InvalidOperationException("Reforger Workshop metadata resolver is not configured.");
+        }
+
+        var addonIds = server.ModAssignments
+            .SelectMany(x => x.ModPreset?.Entries ?? [])
+            .Where(x => x.IsEnabled)
+            .OrderBy(x => x.SortOrder)
+            .Select(x => x.WorkshopMod?.WorkshopId)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Cast<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var scenarios = new List<ReforgerScenarioPresetModel>();
+        foreach (var addonId in addonIds)
+        {
+            scenarios.AddRange(await reforgerWorkshopResolver.ResolveScenariosAsync(addonId, cancellationToken));
+        }
+
+        return scenarios
+            .DistinctBy(x => x.ScenarioId, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(x => x.AddonName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     public async Task<ConfigurationValidationResult> SaveGameFormAsync(

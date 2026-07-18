@@ -712,7 +712,11 @@ public sealed class ServerCommandService(
                     ["modId"] = mod.WorkshopId,
                     ["name"] = string.IsNullOrWhiteSpace(mod.Title) ? mod.WorkshopId : mod.Title
                 };
-                if (existingVersions.TryGetValue(mod.WorkshopId, out var version))
+                if (!string.IsNullOrWhiteSpace(mod.RemoteVersion))
+                {
+                    item["version"] = mod.RemoteVersion;
+                }
+                else if (existingVersions.TryGetValue(mod.WorkshopId, out var version))
                 {
                     item["version"] = version;
                 }

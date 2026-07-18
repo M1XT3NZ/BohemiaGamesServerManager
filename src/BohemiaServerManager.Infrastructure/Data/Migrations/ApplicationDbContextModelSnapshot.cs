@@ -1119,6 +1119,9 @@ namespace BohemiaServerManager.Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset?>("RemoteUpdatedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("RemoteVersion")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasColumnType("TEXT");

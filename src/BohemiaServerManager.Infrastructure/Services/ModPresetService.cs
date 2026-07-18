@@ -15,7 +15,8 @@ namespace BohemiaServerManager.Infrastructure.Services;
 public sealed class ModPresetService(
     ApplicationDbContext dbContext,
     IWorkshopFileMetadataResolver metadataResolver,
-    IWorkshopCollectionResolver collectionResolver)
+    IWorkshopCollectionResolver collectionResolver,
+    IReforgerWorkshopResolver? reforgerWorkshopResolver = null)
 {
     private const string ExportFormat = "BohemiaServerManager.ModPreset";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -336,11 +337,9 @@ public sealed class ModPresetService(
                 : "Enter at least one numeric Workshop ID.");
         }
 
-        var metadata = preset.GameDefinition?.UsesReforgerAddons == true
-            ? new Dictionary<string, WorkshopFileMetadata>(StringComparer.Ordinal)
-            : await ResolveMetadataAsync(ids, cancellationToken);
+        var metadata = await ResolveMetadataForPresetAsync(preset, ids, cancellationToken);
         var added = 0;
-        foreach (var id in ids)
+        foreach (var id in metadata.Count > 0 ? metadata.Keys : ids)
         {
             if (await AddWorkshopIdAsync(preset, id, isServerSide, isClientSide, isHeadlessClientSide, metadata, cancellationToken))
             {
@@ -548,6 +547,7 @@ public sealed class ModPresetService(
                 Title = resolvedTitle,
                 InstalledSizeBytes = metadata.TryGetValue(workshopId, out var createdItem) ? createdItem.FileSizeBytes ?? 0 : 0,
                 RemoteUpdatedAt = metadata.TryGetValue(workshopId, out var createdRemoteItem) ? createdRemoteItem.UpdatedAt : null,
+                RemoteVersion = metadata.TryGetValue(workshopId, out var createdVersionItem) ? createdVersionItem.Version : null,
                 IsServerSide = isServerSide,
                 IsClientSide = isClientSide
             };
@@ -566,6 +566,7 @@ public sealed class ModPresetService(
             {
                 mod.InstalledSizeBytes = item.FileSizeBytes ?? mod.InstalledSizeBytes;
                 mod.RemoteUpdatedAt = item.UpdatedAt ?? mod.RemoteUpdatedAt;
+                mod.RemoteVersion = item.Version ?? mod.RemoteVersion;
             }
 
             mod.IsServerSide = isServerSide;
@@ -607,7 +608,18 @@ public sealed class ModPresetService(
             ?? throw new InvalidOperationException("Mod preset was not found.");
         if (preset.GameDefinition?.UsesReforgerAddons == true)
         {
-            return 0;
+            var metadata = await ResolveReforgerMetadataAsync(
+                preset.Entries
+                    .Select(x => x.WorkshopMod?.WorkshopId)
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Cast<string>()
+                    .ToArray(),
+                cancellationToken);
+            var changed = ApplyMetadata(
+                preset.Entries.Select(x => x.WorkshopMod).Where(x => x is not null).Cast<WorkshopMod>().ToArray(),
+                metadata);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return changed;
         }
 
         return await RefreshMetadataAsync(
@@ -627,6 +639,30 @@ public sealed class ModPresetService(
         {
             return new Dictionary<string, WorkshopFileMetadata>(StringComparer.Ordinal);
         }
+    }
+
+    private async Task<IReadOnlyDictionary<string, WorkshopFileMetadata>> ResolveMetadataForPresetAsync(
+        ModPreset preset,
+        IReadOnlyList<string> workshopIds,
+        CancellationToken cancellationToken) =>
+        preset.GameDefinition?.UsesReforgerAddons == true
+            ? await ResolveReforgerMetadataAsync(workshopIds, cancellationToken)
+            : await ResolveMetadataAsync(workshopIds, cancellationToken);
+
+    private async Task<IReadOnlyDictionary<string, WorkshopFileMetadata>> ResolveReforgerMetadataAsync(
+        IReadOnlyList<string> addonIds,
+        CancellationToken cancellationToken)
+    {
+        if (reforgerWorkshopResolver is null)
+        {
+            throw new InvalidOperationException("Reforger Workshop metadata resolver is not configured.");
+        }
+
+        var assets = await reforgerWorkshopResolver.ResolveWithDependenciesAsync(addonIds, cancellationToken);
+        return assets.ToDictionary(
+            x => x.AddonId,
+            x => new WorkshopFileMetadata(x.AddonId, x.Name, x.FileSizeBytes, x.UpdatedAt, x.Version),
+            StringComparer.Ordinal);
     }
 
     private static ServerModEntryModel ToModel(ModPresetEntry entry)
@@ -666,6 +702,15 @@ public sealed class ModPresetService(
         }
 
         var metadata = await ResolveMetadataAsync(ids, cancellationToken);
+        var changed = ApplyMetadata(mods, metadata);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return changed;
+    }
+
+    private static int ApplyMetadata(
+        IReadOnlyList<WorkshopMod> mods,
+        IReadOnlyDictionary<string, WorkshopFileMetadata> metadata)
+    {
         var changed = 0;
         foreach (var mod in mods)
         {
@@ -674,7 +719,7 @@ public sealed class ModPresetService(
                 continue;
             }
 
-            var before = (mod.Title, mod.InstalledSizeBytes, mod.RemoteUpdatedAt);
+            var before = (mod.Title, mod.InstalledSizeBytes, mod.RemoteUpdatedAt, mod.RemoteVersion);
             if (string.IsNullOrWhiteSpace(mod.Title)
                 || string.Equals(mod.Title, mod.WorkshopId, StringComparison.Ordinal)
                 || string.Equals(mod.Title, $"Workshop {mod.WorkshopId}", StringComparison.Ordinal))
@@ -684,13 +729,13 @@ public sealed class ModPresetService(
 
             mod.InstalledSizeBytes = item.FileSizeBytes ?? mod.InstalledSizeBytes;
             mod.RemoteUpdatedAt = item.UpdatedAt ?? mod.RemoteUpdatedAt;
-            if (before != (mod.Title, mod.InstalledSizeBytes, mod.RemoteUpdatedAt))
+            mod.RemoteVersion = item.Version ?? mod.RemoteVersion;
+            if (before != (mod.Title, mod.InstalledSizeBytes, mod.RemoteUpdatedAt, mod.RemoteVersion))
             {
                 changed++;
             }
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
         return changed;
     }
 

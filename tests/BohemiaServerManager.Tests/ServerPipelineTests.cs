@@ -214,10 +214,45 @@ public sealed class ServerPipelineTests
             await commands.StartAsync(serverId, "test-user", CancellationToken.None);
 
             var rootJson = JsonNode.Parse(await File.ReadAllTextAsync(configPath))!.AsObject();
-            var addon = rootJson["game"]!["mods"]!.AsArray().Single()!.AsObject();
-            addon["modId"]!.GetValue<string>().Should().Be("59673B6FBB95459F");
-            addon["name"]!.GetValue<string>().Should().Be("BetterTracers");
-            addon["version"]!.GetValue<string>().Should().Be("1.0.5");
+            var addons = rootJson["game"]!["mods"]!.AsArray().Select(x => x!.AsObject()).ToArray();
+            addons.Select(x => x["modId"]!.GetValue<string>()).Should().Equal("1111111111111111", "59673B6FBB95459F");
+            addons.Select(x => x["name"]!.GetValue<string>()).Should().Equal("Dependency Addon", "BetterTracers");
+            addons.Single(x => x["modId"]!.GetValue<string>() == "59673B6FBB95459F")["version"]!.GetValue<string>().Should().Be("3.0.4");
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task ServerConfigurationService_returns_reforger_scenarios_from_assigned_addons()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.ArmaReforger, ReleaseBranch.Stable, "Reforger local"), CancellationToken.None);
+            var mods = CreateModService(db);
+            await mods.AddAsync(
+                serverId,
+                "59673b6fbb95459f",
+                null,
+                localPath: null,
+                isServerSide: false,
+                isClientSide: true,
+                CancellationToken.None);
+            var configuration = new ServerConfigurationService(db, new FixedReforgerWorkshopResolver());
+
+            var scenarios = await configuration.GetReforgerScenarioPresetsAsync(serverId, CancellationToken.None);
+
+            scenarios.Should().ContainSingle(x =>
+                x.AddonId == "59673B6FBB95459F"
+                && x.ScenarioId == "{ABCDEF0123456789}Missions/Test.conf"
+                && x.Name == "Test Scenario");
         }
         finally
         {
@@ -1846,7 +1881,8 @@ public sealed class ServerPipelineTests
         IServerConsoleBuffer? consoleBuffer = null,
         IRealtimeNotifier? realtimeNotifier = null,
         IWorkshopCollectionResolver? collectionResolver = null,
-        IOperationLockManager? locks = null) =>
+        IOperationLockManager? locks = null,
+        IReforgerWorkshopResolver? reforgerWorkshopResolver = null) =>
         new(
             db,
             steamCmd ?? new RecordingSteamCmdService(null),
@@ -1856,7 +1892,8 @@ public sealed class ServerPipelineTests
             collectionResolver ?? new FixedWorkshopCollectionResolver(),
             new FixedWorkshopFileMetadataResolver(),
             locks ?? new OperationLockManager(),
-            new ApplicationSettingsService(db));
+            new ApplicationSettingsService(db),
+            reforgerWorkshopResolver ?? new FixedReforgerWorkshopResolver());
 
     private static string CreateTempRoot() =>
         Path.Combine(Path.GetTempPath(), "bsm-tests", Guid.NewGuid().ToString("N"));
@@ -2022,6 +2059,66 @@ public sealed class ServerPipelineTests
                     x => new WorkshopFileMetadata(x, $"Resolved {x}", 1000, DateTimeOffset.UtcNow),
                     StringComparer.Ordinal);
             return Task.FromResult<IReadOnlyDictionary<string, WorkshopFileMetadata>>(metadata);
+        }
+    }
+
+    private sealed class FixedReforgerWorkshopResolver : IReforgerWorkshopResolver
+    {
+        public Task<IReadOnlyList<ReforgerWorkshopAssetModel>> ResolveWithDependenciesAsync(
+            IEnumerable<string> addonIds,
+            CancellationToken cancellationToken)
+        {
+            var assets = new List<ReforgerWorkshopAssetModel>();
+            foreach (var id in addonIds.Select(x => x.ToUpperInvariant()).Distinct(StringComparer.Ordinal))
+            {
+                assets.Add(new ReforgerWorkshopAssetModel(
+                    "1111111111111111",
+                    "Dependency Addon",
+                    "1.0.0",
+                    100,
+                    DateTimeOffset.UtcNow,
+                    [],
+                    []));
+                assets.Add(new ReforgerWorkshopAssetModel(
+                    id,
+                    "BetterTracers",
+                    "3.0.4",
+                    200,
+                    DateTimeOffset.UtcNow,
+                    ["1111111111111111"],
+                    [
+                        new ReforgerScenarioPresetModel(
+                            id,
+                            "BetterTracers",
+                            "{ABCDEF0123456789}Missions/Test.conf",
+                            "Test Scenario",
+                            "Game Master",
+                            32)
+                    ]));
+            }
+
+            return Task.FromResult<IReadOnlyList<ReforgerWorkshopAssetModel>>(assets.DistinctBy(x => x.AddonId).ToArray());
+        }
+
+        public Task<IReadOnlyList<ReforgerScenarioPresetModel>> ResolveScenariosAsync(
+            string addonId,
+            CancellationToken cancellationToken)
+        {
+            if (!string.Equals(addonId, "59673B6FBB95459F", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult<IReadOnlyList<ReforgerScenarioPresetModel>>([]);
+            }
+
+            return Task.FromResult<IReadOnlyList<ReforgerScenarioPresetModel>>(
+            [
+                new ReforgerScenarioPresetModel(
+                    addonId.ToUpperInvariant(),
+                    "BetterTracers",
+                    "{ABCDEF0123456789}Missions/Test.conf",
+                    "Test Scenario",
+                    "Game Master",
+                    32)
+            ]);
         }
     }
 

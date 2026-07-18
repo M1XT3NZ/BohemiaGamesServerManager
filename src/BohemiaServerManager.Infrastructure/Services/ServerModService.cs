@@ -20,6 +20,7 @@ public sealed class ServerModService(
     IWorkshopFileMetadataResolver metadataResolver,
     IOperationLockManager locks,
     ApplicationSettingsService applicationSettings,
+    IReforgerWorkshopResolver? reforgerWorkshopResolver = null,
     IServiceScopeFactory? scopeFactory = null,
     UpdateOperationCoordinator? updateCoordinator = null,
     OperationTimelineService? operationTimeline = null)
@@ -57,9 +58,12 @@ public sealed class ServerModService(
         var usesReforgerAddons = server.GameDefinition?.UsesReforgerAddons == true;
         workshopId = NormalizeWorkshopId(workshopId, usesReforgerAddons);
         var metadata = usesReforgerAddons
-            ? new Dictionary<string, WorkshopFileMetadata>(StringComparer.Ordinal)
+            ? await ResolveReforgerMetadataAsync([workshopId], cancellationToken)
             : await ResolveMetadataAsync([workshopId], cancellationToken);
-        await AddWorkshopIdAsync(serverId, workshopId, title, localPath, isServerSide, isClientSide, isHeadlessClientSide, metadata, cancellationToken);
+        foreach (var id in usesReforgerAddons && metadata.Count > 0 ? metadata.Keys : [workshopId])
+        {
+            await AddWorkshopIdAsync(serverId, id, title: id == workshopId ? title : null, localPath, isServerSide, isClientSide, isHeadlessClientSide, metadata, cancellationToken);
+        }
     }
 
     public async Task<int> AddManyAsync(
@@ -81,10 +85,10 @@ public sealed class ServerModService(
         }
 
         var metadata = usesReforgerAddons
-            ? new Dictionary<string, WorkshopFileMetadata>(StringComparer.Ordinal)
+            ? await ResolveReforgerMetadataAsync(ids, cancellationToken)
             : await ResolveMetadataAsync(ids, cancellationToken);
         var added = 0;
-        foreach (var id in ids)
+        foreach (var id in usesReforgerAddons && metadata.Count > 0 ? metadata.Keys : ids)
         {
             if (await AddWorkshopIdAsync(serverId, id, null, null, isServerSide, isClientSide, isHeadlessClientSide, metadata, cancellationToken))
             {
@@ -207,6 +211,7 @@ public sealed class ServerModService(
                 LocalPath = string.IsNullOrWhiteSpace(localPath) ? "" : Path.GetFullPath(localPath),
                 InstalledSizeBytes = resolvedSize ?? 0,
                 RemoteUpdatedAt = resolvedRemoteUpdatedAt,
+                RemoteVersion = ResolveVersion(workshopId, metadata),
                 IsServerSide = isServerSide,
                 IsClientSide = isClientSide
             };
@@ -222,6 +227,7 @@ public sealed class ServerModService(
             mod.LocalPath = string.IsNullOrWhiteSpace(localPath) ? mod.LocalPath : Path.GetFullPath(localPath);
             mod.InstalledSizeBytes = resolvedSize ?? mod.InstalledSizeBytes;
             mod.RemoteUpdatedAt = resolvedRemoteUpdatedAt ?? mod.RemoteUpdatedAt;
+            mod.RemoteVersion = ResolveVersion(workshopId, metadata) ?? mod.RemoteVersion;
             mod.IsServerSide = isServerSide;
             mod.IsClientSide = isClientSide;
         }
@@ -255,17 +261,28 @@ public sealed class ServerModService(
     public async Task<int> CheckForUpdatesAsync(Guid serverId, CancellationToken cancellationToken)
     {
         var server = await LoadServerWithDefinitionAsync(serverId, cancellationToken);
-        if (server.GameDefinition?.UsesReforgerAddons == true)
-        {
-            return 0;
-        }
-
         var preset = await EnsurePresetAsync(serverId, cancellationToken);
         var entries = await dbContext.ModPresetEntries
             .Include(x => x.WorkshopMod)
             .Where(x => x.ModPresetId == preset.Id)
             .OrderBy(x => x.SortOrder)
             .ToListAsync(cancellationToken);
+
+        if (server.GameDefinition?.UsesReforgerAddons == true)
+        {
+            var metadata = await ResolveReforgerMetadataAsync(
+                entries
+                    .Select(x => x.WorkshopMod?.WorkshopId)
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Cast<string>()
+                    .ToArray(),
+                cancellationToken);
+            var changed = ApplyMetadata(
+                entries.Select(x => x.WorkshopMod).Where(x => x is not null).Cast<WorkshopMod>().ToArray(),
+                metadata);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return changed;
+        }
 
         return await RefreshMetadataAsync(entries.Select(x => x.WorkshopMod).Where(x => x is not null).Cast<WorkshopMod>().ToArray(), cancellationToken);
     }
@@ -1010,6 +1027,22 @@ public sealed class ServerModService(
         }
     }
 
+    private async Task<IReadOnlyDictionary<string, WorkshopFileMetadata>> ResolveReforgerMetadataAsync(
+        IReadOnlyList<string> addonIds,
+        CancellationToken cancellationToken)
+    {
+        if (reforgerWorkshopResolver is null)
+        {
+            throw new InvalidOperationException("Reforger Workshop metadata resolver is not configured.");
+        }
+
+        var assets = await reforgerWorkshopResolver.ResolveWithDependenciesAsync(addonIds, cancellationToken);
+        return assets.ToDictionary(
+            x => x.AddonId,
+            x => new WorkshopFileMetadata(x.AddonId, x.Name, x.FileSizeBytes, x.UpdatedAt, x.Version),
+            StringComparer.Ordinal);
+    }
+
     private async Task<int> RefreshMetadataAsync(IReadOnlyList<WorkshopMod> mods, CancellationToken cancellationToken)
     {
         var ids = mods
@@ -1023,6 +1056,15 @@ public sealed class ServerModService(
         }
 
         var metadata = await ResolveMetadataAsync(ids, cancellationToken);
+        var changed = ApplyMetadata(mods, metadata);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return changed;
+    }
+
+    private static int ApplyMetadata(
+        IReadOnlyList<WorkshopMod> mods,
+        IReadOnlyDictionary<string, WorkshopFileMetadata> metadata)
+    {
         var changed = 0;
         foreach (var mod in mods)
         {
@@ -1031,7 +1073,7 @@ public sealed class ServerModService(
                 continue;
             }
 
-            var before = (mod.Title, mod.InstalledSizeBytes, mod.RemoteUpdatedAt);
+            var before = (mod.Title, mod.InstalledSizeBytes, mod.RemoteUpdatedAt, mod.RemoteVersion);
             if (ShouldReplaceTitle(mod.Title, mod.WorkshopId, null))
             {
                 mod.Title = ResolveTitle(mod.WorkshopId, null, metadata);
@@ -1039,13 +1081,13 @@ public sealed class ServerModService(
 
             mod.InstalledSizeBytes = item.FileSizeBytes ?? mod.InstalledSizeBytes;
             mod.RemoteUpdatedAt = item.UpdatedAt ?? mod.RemoteUpdatedAt;
-            if (before != (mod.Title, mod.InstalledSizeBytes, mod.RemoteUpdatedAt))
+            mod.RemoteVersion = item.Version ?? mod.RemoteVersion;
+            if (before != (mod.Title, mod.InstalledSizeBytes, mod.RemoteUpdatedAt, mod.RemoteVersion))
             {
                 changed++;
             }
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
         return changed;
     }
 
@@ -1076,6 +1118,11 @@ public sealed class ServerModService(
         string workshopId,
         IReadOnlyDictionary<string, WorkshopFileMetadata>? metadata) =>
         metadata?.TryGetValue(workshopId, out var item) == true ? item.UpdatedAt : null;
+
+    private static string? ResolveVersion(
+        string workshopId,
+        IReadOnlyDictionary<string, WorkshopFileMetadata>? metadata) =>
+        metadata?.TryGetValue(workshopId, out var item) == true ? item.Version : null;
 
     private static bool ShouldReplaceTitle(string currentTitle, string workshopId, string? requestedTitle)
     {

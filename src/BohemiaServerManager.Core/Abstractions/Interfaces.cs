@@ -68,6 +68,17 @@ public interface IWorkshopFileMetadataResolver
         CancellationToken cancellationToken);
 }
 
+public interface IReforgerWorkshopResolver
+{
+    Task<IReadOnlyList<ReforgerWorkshopAssetModel>> ResolveWithDependenciesAsync(
+        IEnumerable<string> addonIds,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ReforgerScenarioPresetModel>> ResolveScenariosAsync(
+        string addonId,
+        CancellationToken cancellationToken);
+}
+
 public interface IServerCommandService
 {
     Task StartAsync(Guid serverId, string? userId, CancellationToken cancellationToken);
