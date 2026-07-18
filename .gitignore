@@ -9,6 +9,7 @@ logs/
 **/Data/*.db
 **/Data/*.db-shm
 **/Data/*.db-wal
+**/Data/DataProtection-Keys/
 steamcmd/
 **/steamcmd/
 servers/

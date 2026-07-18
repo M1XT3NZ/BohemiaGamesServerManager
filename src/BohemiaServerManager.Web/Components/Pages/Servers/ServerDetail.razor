@@ -403,6 +403,10 @@ else
                         {
                             <MudAlert Severity="Severity.Error">@_configurationError</MudAlert>
                         }
+                        @if (!string.IsNullOrWhiteSpace(_configurationStatus))
+                        {
+                            <MudAlert Severity="Severity.Success" Dense="true">@_configurationStatus</MudAlert>
+                        }
                         <MudTabs Elevation="0" Rounded="true">
                             <MudTabPanel Text="Form">
                                 @if (IsReforger)
@@ -423,7 +427,7 @@ else
                                         <MudItem xs="12" md="6"><MudTextField @bind-Value="_reforgerConfiguration.RconAddress" Label="RCON address" Variant="Variant.Outlined" /></MudItem>
                                         <MudItem xs="12" md="3"><MudNumericField @bind-Value="_reforgerConfiguration.RconPort" Label="RCON port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
                                         <MudItem xs="12" md="3"><MudNumericField @bind-Value="_reforgerConfiguration.RconMaxClients" Label="RCON clients" Min="1" Max="16" Variant="Variant.Outlined" /></MudItem>
-                                        <MudItem xs="12"><MudTextField @bind-Value="_reforgerConfiguration.SupportedPlatformsCsv" Label="Supported platforms" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12"><MudTextField @bind-Value="_reforgerConfiguration.SupportedPlatformsCsv" Label="Supported platforms" HelperText="Comma-separated platform IDs, for example PLATFORM_PC." Variant="Variant.Outlined" /></MudItem>
                                     </MudGrid>
                                 }
                                 else if (IsDayZ)
@@ -435,14 +439,32 @@ else
                                         <MudItem xs="12" md="6"><MudTextField @bind-Value="_dayZConfiguration.AdminPassword" Label="Admin password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
                                         <MudItem xs="12" md="6"><MudTextField @bind-Value="_dayZConfiguration.MissionTemplate" Label="Mission template" Variant="Variant.Outlined" /></MudItem>
                                         <MudItem xs="12" md="3"><MudNumericField @bind-Value="_dayZConfiguration.QueryPort" Label="Query port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
-                                        <MudItem xs="12" md="3"><MudNumericField @bind-Value="_dayZConfiguration.VerifySignatures" Label="Verify signatures" Min="0" Max="3" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="3">
+                                            <MudSelect T="int" @bind-Value="_dayZConfiguration.VerifySignatures" Label="Verify signatures" Variant="Variant.Outlined">
+                                                @foreach (var option in VerifySignatureOptions)
+                                                {
+                                                    <MudSelectItem T="int" Value="@option.Value">@option.Label</MudSelectItem>
+                                                }
+                                            </MudSelect>
+                                        </MudItem>
                                         <MudItem xs="12" md="4"><MudSwitch @bind-Value="_dayZConfiguration.ForceSameBuild" Color="Color.Primary" Label="Force same build" /></MudItem>
                                         <MudItem xs="12" md="4"><MudSwitch @bind-Value="_dayZConfiguration.VonEnabled" Color="Color.Primary" Label="Voice enabled" /></MudItem>
                                         <MudItem xs="12" md="4"><MudNumericField @bind-Value="_dayZConfiguration.VonCodecQuality" Label="Voice quality" Min="1" Max="30" Variant="Variant.Outlined" /></MudItem>
                                         <MudItem xs="12" md="4"><MudSwitch @bind-Value="_dayZConfiguration.ThirdPersonEnabled" Color="Color.Primary" Label="Third person" /></MudItem>
                                         <MudItem xs="12" md="4"><MudSwitch @bind-Value="_dayZConfiguration.CrosshairEnabled" Color="Color.Primary" Label="Crosshair" /></MudItem>
                                         <MudItem xs="12" md="4"><MudSwitch @bind-Value="_dayZConfiguration.StorageAutoFix" Color="Color.Primary" Label="Storage auto fix" /></MudItem>
-                                        <MudItem xs="12" md="4"><MudTextField @bind-Value="_dayZConfiguration.ServerTime" Label="Server time" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="4">
+                                            <MudSelect T="string" @bind-Value="_dayZConfiguration.ServerTime" Label="Server time" HelperText="Use Raw tab for fixed custom timestamps." Variant="Variant.Outlined">
+                                                @foreach (var option in DayZServerTimeOptions)
+                                                {
+                                                    <MudSelectItem T="string" Value="@option">@option</MudSelectItem>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(_dayZConfiguration.ServerTime) && !DayZServerTimeOptions.Contains(_dayZConfiguration.ServerTime))
+                                                {
+                                                    <MudSelectItem T="string" Value="@_dayZConfiguration.ServerTime">@_dayZConfiguration.ServerTime</MudSelectItem>
+                                                }
+                                            </MudSelect>
+                                        </MudItem>
                                         <MudItem xs="12" md="4"><MudNumericField @bind-Value="_dayZConfiguration.ServerTimeAcceleration" Label="Time acceleration" Min="0" Max="64" Variant="Variant.Outlined" /></MudItem>
                                         <MudItem xs="12" md="4"><MudNumericField @bind-Value="_dayZConfiguration.ServerNightTimeAcceleration" Label="Night acceleration" Min="0" Max="64" Variant="Variant.Outlined" /></MudItem>
                                         <MudItem xs="12" md="4"><MudSwitch @bind-Value="_dayZConfiguration.ServerTimePersistent" Color="Color.Primary" Label="Persistent time" /></MudItem>
@@ -476,8 +498,22 @@ else
                                                 <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.BattleEye" Color="Color.Primary" Label="BattlEye" /></MudItem>
                                                 <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.KickDuplicate" Color="Color.Primary" Label="Kick duplicate IDs" /></MudItem>
                                                 <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.Persistent" Color="Color.Primary" Label="Persistent battlefield" /></MudItem>
-                                                <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.VerifySignatures" Label="Verify signatures" HelperText="2 is the normal secure setting." Min="0" Max="3" Variant="Variant.Outlined" /></MudItem>
-                                                <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.AllowedFilePatching" Label="File patching" HelperText="0 blocks file patching for clients." Min="0" Max="2" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="4">
+                                                    <MudSelect T="int" @bind-Value="_arma3Configuration.VerifySignatures" Label="Verify signatures" HelperText="2 is the normal secure setting." Variant="Variant.Outlined">
+                                                        @foreach (var option in VerifySignatureOptions)
+                                                        {
+                                                            <MudSelectItem T="int" Value="@option.Value">@option.Label</MudSelectItem>
+                                                        }
+                                                    </MudSelect>
+                                                </MudItem>
+                                                <MudItem xs="12" md="4">
+                                                    <MudSelect T="int" @bind-Value="_arma3Configuration.AllowedFilePatching" Label="File patching" HelperText="0 blocks file patching for clients." Variant="Variant.Outlined">
+                                                        @foreach (var option in Arma3FilePatchingOptions)
+                                                        {
+                                                            <MudSelectItem T="int" Value="@option.Value">@option.Label</MudSelectItem>
+                                                        }
+                                                    </MudSelect>
+                                                </MudItem>
                                                 <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.DisableRemoteSensors" Color="Color.Primary" Label="Disable remote sensors" /></MudItem>
                                                 <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.AdminsCsv" Label="Admin Steam IDs" HelperText="Comma-separated Steam IDs allowed to admin without password." Variant="Variant.Outlined" /></MudItem>
                                                 <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.FilePatchingExceptionsCsv" Label="File patching exceptions" HelperText="Comma-separated Steam IDs exempted from file patching restrictions." Variant="Variant.Outlined" /></MudItem>
@@ -519,7 +555,38 @@ else
                                             <MudGrid>
                                                 <MudItem xs="12" md="4"><MudTextField @bind-Value="_arma3Configuration.MissionClassName" Label="Mission class" HelperText="Usually Mission1." Variant="Variant.Outlined" /></MudItem>
                                                 <MudItem xs="12" md="8"><MudTextField @bind-Value="_arma3Configuration.MissionTemplate" Label="Mission template" HelperText="Example: Antistasi_mapname.mapname or MP_COOP_m01.Stratis." Variant="Variant.Outlined" /></MudItem>
-                                                <MudItem xs="12"><MudTextField @bind-Value="_arma3Configuration.MissionParameters" Label="Mission parameters" HelperText="Assignments inside class Params, one per line. Example: autoLoadLastGame = 60;" Lines="6" Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12">
+                                                    <MudStack Spacing="2">
+                                                        <MudStack Row AlignItems="AlignItems.Center">
+                                                            <MudText Typo="Typo.subtitle2">Mission parameters</MudText>
+                                                            <MudSpacer />
+                                                            <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="AddArma3MissionParameter">Add Parameter</MudButton>
+                                                        </MudStack>
+                                                        <MudText Typo="Typo.caption" Class="bsm-muted">Assignments inside class Params. Strings are quoted automatically; booleans are written as 1 or 0.</MudText>
+                                                        @if (_arma3Configuration.MissionParameters.Count == 0)
+                                                        {
+                                                            <MudAlert Severity="Severity.Info" Dense="true">No mission parameters configured.</MudAlert>
+                                                        }
+                                                        @foreach (var parameter in _arma3Configuration.MissionParameters)
+                                                        {
+                                                            <MudGrid Spacing="2">
+                                                                <MudItem xs="12" md="3"><MudTextField @bind-Value="parameter.Name" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                                                                <MudItem xs="12" md="3">
+                                                                    <MudSelect T="string" @bind-Value="parameter.ValueKind" Label="Type" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                                                        @foreach (var kind in MissionParameterKindOptions)
+                                                                        {
+                                                                            <MudSelectItem T="string" Value="@kind">@kind</MudSelectItem>
+                                                                        }
+                                                                    </MudSelect>
+                                                                </MudItem>
+                                                                <MudItem xs="12" md="5"><MudTextField @bind-Value="parameter.Value" Label="Value" HelperText="For Raw, enter the full assignment line." Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
+                                                                <MudItem xs="12" md="1" Class="d-flex align-center">
+                                                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => RemoveArma3MissionParameter(parameter))" />
+                                                                </MudItem>
+                                                            </MudGrid>
+                                                        }
+                                                    </MudStack>
+                                                </MudItem>
                                                 <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.MissionWhitelistCsv" Label="Mission whitelist" HelperText="Comma-separated mission names allowed in #missions." Variant="Variant.Outlined" /></MudItem>
                                                 <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.HeadlessClientsCsv" Label="Headless client IPs" HelperText="Comma-separated IP addresses." Variant="Variant.Outlined" /></MudItem>
                                                 <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.LocalClientsCsv" Label="Local client IPs" HelperText="Comma-separated IP addresses trusted as local clients." Variant="Variant.Outlined" /></MudItem>
@@ -843,6 +910,7 @@ else
     private DayZConfigurationEditModel _dayZConfiguration = new();
     private ReforgerConfigurationEditModel _reforgerConfiguration = new();
     private string? _configurationError;
+    private string? _configurationStatus;
     private List<TaskExecution> _taskExecutions = [];
     private List<ServerEvent> _events = [];
     private TaskExecution? _latestUpdate;
@@ -874,6 +942,21 @@ else
     private List<ChartSeries<double>> _healthChartSeries = [];
     private string _globalSteamCmdDirectory = "";
     private static readonly string[] Arma3DifficultyOptions = ["Recruit", "Regular", "Veteran", "Custom"];
+    private static readonly string[] DayZServerTimeOptions = ["SystemTime", "Static"];
+    private static readonly string[] MissionParameterKindOptions = ["Number", "String", "Boolean", "Raw"];
+    private static readonly SelectOption<int>[] VerifySignatureOptions =
+    [
+        new(0, "0 - Off"),
+        new(1, "1 - Legacy"),
+        new(2, "2 - Required"),
+        new(3, "3 - Strict")
+    ];
+    private static readonly SelectOption<int>[] Arma3FilePatchingOptions =
+    [
+        new(0, "0 - Disabled"),
+        new(1, "1 - Headless clients only"),
+        new(2, "2 - Enabled")
+    ];
 
     private string ConfigurationPath => _server is null ? "" : Path.Combine(_server.ConfigurationDirectory, _server.ConfigurationFileName);
     private bool IsBusy => _server?.RuntimeState is ServerRuntimeState.Starting or ServerRuntimeState.Stopping or ServerRuntimeState.Updating;
@@ -1337,13 +1420,16 @@ else
             if (!result.IsValid)
             {
                 _configurationError = string.Join(" ", result.Errors);
+                _configurationStatus = null;
                 Snackbar.Add("Configuration validation failed.", Severity.Error);
                 return;
             }
 
             Snackbar.Add("Configuration form saved.", Severity.Success);
             _configurationError = null;
+            var status = $"Configuration form saved to {_configurationPath}.";
             await LoadConfigurationAsync();
+            _configurationStatus = status;
             await LoadReadinessAsync();
         }
         catch (Exception ex)
@@ -1366,13 +1452,16 @@ else
             if (!result.IsValid)
             {
                 _configurationError = string.Join(" ", result.Errors);
+                _configurationStatus = null;
                 Snackbar.Add("Configuration validation failed.", Severity.Error);
                 return;
             }
 
             Snackbar.Add("Configuration saved.", Severity.Success);
             _configurationError = null;
+            var status = $"Configuration saved to {_configurationPath}.";
             await LoadConfigurationAsync();
+            _configurationStatus = status;
             await LoadReadinessAsync();
         }
         catch (Exception ex)
@@ -1389,7 +1478,10 @@ else
             _configurationText = await ConfigurationService.ResetToDefaultAsync(Id, null, CancellationToken.None);
             _confirmConfigReset = false;
             Snackbar.Add("Configuration reset.", Severity.Success);
+            _configurationError = null;
+            var status = $"Configuration reset at {_configurationPath}.";
             await LoadConfigurationAsync();
+            _configurationStatus = status;
             await LoadReadinessAsync();
         }
         catch (Exception ex)
@@ -1404,7 +1496,10 @@ else
         {
             _configurationText = await ConfigurationService.RestoreRevisionAsync(Id, revisionId, null, CancellationToken.None);
             Snackbar.Add("Configuration revision restored.", Severity.Success);
+            _configurationError = null;
+            var status = $"Configuration revision restored to {_configurationPath}.";
             await LoadConfigurationAsync();
+            _configurationStatus = status;
             await LoadReadinessAsync();
         }
         catch (Exception ex)
@@ -1412,6 +1507,12 @@ else
             Snackbar.Add(ex.Message, Severity.Error);
         }
     }
+
+    private void AddArma3MissionParameter() =>
+        _arma3Configuration.MissionParameters.Add(new MissionParameterEditModel());
+
+    private void RemoveArma3MissionParameter(MissionParameterEditModel parameter) =>
+        _arma3Configuration.MissionParameters.Remove(parameter);
 
     private void LoadSettingsModel()
     {
@@ -1928,7 +2029,7 @@ else
         public string Difficulty { get; set; } = "Regular";
         public string MissionClassName { get; set; } = "Mission1";
         public string MissionTemplate { get; set; } = "";
-        public string MissionParameters { get; set; } = "";
+        public List<MissionParameterEditModel> MissionParameters { get; set; } = [];
         public string MissionWhitelistCsv { get; set; } = "";
         public string AdminsCsv { get; set; } = "";
         public string HeadlessClientsCsv { get; set; } = "";
@@ -1975,7 +2076,7 @@ else
             Difficulty = string.IsNullOrWhiteSpace(model.Difficulty) ? "Regular" : model.Difficulty,
             MissionClassName = model.MissionClassName,
             MissionTemplate = model.MissionTemplate,
-            MissionParameters = model.MissionParameters,
+            MissionParameters = MissionParameterEditModel.ParseMany(model.MissionParameters),
             MissionWhitelistCsv = model.MissionWhitelistCsv,
             AdminsCsv = model.AdminsCsv,
             HeadlessClientsCsv = model.HeadlessClientsCsv,
@@ -2035,8 +2136,117 @@ else
             AllowedHtmlLoadUrisCsv,
             FilePatchingExceptionsCsv,
             MissionClassName,
-            MissionParameters);
+            SerializeMissionParameters());
+
+        private string SerializeMissionParameters() =>
+            string.Join(
+                Environment.NewLine,
+                MissionParameters
+                    .Select(x => x.ToCfgAssignment())
+                    .Where(x => !string.IsNullOrWhiteSpace(x)));
     }
+
+    private sealed class MissionParameterEditModel
+    {
+        public string Name { get; set; } = "";
+        public string ValueKind { get; set; } = "Number";
+        public string Value { get; set; } = "";
+
+        public static List<MissionParameterEditModel> ParseMany(string value)
+        {
+            var rows = new List<MissionParameterEditModel>();
+            foreach (var line in value.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+            {
+                var trimmed = line.Trim();
+                if (string.IsNullOrWhiteSpace(trimmed))
+                {
+                    continue;
+                }
+
+                var match = System.Text.RegularExpressions.Regex.Match(
+                    trimmed,
+                    @"^(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?<value>.*?)\s*;?$",
+                    System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+                if (!match.Success)
+                {
+                    rows.Add(new MissionParameterEditModel { ValueKind = "Raw", Value = trimmed });
+                    continue;
+                }
+
+                var rawValue = match.Groups["value"].Value.Trim();
+                rows.Add(new MissionParameterEditModel
+                {
+                    Name = match.Groups["name"].Value,
+                    ValueKind = InferKind(rawValue),
+                    Value = Unquote(rawValue)
+                });
+            }
+
+            return rows;
+        }
+
+        public string ToCfgAssignment()
+        {
+            if (string.Equals(ValueKind, "Raw", StringComparison.OrdinalIgnoreCase))
+            {
+                var raw = Value.Trim();
+                if (string.IsNullOrWhiteSpace(raw))
+                {
+                    return "";
+                }
+
+                return raw.EndsWith(';') ? raw : raw + ";";
+            }
+
+            var name = SanitizeCfgIdentifier(Name);
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return "";
+            }
+
+            var value = ValueKind switch
+            {
+                "String" => "\"" + Value.Replace("\"", "\\\"", StringComparison.Ordinal) + "\"",
+                "Boolean" => IsTruthy(Value) ? "1" : "0",
+                _ => string.IsNullOrWhiteSpace(Value) ? "0" : Value.Trim()
+            };
+            return $"{name} = {value};";
+        }
+
+        private static string InferKind(string value)
+        {
+            var trimmed = value.Trim();
+            if (trimmed.StartsWith('"') && trimmed.EndsWith('"'))
+            {
+                return "String";
+            }
+
+            if (trimmed is "true" or "false" or "True" or "False")
+            {
+                return "Boolean";
+            }
+
+            return "Number";
+        }
+
+        private static string Unquote(string value)
+        {
+            var trimmed = value.Trim();
+            return trimmed.Length >= 2 && trimmed.StartsWith('"') && trimmed.EndsWith('"')
+                ? trimmed[1..^1].Replace("\\\"", "\"", StringComparison.Ordinal)
+                : trimmed;
+        }
+
+        private static bool IsTruthy(string value) =>
+            value.Trim().Equals("1", StringComparison.OrdinalIgnoreCase)
+            || value.Trim().Equals("true", StringComparison.OrdinalIgnoreCase)
+            || value.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase);
+
+        private static string SanitizeCfgIdentifier(string value) =>
+            System.Text.RegularExpressions.Regex.Replace(value.Trim(), @"[^A-Za-z0-9_]", "", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    }
+
+    private sealed record SelectOption<T>(T Value, string Label);
 
     private sealed class DayZConfigurationEditModel
     {
