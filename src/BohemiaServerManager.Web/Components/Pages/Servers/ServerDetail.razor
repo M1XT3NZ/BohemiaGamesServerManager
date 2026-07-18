@@ -461,7 +461,14 @@ else
                                                 <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.Password" Label="Join password" HelperText="Leave empty for a public join." InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
                                                 <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.AdminPassword" Label="Admin password" HelperText="Used for in-game admin login." InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
                                                 <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.ServerCommandPassword" Label="Server command password" HelperText="Password for server command access. Leave empty if unused." InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
-                                                <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.Difficulty" Label="Difficulty" HelperText="Example: Recruit, Regular, Veteran, Custom." Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="6">
+                                                    <MudSelect T="string" @bind-Value="_arma3Configuration.Difficulty" Label="Mission difficulty" HelperText="Custom requires a matching server profile difficulty setup." Variant="Variant.Outlined">
+                                                        @foreach (var difficulty in Arma3DifficultyOptions)
+                                                        {
+                                                            <MudSelectItem T="string" Value="@difficulty">@difficulty</MudSelectItem>
+                                                        }
+                                                    </MudSelect>
+                                                </MudItem>
                                             </MudGrid>
                                         </MudExpansionPanel>
                                         <MudExpansionPanel Text="Security And Access">
@@ -510,7 +517,9 @@ else
                                         </MudExpansionPanel>
                                         <MudExpansionPanel Text="Missions And Headless Clients">
                                             <MudGrid>
-                                                <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.MissionTemplate" Label="Mission template" HelperText="Mission class template, for example MP_COOP_m01.Stratis." Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="4"><MudTextField @bind-Value="_arma3Configuration.MissionClassName" Label="Mission class" HelperText="Usually Mission1." Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12" md="8"><MudTextField @bind-Value="_arma3Configuration.MissionTemplate" Label="Mission template" HelperText="Example: Antistasi_mapname.mapname or MP_COOP_m01.Stratis." Variant="Variant.Outlined" /></MudItem>
+                                                <MudItem xs="12"><MudTextField @bind-Value="_arma3Configuration.MissionParameters" Label="Mission parameters" HelperText="Assignments inside class Params, one per line. Example: autoLoadLastGame = 60;" Lines="6" Variant="Variant.Outlined" /></MudItem>
                                                 <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.MissionWhitelistCsv" Label="Mission whitelist" HelperText="Comma-separated mission names allowed in #missions." Variant="Variant.Outlined" /></MudItem>
                                                 <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.HeadlessClientsCsv" Label="Headless client IPs" HelperText="Comma-separated IP addresses." Variant="Variant.Outlined" /></MudItem>
                                                 <MudItem xs="12" md="6"><MudTextField @bind-Value="_arma3Configuration.LocalClientsCsv" Label="Local client IPs" HelperText="Comma-separated IP addresses trusted as local clients." Variant="Variant.Outlined" /></MudItem>
@@ -864,6 +873,7 @@ else
     private List<ChartSeries<double>> _playerChartSeries = [];
     private List<ChartSeries<double>> _healthChartSeries = [];
     private string _globalSteamCmdDirectory = "";
+    private static readonly string[] Arma3DifficultyOptions = ["Recruit", "Regular", "Veteran", "Custom"];
 
     private string ConfigurationPath => _server is null ? "" : Path.Combine(_server.ConfigurationDirectory, _server.ConfigurationFileName);
     private bool IsBusy => _server?.RuntimeState is ServerRuntimeState.Starting or ServerRuntimeState.Stopping or ServerRuntimeState.Updating;
@@ -1915,8 +1925,10 @@ else
         public int VonCodecQuality { get; set; } = 20;
         public string MotdText { get; set; } = "";
         public int MotdInterval { get; set; } = 5;
-        public string Difficulty { get; set; } = "";
+        public string Difficulty { get; set; } = "Regular";
+        public string MissionClassName { get; set; } = "Mission1";
         public string MissionTemplate { get; set; } = "";
+        public string MissionParameters { get; set; } = "";
         public string MissionWhitelistCsv { get; set; } = "";
         public string AdminsCsv { get; set; } = "";
         public string HeadlessClientsCsv { get; set; } = "";
@@ -1960,8 +1972,10 @@ else
             VonCodecQuality = model.VonCodecQuality,
             MotdText = model.MotdText,
             MotdInterval = model.MotdInterval,
-            Difficulty = model.Difficulty,
+            Difficulty = string.IsNullOrWhiteSpace(model.Difficulty) ? "Regular" : model.Difficulty,
+            MissionClassName = model.MissionClassName,
             MissionTemplate = model.MissionTemplate,
+            MissionParameters = model.MissionParameters,
             MissionWhitelistCsv = model.MissionWhitelistCsv,
             AdminsCsv = model.AdminsCsv,
             HeadlessClientsCsv = model.HeadlessClientsCsv,
@@ -2019,7 +2033,9 @@ else
             AllowedPreprocessFileExtensionsCsv,
             AllowedHtmlLoadExtensionsCsv,
             AllowedHtmlLoadUrisCsv,
-            FilePatchingExceptionsCsv);
+            FilePatchingExceptionsCsv,
+            MissionClassName,
+            MissionParameters);
     }
 
     private sealed class DayZConfigurationEditModel

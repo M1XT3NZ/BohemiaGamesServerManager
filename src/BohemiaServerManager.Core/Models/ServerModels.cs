@@ -266,7 +266,9 @@ public sealed record Arma3ConfigurationModel(
     string AllowedPreprocessFileExtensionsCsv,
     string AllowedHtmlLoadExtensionsCsv,
     string AllowedHtmlLoadUrisCsv,
-    string FilePatchingExceptionsCsv);
+    string FilePatchingExceptionsCsv,
+    string MissionClassName = "Mission1",
+    string MissionParameters = "");
 
 public sealed record DayZConfigurationModel(
     string ServerName,

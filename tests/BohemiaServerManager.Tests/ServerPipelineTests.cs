@@ -717,7 +717,13 @@ public sealed class ServerPipelineTests
                     AllowedPreprocessFileExtensionsCsv: "sqf, hpp",
                     AllowedHtmlLoadExtensionsCsv: "html, htm",
                     AllowedHtmlLoadUrisCsv: "https://example.test",
-                    FilePatchingExceptionsCsv: "76561198000000000"),
+                    FilePatchingExceptionsCsv: "76561198000000000",
+                    MissionClassName: "Mission1",
+                    MissionParameters: """
+                        autoLoadLastGame = 60;
+                        LogLevel = 2;
+                        A3A_logDebugConsole = 1;
+                        """),
                 null,
                 null), "test-user", CancellationToken.None);
 
@@ -733,13 +739,21 @@ public sealed class ServerPipelineTests
             content.Should().Contain("maxPing = 250;");
             content.Should().Contain("allowedLoadFileExtensions[]");
             content.Should().Contain("disableVoN = 1;");
-            content.Should().Contain("difficulty = \"custom\";");
+            content.Should().Contain("class Missions");
+            content.Should().Contain("class Mission1");
+            content.Should().Contain("template = \"Altis\";");
+            content.Should().Contain("difficulty = \"Custom\";");
+            content.Should().Contain("class Params");
+            content.Should().Contain("autoLoadLastGame = 60;");
+            content.Should().Contain("LogLevel = 2;");
             content.Should().Contain("Read the rules");
             var form = await service.ReadGameFormAsync(serverId, CancellationToken.None);
             form.Arma3!.ServerName.Should().Be("Changed Arma");
             form.Arma3.VonEnabled.Should().BeFalse();
             form.Arma3.AdminsCsv.Should().Contain("76561198000000000");
             form.Arma3.MissionWhitelistCsv.Should().Contain("Stratis");
+            form.Arma3.MissionClassName.Should().Be("Mission1");
+            form.Arma3.MissionParameters.Should().Contain("A3A_logDebugConsole = 1;");
         }
         finally
         {

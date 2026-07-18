@@ -371,6 +371,35 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
         return match.Success ? match.Groups["value"].Value.Trim() : null;
     }
 
+    private static string ReadMissionClassName(string content)
+    {
+        if (!TryFindClassBlock(content, "Missions", out var missionsBlock))
+        {
+            return "Mission1";
+        }
+
+        var body = content.Substring(missionsBlock.BodyStart, missionsBlock.BodyEnd - missionsBlock.BodyStart);
+        var match = Regex.Match(body, @"\bclass\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*\{", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return match.Success ? match.Groups["name"].Value : "Mission1";
+    }
+
+    private static string ReadMissionParameters(string content)
+    {
+        if (!TryFindFirstMissionBlock(content, out var missionBlock))
+        {
+            return "";
+        }
+
+        var missionBody = content.Substring(missionBlock.BodyStart, missionBlock.BodyEnd - missionBlock.BodyStart);
+        if (!TryFindClassBlock(missionBody, "Params", out var paramsBlock))
+        {
+            return "";
+        }
+
+        var parameters = missionBody.Substring(paramsBlock.BodyStart, paramsBlock.BodyEnd - paramsBlock.BodyStart);
+        return TrimCommonIndent(parameters).Trim();
+    }
+
     private static string ApplyCfgCommon(string content, ConfigurationCommonModel model, GameKind? gameKind)
     {
         content = ReplaceCfgAssignment(content, "hostname", QuoteCfg(model.ServerName));
@@ -428,7 +457,9 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
             ToCsv(ReadCfgArrayStrings(content, "allowedPreprocessFileExtensions")),
             ToCsv(ReadCfgArrayStrings(content, "allowedHTMLLoadExtensions")),
             ToCsv(ReadCfgArrayStrings(content, "allowedHTMLLoadURIs")),
-            ToCsv(ReadCfgArrayStrings(content, "filePatchingExceptions")));
+            ToCsv(ReadCfgArrayStrings(content, "filePatchingExceptions")),
+            ReadMissionClassName(content),
+            ReadMissionParameters(content));
 
     private static DayZConfigurationModel ReadDayZ(string content, GameServer server) =>
         new(
@@ -547,12 +578,7 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
         content = ReplaceCsvArray(content, "allowedHTMLLoadExtensions", model.AllowedHtmlLoadExtensionsCsv);
         content = ReplaceCsvArray(content, "allowedHTMLLoadURIs", model.AllowedHtmlLoadUrisCsv);
         content = ReplaceCsvArray(content, "filePatchingExceptions", model.FilePatchingExceptionsCsv);
-        if (!string.IsNullOrWhiteSpace(model.Difficulty))
-        {
-            content = ReplaceCfgAssignment(content, "difficulty", QuoteCfg(model.Difficulty));
-        }
-
-        return ReplaceMissionTemplate(content, model.MissionTemplate);
+        return ReplaceArma3Mission(content, model);
     }
 
     private static string ApplyDayZ(string content, DayZConfigurationModel model)
@@ -712,8 +738,176 @@ public sealed class ServerConfigurationService(ApplicationDbContext dbContext)
             : content;
     }
 
+    private static string ReplaceArma3Mission(string content, Arma3ConfigurationModel model)
+    {
+        if (string.IsNullOrWhiteSpace(model.MissionTemplate))
+        {
+            return content;
+        }
+
+        var missionBlock = BuildArma3MissionBlock(model);
+        if (!TryFindClassBlock(content, "Missions", out var missionsBlock))
+        {
+            return content.TrimEnd() + Environment.NewLine + Environment.NewLine + "class Missions" + Environment.NewLine + "{" + Environment.NewLine + missionBlock + Environment.NewLine + "};" + Environment.NewLine;
+        }
+
+        if (TryFindFirstMissionBlock(content, out var existingMissionBlock))
+        {
+            return content[..existingMissionBlock.Start] + missionBlock + content[existingMissionBlock.End..];
+        }
+
+        return content[..missionsBlock.BodyEnd]
+            + Environment.NewLine
+            + missionBlock
+            + Environment.NewLine
+            + content[missionsBlock.BodyEnd..];
+    }
+
+    private static string BuildArma3MissionBlock(Arma3ConfigurationModel model)
+    {
+        var className = SanitizeCfgClassName(model.MissionClassName);
+        var difficulty = NormalizeArma3Difficulty(model.Difficulty);
+        var template = model.MissionTemplate.Replace("\"", "\\\"", StringComparison.Ordinal);
+        var lines = new List<string>
+        {
+            $"    class {className}",
+            "    {",
+            $"        template = \"{template}\";",
+            $"        difficulty = \"{difficulty}\";"
+        };
+
+        var parameters = TrimCommonIndent(model.MissionParameters ?? "").Trim();
+        if (!string.IsNullOrWhiteSpace(parameters))
+        {
+            lines.Add("        class Params");
+            lines.Add("        {");
+            foreach (var line in parameters.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+            {
+                lines.Add($"            {line.Trim()}");
+            }
+
+            lines.Add("        };");
+        }
+
+        lines.Add("    };");
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private static string NormalizeArma3Difficulty(string? difficulty)
+    {
+        var value = difficulty?.Trim();
+        return value?.ToLowerInvariant() switch
+        {
+            "recruit" => "Recruit",
+            "regular" => "Regular",
+            "veteran" => "Veteran",
+            "custom" => "Custom",
+            _ => "Regular"
+        };
+    }
+
+    private static string SanitizeCfgClassName(string? value)
+    {
+        var clean = Regex.Replace(value ?? "", @"[^A-Za-z0-9_]", "", RegexOptions.CultureInvariant);
+        if (string.IsNullOrWhiteSpace(clean))
+        {
+            return "Mission1";
+        }
+
+        return char.IsLetter(clean[0]) || clean[0] == '_'
+            ? clean
+            : "Mission" + clean;
+    }
+
+    private static bool TryFindFirstMissionBlock(string content, out CfgClassBlock block)
+    {
+        block = default;
+        if (!TryFindClassBlock(content, "Missions", out var missionsBlock))
+        {
+            return false;
+        }
+
+        var missionsBody = content.Substring(missionsBlock.BodyStart, missionsBlock.BodyEnd - missionsBlock.BodyStart);
+        var match = Regex.Match(missionsBody, @"\bclass\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*\{", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!match.Success)
+        {
+            return false;
+        }
+
+        var absoluteStart = missionsBlock.BodyStart + match.Index;
+        return TryFindClassBlockAt(content, absoluteStart, out block);
+    }
+
+    private static bool TryFindClassBlock(string content, string className, out CfgClassBlock block)
+    {
+        block = default;
+        var match = Regex.Match(content, $@"\bclass\s+{Regex.Escape(className)}\s*\{{", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!match.Success)
+        {
+            return false;
+        }
+
+        return TryFindClassBlockAt(content, match.Index, out block);
+    }
+
+    private static bool TryFindClassBlockAt(string content, int classStart, out CfgClassBlock block)
+    {
+        block = default;
+        var openBrace = content.IndexOf('{', classStart);
+        if (openBrace < 0)
+        {
+            return false;
+        }
+
+        var depth = 0;
+        for (var index = openBrace; index < content.Length; index++)
+        {
+            if (content[index] == '{')
+            {
+                depth++;
+            }
+            else if (content[index] == '}')
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    var end = index + 1;
+                    while (end < content.Length && char.IsWhiteSpace(content[end]))
+                    {
+                        end++;
+                    }
+
+                    if (end < content.Length && content[end] == ';')
+                    {
+                        end++;
+                    }
+
+                    block = new CfgClassBlock(classStart, openBrace + 1, index, end);
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static string TrimCommonIndent(string value)
+    {
+        var lines = value.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+        var nonEmpty = lines.Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+        if (nonEmpty.Length == 0)
+        {
+            return "";
+        }
+
+        var minIndent = nonEmpty.Min(x => x.TakeWhile(char.IsWhiteSpace).Count());
+        return string.Join(Environment.NewLine, lines.Select(x => x.Length >= minIndent ? x[minIndent..] : x));
+    }
+
     private static string ToCfgBool(bool value) => value ? "1" : "0";
 
     private static string QuoteCfg(string? value) =>
         "\"" + (value ?? "").Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+
+    private readonly record struct CfgClassBlock(int Start, int BodyStart, int BodyEnd, int End);
 }

@@ -1,6 +1,7 @@
 using BohemiaServerManager.Infrastructure;
 using BohemiaServerManager.Infrastructure.Data;
 using FluentAssertions;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -38,6 +39,7 @@ public sealed class DependencyInjectionTests
         }
         finally
         {
+            SqliteConnection.ClearAllPools();
             if (Directory.Exists(contentRoot))
             {
                 Directory.Delete(contentRoot, recursive: true);
