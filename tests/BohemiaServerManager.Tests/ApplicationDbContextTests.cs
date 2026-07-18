@@ -80,7 +80,7 @@ public sealed class ApplicationDbContextTests
     }
 
     [Fact]
-    public async Task InitializeSchemaAsync_adds_missing_workshop_remote_update_column_to_legacy_sqlite_schema()
+    public async Task InitializeSchemaAsync_adds_missing_workshop_metadata_columns_to_legacy_sqlite_schema()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -113,11 +113,16 @@ public sealed class ApplicationDbContextTests
 
         await db.InitializeSchemaAsync(CancellationToken.None);
 
-        await using var verifyCommand = connection.CreateCommand();
-        verifyCommand.CommandText = "SELECT COUNT(*) FROM pragma_table_info('WorkshopMods') WHERE name = 'RemoteUpdatedAt'";
-        var columnCount = Convert.ToInt32(await verifyCommand.ExecuteScalarAsync());
+        await using var updatedCommand = connection.CreateCommand();
+        updatedCommand.CommandText = "SELECT COUNT(*) FROM pragma_table_info('WorkshopMods') WHERE name = 'RemoteUpdatedAt'";
+        var updatedColumnCount = Convert.ToInt32(await updatedCommand.ExecuteScalarAsync());
 
-        columnCount.Should().Be(1);
+        await using var versionCommand = connection.CreateCommand();
+        versionCommand.CommandText = "SELECT COUNT(*) FROM pragma_table_info('WorkshopMods') WHERE name = 'RemoteVersion'";
+        var versionColumnCount = Convert.ToInt32(await versionCommand.ExecuteScalarAsync());
+
+        updatedColumnCount.Should().Be(1);
+        versionColumnCount.Should().Be(1);
     }
 
     [Fact]

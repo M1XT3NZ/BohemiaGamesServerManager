@@ -136,6 +136,14 @@ public static class ApplicationDbContextSchema
                     cancellationToken);
             }
 
+            if (await SqliteTableExistsAsync(dbContext, "WorkshopMods", cancellationToken)
+                && !await SqliteColumnExistsAsync(dbContext, "WorkshopMods", "RemoteVersion", cancellationToken))
+            {
+                await dbContext.Database.ExecuteSqlRawAsync(
+                    """ALTER TABLE "WorkshopMods" ADD COLUMN "RemoteVersion" TEXT NULL;""",
+                    cancellationToken);
+            }
+
             if (await SqliteTableExistsAsync(dbContext, "GameServers", cancellationToken)
                 && !await SqliteColumnExistsAsync(dbContext, "GameServers", "ModKeySyncMode", cancellationToken))
             {
@@ -201,6 +209,9 @@ public static class ApplicationDbContextSchema
                     ) THEN
                         ALTER TABLE "WorkshopMods"
                             ADD COLUMN IF NOT EXISTS "RemoteUpdatedAt" timestamp with time zone NULL;
+
+                        ALTER TABLE "WorkshopMods"
+                            ADD COLUMN IF NOT EXISTS "RemoteVersion" text NULL;
                     END IF;
 
                     IF EXISTS (
