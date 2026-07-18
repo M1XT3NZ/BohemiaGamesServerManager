@@ -37,10 +37,15 @@ public abstract class GameServerProviderBase : IGameServerProvider
             args.Add("-profiles=" + server.ProfileDirectory);
         }
 
-        var (clientMods, serverMods) = GetAssignedModPaths(server);
+        var (clientMods, serverMods, headlessClientMods) = GetAssignedModPaths(server);
         if (clientMods.Count > 0)
         {
             args.Add("-mod=" + string.Join(';', clientMods));
+        }
+
+        if (GameKind == GameKind.Arma3 && headlessClientMods.Count > 0)
+        {
+            args.Add("-clientMod=" + string.Join(';', headlessClientMods));
         }
 
         if (serverMods.Count > 0)
@@ -63,10 +68,11 @@ public abstract class GameServerProviderBase : IGameServerProvider
     public virtual string? GetBetaBranch(GameDefinition definition) =>
         definition.Branch == ReleaseBranch.Experimental ? "experimental" : null;
 
-    protected static (IReadOnlyList<string> ClientMods, IReadOnlyList<string> ServerMods) GetAssignedModPaths(GameServer server)
+    protected static (IReadOnlyList<string> ClientMods, IReadOnlyList<string> ServerMods, IReadOnlyList<string> HeadlessClientMods) GetAssignedModPaths(GameServer server)
     {
         var clientMods = new List<string>();
         var serverMods = new List<string>();
+        var headlessClientMods = new List<string>();
         foreach (var entry in server.ModAssignments
                      .SelectMany(x => x.ModPreset?.Entries ?? [])
                      .Where(x => x.IsEnabled)
@@ -82,13 +88,17 @@ public abstract class GameServerProviderBase : IGameServerProvider
             {
                 serverMods.Add(path);
             }
+            else if (entry.IsHeadlessClientSide)
+            {
+                headlessClientMods.Add(path);
+            }
             else
             {
                 clientMods.Add(path);
             }
         }
 
-        return (clientMods, serverMods);
+        return (clientMods, serverMods, headlessClientMods);
     }
 }
 

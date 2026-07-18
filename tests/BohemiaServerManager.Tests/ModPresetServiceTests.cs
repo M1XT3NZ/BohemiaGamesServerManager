@@ -127,14 +127,14 @@ public sealed class ModPresetServiceTests
             new FixedWorkshopFileMetadataResolver(("843425103", "CBA_A3")),
             new FixedWorkshopCollectionResolver());
         var presetId = await service.CreateAsync(KnownIds.Arma3Definition, "Exported Preset", CancellationToken.None);
-        await service.AddManyAsync(presetId, "843425103", isServerSide: false, isClientSide: true, CancellationToken.None);
+        await service.AddManyAsync(presetId, "843425103", isServerSide: false, isClientSide: true, CancellationToken.None, isHeadlessClientSide: true);
 
         var json = await service.ExportJsonAsync(presetId, CancellationToken.None);
         var result = await service.ImportJsonAsync(json, "Imported Preset", CancellationToken.None);
 
         var imported = await service.GetAsync(result.PresetId, CancellationToken.None);
         imported.Name.Should().Be("Imported Preset");
-        imported.Entries.Should().ContainSingle(x => x.WorkshopId == "843425103" && x.Title == "CBA_A3");
+        imported.Entries.Should().ContainSingle(x => x.WorkshopId == "843425103" && x.Title == "CBA_A3" && x.IsHeadlessClientSide);
     }
 
     [Fact]

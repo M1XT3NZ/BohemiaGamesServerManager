@@ -751,6 +751,7 @@ else
                                 <MudTextField @bind-Value="_newModLocalPath" Label="Local path" Variant="Variant.Outlined" />
                                 <MudCheckBox @bind-Value="_newModServerSide" Color="Color.Primary" Label="Server-side mod" />
                                 <MudCheckBox @bind-Value="_newModClientSide" Color="Color.Primary" Label="Client-side mod" />
+                                <MudCheckBox @bind-Value="_newModHeadlessClientSide" Color="Color.Primary" Label="Arma 3 headless client mod" />
                                 <MudAlert Severity="Severity.Info" Dense="true">This adds the mod to the preset and launch arguments. Use update actions to download Workshop content.</MudAlert>
                                 <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" OnClick="AddModAsync">Add Mod</MudButton>
                                 <MudDivider />
@@ -833,7 +834,20 @@ else
                                             </MudStack>
                                         </MudTd>
                                         <MudTd>
-                                            <MudChip T="string" Size="Size.Small" Color="@(context.IsServerSide ? Color.Warning : Color.Primary)">@(context.IsServerSide ? "Server" : "Client")</MudChip>
+                                            <MudStack Row Spacing="1">
+                                                @if (context.IsServerSide)
+                                                {
+                                                    <MudChip T="string" Size="Size.Small" Color="Color.Warning">Server</MudChip>
+                                                }
+                                                @if (context.IsClientSide)
+                                                {
+                                                    <MudChip T="string" Size="Size.Small" Color="Color.Primary">Client</MudChip>
+                                                }
+                                                @if (context.IsHeadlessClientSide)
+                                                {
+                                                    <MudChip T="string" Size="Size.Small" Color="Color.Info">Headless</MudChip>
+                                                }
+                                            </MudStack>
                                         </MudTd>
                                         <MudTd>
                                             <MudStack Spacing="1">
@@ -977,6 +991,7 @@ else
     private WorkshopCollectionPreviewModel? _collectionPreview;
     private bool _newModServerSide;
     private bool _newModClientSide = true;
+    private bool _newModHeadlessClientSide;
     private ServerMetric? _latestMetric;
     private TimeSpan _metricRange = TimeSpan.FromHours(1);
     private List<ServerMetric> _metricRows = [];
@@ -1726,7 +1741,7 @@ else
     {
         try
         {
-            await ModService.AddAsync(Id, _newWorkshopId, _newModTitle, _newModLocalPath, _newModServerSide, _newModClientSide, CancellationToken.None);
+            await ModService.AddAsync(Id, _newWorkshopId, _newModTitle, _newModLocalPath, _newModServerSide, _newModClientSide, CancellationToken.None, _newModHeadlessClientSide);
             _newWorkshopId = "";
             _newModTitle = "";
             _newModLocalPath = "";
@@ -1745,7 +1760,7 @@ else
     {
         try
         {
-            var added = await ModService.AddManyAsync(Id, _bulkWorkshopIds, _newModServerSide, _newModClientSide, CancellationToken.None);
+            var added = await ModService.AddManyAsync(Id, _bulkWorkshopIds, _newModServerSide, _newModClientSide, CancellationToken.None, _newModHeadlessClientSide);
             _bulkWorkshopIds = "";
             Snackbar.Add($"Added {added} mod(s).", added == 0 ? Severity.Info : Severity.Success);
             await LoadAsync();
@@ -1788,7 +1803,7 @@ else
     {
         try
         {
-            var added = await ModService.ImportCollectionAsync(Id, _collectionIdOrUrl, _newModServerSide, _newModClientSide, CancellationToken.None);
+            var added = await ModService.ImportCollectionAsync(Id, _collectionIdOrUrl, _newModServerSide, _newModClientSide, CancellationToken.None, _newModHeadlessClientSide);
             Snackbar.Add($"Imported {added} mod(s) from collection.", added == 0 ? Severity.Info : Severity.Success);
             if (updateAfterImport && added > 0)
             {

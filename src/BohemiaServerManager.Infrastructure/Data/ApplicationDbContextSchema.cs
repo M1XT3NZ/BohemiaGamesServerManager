@@ -176,6 +176,14 @@ public static class ApplicationDbContextSchema
                     cancellationToken);
             }
 
+            if (await SqliteTableExistsAsync(dbContext, "ModPresetEntries", cancellationToken)
+                && !await SqliteColumnExistsAsync(dbContext, "ModPresetEntries", "IsHeadlessClientSide", cancellationToken))
+            {
+                await dbContext.Database.ExecuteSqlRawAsync(
+                    """ALTER TABLE "ModPresetEntries" ADD COLUMN "IsHeadlessClientSide" INTEGER NOT NULL DEFAULT 0;""",
+                    cancellationToken);
+            }
+
             return;
         }
 
@@ -222,6 +230,16 @@ public static class ApplicationDbContextSchema
 
                         ALTER TABLE "ScheduledTasks"
                             ADD COLUMN IF NOT EXISTS "LastResult" text NOT NULL DEFAULT '';
+                    END IF;
+
+                    IF EXISTS (
+                        SELECT 1
+                        FROM information_schema.tables
+                        WHERE table_schema = current_schema()
+                            AND table_name = 'ModPresetEntries'
+                    ) THEN
+                        ALTER TABLE "ModPresetEntries"
+                            ADD COLUMN IF NOT EXISTS "IsHeadlessClientSide" boolean NOT NULL DEFAULT false;
                     END IF;
                 END $$;
                 """,

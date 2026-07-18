@@ -130,7 +130,8 @@ public sealed class ModPresetService(
                 WorkshopModId = entry.WorkshopModId,
                 SortOrder = entry.SortOrder,
                 IsEnabled = entry.IsEnabled,
-                IsServerSide = entry.IsServerSide
+                IsServerSide = entry.IsServerSide,
+                IsHeadlessClientSide = entry.IsHeadlessClientSide
             });
         }
 
@@ -165,7 +166,7 @@ public sealed class ModPresetService(
 
         var model = new ModPresetExportModel(
             ExportFormat,
-            1,
+            2,
             preset.Name,
             preset.GameDefinition.Kind,
             preset.GameDefinition.Branch,
@@ -177,6 +178,7 @@ public sealed class ModPresetService(
                     x.SortOrder,
                     x.IsEnabled,
                     x.IsServerSide,
+                    x.IsHeadlessClientSide,
                     x.WorkshopMod?.IsClientSide ?? true))
                 .Where(x => !string.IsNullOrWhiteSpace(x.WorkshopId))
                 .ToArray());
@@ -233,6 +235,7 @@ public sealed class ModPresetService(
                 x.Title,
                 x.IsEnabled,
                 x.IsServerSide,
+                x.IsHeadlessClientSide,
                 x.IsClientSide))
             .ToArray();
 
@@ -259,7 +262,8 @@ public sealed class ModPresetService(
         string workshopIds,
         bool isServerSide,
         bool isClientSide,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool isHeadlessClientSide = false)
     {
         var ids = ExtractWorkshopIds(workshopIds);
         if (ids.Count == 0)
@@ -274,7 +278,7 @@ public sealed class ModPresetService(
         var added = 0;
         foreach (var id in ids)
         {
-            if (await AddWorkshopIdAsync(preset, id, isServerSide, isClientSide, metadata, cancellationToken))
+            if (await AddWorkshopIdAsync(preset, id, isServerSide, isClientSide, isHeadlessClientSide, metadata, cancellationToken))
             {
                 added++;
             }
@@ -289,7 +293,8 @@ public sealed class ModPresetService(
         string collectionIdOrUrl,
         bool isServerSide,
         bool isClientSide,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool isHeadlessClientSide = false)
     {
         var ids = await collectionResolver.ResolveWorkshopIdsAsync(collectionIdOrUrl, cancellationToken);
         if (ids.Count == 0)
@@ -304,7 +309,7 @@ public sealed class ModPresetService(
         var added = 0;
         foreach (var id in ids)
         {
-            if (await AddWorkshopIdAsync(preset, id, isServerSide, isClientSide, metadata, cancellationToken))
+            if (await AddWorkshopIdAsync(preset, id, isServerSide, isClientSide, isHeadlessClientSide, metadata, cancellationToken))
             {
                 added++;
             }
@@ -356,6 +361,7 @@ public sealed class ModPresetService(
                     item.IsEnabled,
                     item.IsServerSide,
                     item.IsClientSide,
+                    item.IsHeadlessClientSide,
                     sortOrder,
                     metadata,
                     cancellationToken))
@@ -423,6 +429,7 @@ public sealed class ModPresetService(
         string workshopId,
         bool isServerSide,
         bool isClientSide,
+        bool isHeadlessClientSide,
         IReadOnlyDictionary<string, WorkshopFileMetadata> metadata,
         CancellationToken cancellationToken)
         => await AddWorkshopIdAsync(
@@ -432,6 +439,7 @@ public sealed class ModPresetService(
             isEnabled: true,
             isServerSide,
             isClientSide,
+            isHeadlessClientSide,
             sortOrder: null,
             metadata,
             cancellationToken);
@@ -443,6 +451,7 @@ public sealed class ModPresetService(
         bool isEnabled,
         bool isServerSide,
         bool isClientSide,
+        bool isHeadlessClientSide,
         int? sortOrder,
         IReadOnlyDictionary<string, WorkshopFileMetadata> metadata,
         CancellationToken cancellationToken)
@@ -504,7 +513,8 @@ public sealed class ModPresetService(
             WorkshopModId = mod.Id,
             SortOrder = sortOrder ?? nextSort + 10,
             IsEnabled = isEnabled,
-            IsServerSide = isServerSide
+            IsServerSide = isServerSide,
+            IsHeadlessClientSide = isHeadlessClientSide
         });
         return true;
     }
@@ -550,6 +560,7 @@ public sealed class ModPresetService(
             entry.SortOrder,
             entry.IsEnabled,
             entry.IsServerSide,
+            entry.IsHeadlessClientSide,
             mod?.IsClientSide ?? true,
             localPathExists,
             GetUpdateState(mod, localPath, localPathExists),
@@ -709,7 +720,7 @@ public sealed class ModPresetService(
                     var workshopId = ExtractFirstWorkshopId(link ?? "");
                     return workshopId is null
                         ? null
-                        : new ImportedWorkshopMod(workshopId, title ?? "", IsEnabled: true, IsServerSide: false, IsClientSide: true);
+                        : new ImportedWorkshopMod(workshopId, title ?? "", IsEnabled: true, IsServerSide: false, IsClientSide: true, IsHeadlessClientSide: false);
                 })
                 .Where(x => x is not null)
                 .Cast<ImportedWorkshopMod>()
@@ -733,7 +744,8 @@ public sealed class ModPresetService(
                 StripTags(System.Net.WebUtility.HtmlDecode(x.Groups["title"].Value)).Trim(),
                 IsEnabled: true,
                 IsServerSide: false,
-                IsClientSide: true))
+                IsClientSide: true,
+                IsHeadlessClientSide: false))
             .ToArray();
     }
 
@@ -751,5 +763,6 @@ public sealed class ModPresetService(
         string Title,
         bool IsEnabled,
         bool IsServerSide,
-        bool IsClientSide);
+        bool IsClientSide,
+        bool IsHeadlessClientSide);
 }

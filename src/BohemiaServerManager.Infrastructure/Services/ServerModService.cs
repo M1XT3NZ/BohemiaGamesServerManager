@@ -50,10 +50,11 @@ public sealed class ServerModService(
         string? localPath,
         bool isServerSide,
         bool isClientSide,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool isHeadlessClientSide = false)
     {
         var metadata = await ResolveMetadataAsync([workshopId], cancellationToken);
-        await AddWorkshopIdAsync(serverId, workshopId, title, localPath, isServerSide, isClientSide, metadata, cancellationToken);
+        await AddWorkshopIdAsync(serverId, workshopId, title, localPath, isServerSide, isClientSide, isHeadlessClientSide, metadata, cancellationToken);
     }
 
     public async Task<int> AddManyAsync(
@@ -61,7 +62,8 @@ public sealed class ServerModService(
         string workshopIds,
         bool isServerSide,
         bool isClientSide,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool isHeadlessClientSide = false)
     {
         var ids = ExtractWorkshopIds(workshopIds);
         if (ids.Count == 0)
@@ -73,7 +75,7 @@ public sealed class ServerModService(
         var added = 0;
         foreach (var id in ids)
         {
-            if (await AddWorkshopIdAsync(serverId, id, null, null, isServerSide, isClientSide, metadata, cancellationToken))
+            if (await AddWorkshopIdAsync(serverId, id, null, null, isServerSide, isClientSide, isHeadlessClientSide, metadata, cancellationToken))
             {
                 added++;
             }
@@ -87,7 +89,8 @@ public sealed class ServerModService(
         string collectionIdOrUrl,
         bool isServerSide,
         bool isClientSide,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool isHeadlessClientSide = false)
     {
         var ids = await collectionResolver.ResolveWorkshopIdsAsync(collectionIdOrUrl, cancellationToken);
         if (ids.Count == 0)
@@ -99,7 +102,7 @@ public sealed class ServerModService(
         var added = 0;
         foreach (var id in ids)
         {
-            if (await AddWorkshopIdAsync(serverId, id, null, null, isServerSide, isClientSide, metadata, cancellationToken))
+            if (await AddWorkshopIdAsync(serverId, id, null, null, isServerSide, isClientSide, isHeadlessClientSide, metadata, cancellationToken))
             {
                 added++;
             }
@@ -157,6 +160,7 @@ public sealed class ServerModService(
         string? localPath,
         bool isServerSide,
         bool isClientSide,
+        bool isHeadlessClientSide,
         IReadOnlyDictionary<string, WorkshopFileMetadata>? metadata,
         CancellationToken cancellationToken)
     {
@@ -223,7 +227,8 @@ public sealed class ServerModService(
             WorkshopModId = mod.Id,
             SortOrder = nextSort + 10,
             IsEnabled = true,
-            IsServerSide = isServerSide
+            IsServerSide = isServerSide,
+            IsHeadlessClientSide = isHeadlessClientSide
         });
         await dbContext.SaveChangesAsync(cancellationToken);
         return true;
@@ -895,6 +900,7 @@ public sealed class ServerModService(
             entry.SortOrder,
             entry.IsEnabled,
             entry.IsServerSide,
+            entry.IsHeadlessClientSide,
             mod?.IsClientSide ?? true,
             localPathExists,
             status.State,

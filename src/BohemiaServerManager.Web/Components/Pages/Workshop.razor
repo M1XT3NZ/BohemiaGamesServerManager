@@ -132,6 +132,7 @@
                                     <MudStack Spacing="2">
                                         <MudCheckBox @bind-Value="_addServerSide" Color="Color.Primary" Label="Server-side mod" />
                                         <MudCheckBox @bind-Value="_addClientSide" Color="Color.Primary" Label="Client-side mod" />
+                                        <MudCheckBox @bind-Value="_addHeadlessClientSide" Color="Color.Primary" Label="Arma 3 headless client mod" />
                                         <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.PlaylistAdd" OnClick="AddModsAsync">Add IDs</MudButton>
                                     </MudStack>
                                 </MudItem>
@@ -185,6 +186,10 @@
                                             @if (context.IsClientSide)
                                             {
                                                 <MudChip T="string" Size="Size.Small" Color="Color.Primary">Client</MudChip>
+                                            }
+                                            @if (context.IsHeadlessClientSide)
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Color="Color.Info">Headless</MudChip>
                                             }
                                         </MudStack>
                                     </MudTd>
@@ -263,6 +268,7 @@
     private string _collectionIdOrUrl = "";
     private bool _addServerSide;
     private bool _addClientSide = true;
+    private bool _addHeadlessClientSide;
     private bool _confirmDelete;
     private readonly HashSet<Guid> _selectedServerIds = [];
 
@@ -456,7 +462,7 @@
 
         try
         {
-            var added = await PresetService.AddManyAsync(_detail.Id, _workshopIds, _addServerSide, _addClientSide, CancellationToken.None);
+            var added = await PresetService.AddManyAsync(_detail.Id, _workshopIds, _addServerSide, _addClientSide, CancellationToken.None, _addHeadlessClientSide);
             _workshopIds = "";
             Snackbar.Add($"Added {added} mod(s).", added == 0 ? Severity.Info : Severity.Success);
             await LoadAsync();
@@ -476,7 +482,7 @@
 
         try
         {
-            var added = await PresetService.ImportCollectionAsync(_detail.Id, _collectionIdOrUrl, _addServerSide, _addClientSide, CancellationToken.None);
+            var added = await PresetService.ImportCollectionAsync(_detail.Id, _collectionIdOrUrl, _addServerSide, _addClientSide, CancellationToken.None, _addHeadlessClientSide);
             _collectionIdOrUrl = "";
             Snackbar.Add($"Imported {added} collection item(s).", added == 0 ? Severity.Info : Severity.Success);
             await LoadAsync();

@@ -1288,6 +1288,51 @@ public sealed class ServerPipelineTests
     }
 
     [Fact]
+    public async Task Arma3_headless_client_mod_entries_use_clientMod_launch_argument()
+    {
+        var root = CreateTempRoot();
+        var clientMod = Path.Combine(root, "mods", "@client");
+        var headlessMod = Path.Combine(root, "mods", "@headless");
+        var serverMod = Path.Combine(root, "mods", "@server");
+        Directory.CreateDirectory(clientMod);
+        Directory.CreateDirectory(headlessMod);
+        Directory.CreateDirectory(serverMod);
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            await using var db = await CreateDbAsync(connection);
+            var provisioning = new ServerProvisioningService(db, new ServerCreateRequestValidator());
+            var serverId = await provisioning.CreateAsync(CreateRequest(root, GameKind.Arma3, ReleaseBranch.Stable, "Arma local"), CancellationToken.None);
+            var service = CreateModService(db);
+            await service.AddAsync(serverId, "123", "Client", clientMod, isServerSide: false, isClientSide: true, CancellationToken.None);
+            await service.AddAsync(serverId, "456", "Headless", headlessMod, isServerSide: false, isClientSide: true, CancellationToken.None, isHeadlessClientSide: true);
+            await service.AddAsync(serverId, "789", "Server", serverMod, isServerSide: true, isClientSide: false, CancellationToken.None);
+
+            var server = await db.GameServers
+                .Include(x => x.GameDefinition)
+                .Include(x => x.ModAssignments)
+                    .ThenInclude(x => x.ModPreset)
+                        .ThenInclude(x => x!.Entries)
+                            .ThenInclude(x => x.WorkshopMod)
+                .SingleAsync(x => x.Id == serverId);
+            var provider = new Arma3ServerProvider(new LaunchParameterBuilder());
+
+            var args = provider.BuildArguments(server, []);
+
+            args.Should().Contain("-mod=" + clientMod);
+            args.Should().Contain("-clientMod=" + headlessMod);
+            args.Should().Contain("-serverMod=" + serverMod);
+            var preset = await service.GetAsync(serverId, CancellationToken.None);
+            preset.Entries.Should().ContainSingle(x => x.WorkshopId == "456" && x.IsHeadlessClientSide);
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
     public async Task ServerModService_updates_workshop_mod_with_global_credentials_and_streams_output()
     {
         var root = CreateTempRoot();

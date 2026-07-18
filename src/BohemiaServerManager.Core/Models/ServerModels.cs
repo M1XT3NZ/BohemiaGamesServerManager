@@ -339,6 +339,7 @@ public sealed record ServerModEntryModel(
     int SortOrder,
     bool IsEnabled,
     bool IsServerSide,
+    bool IsHeadlessClientSide,
     bool IsClientSide,
     bool LocalPathExists,
     WorkshopModUpdateState UpdateState,
@@ -407,6 +408,7 @@ public sealed record ModPresetExportEntryModel(
     int SortOrder,
     bool IsEnabled,
     bool IsServerSide,
+    bool IsHeadlessClientSide,
     bool IsClientSide);
 
 public enum WorkshopModUpdateState

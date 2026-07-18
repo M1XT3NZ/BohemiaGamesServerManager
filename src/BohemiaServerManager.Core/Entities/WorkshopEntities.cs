@@ -31,6 +31,7 @@ public sealed class ModPresetEntry : BaseEntity
     public int SortOrder { get; set; }
     public bool IsEnabled { get; set; } = true;
     public bool IsServerSide { get; set; }
+    public bool IsHeadlessClientSide { get; set; }
 }
 
 public sealed class ServerModAssignment : BaseEntity

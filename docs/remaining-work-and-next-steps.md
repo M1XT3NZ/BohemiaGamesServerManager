@@ -82,6 +82,7 @@ Recently completed work includes:
 - Arma 3 mission form saves preserve custom/unmanaged child classes inside `class Missions` when they do not contain a mission template.
 - Create-server port allocation now skips ports already assigned to managed servers and ports currently bound by local TCP/UDP listeners.
 - Mod key synchronization modes for copy, symbolic links, Windows directory junctions, and direct/custom keys folder references.
+- Arma 3 headless client mod preset entries with `-clientMod` launch argument generation and JSON import/export preservation.
 
 ## Phase 1 Remaining
 
@@ -89,7 +90,6 @@ Recently completed work includes:
 
 ## Phase 2 Remaining
 
-- Arma 3 headless client mod presets.
 - Official Arma 3 Launcher-compatible preset export.
 - DayZ stable/experimental-specific mod handling polish.
 - Reforger addon dependency handling.
@@ -176,7 +176,6 @@ Start Phase 2 next.
 Recommended order:
 
 1. Game-specific mod polish:
-   - Arma 3 headless client presets
    - Official Arma 3 Launcher-compatible preset export
    - DayZ stable/experimental handling
    - Reforger addon/scenario/dependency handling
@@ -231,4 +230,4 @@ Recommended items:
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Phase 1 is complete and Phase 2 is in progress. Start with game-specific mod polish: Arma 3 headless client presets, Official Arma 3 Launcher-compatible preset export, DayZ stable/experimental handling, and Reforger addon/scenario/dependency handling. Treat scheduled updates, backup execution, restart warning delivery, and scheduler edit/delete polish as Phase 5 non-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
+Continue BohemiaServerManager. Phase 1 is complete and Phase 2 is in progress. Start with game-specific mod polish: Official Arma 3 Launcher-compatible preset export, DayZ stable/experimental handling, and Reforger addon/scenario/dependency handling. Treat scheduled updates, backup execution, restart warning delivery, and scheduler edit/delete polish as Phase 5 non-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.

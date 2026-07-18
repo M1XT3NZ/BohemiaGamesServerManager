@@ -579,6 +579,9 @@ namespace BohemiaServerManager.Infrastructure.Data.Migrations
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsHeadlessClientSide")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("IsServerSide")
                         .HasColumnType("INTEGER");
 

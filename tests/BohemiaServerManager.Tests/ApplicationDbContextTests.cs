@@ -210,4 +210,42 @@ public sealed class ApplicationDbContextTests
         lastColumnCount.Should().Be(1);
         resultColumnCount.Should().Be(1);
     }
+
+    [Fact]
+    public async Task InitializeSchemaAsync_adds_missing_headless_client_mod_entry_column_to_legacy_sqlite_schema()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                CREATE TABLE "ModPresetEntries" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_ModPresetEntries" PRIMARY KEY,
+                    "CreatedAt" TEXT NOT NULL,
+                    "UpdatedAt" TEXT NOT NULL,
+                    "ModPresetId" TEXT NOT NULL,
+                    "WorkshopModId" TEXT NOT NULL,
+                    "SortOrder" INTEGER NOT NULL,
+                    "IsEnabled" INTEGER NOT NULL,
+                    "IsServerSide" INTEGER NOT NULL
+                );
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        await using var db = new ApplicationDbContext(options);
+
+        await db.InitializeSchemaAsync(CancellationToken.None);
+
+        await using var verifyCommand = connection.CreateCommand();
+        verifyCommand.CommandText = "SELECT COUNT(*) FROM pragma_table_info('ModPresetEntries') WHERE name = 'IsHeadlessClientSide'";
+        var columnCount = Convert.ToInt32(await verifyCommand.ExecuteScalarAsync());
+
+        columnCount.Should().Be(1);
+    }
 }
