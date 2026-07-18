@@ -2,6 +2,7 @@
 @attribute [Authorize(Policy = "ManageServers")]
 @inject ApplicationDbContext DbContext
 @inject ModPresetService PresetService
+@inject IReforgerWorkshopResolver ReforgerWorkshopResolver
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
 
@@ -14,6 +15,14 @@
             <MudText Typo="Typo.body2" Class="bsm-muted">Create reusable mod presets and assign them to compatible servers.</MudText>
         </MudStack>
         <MudSpacer />
+        <MudStack Row Spacing="1" Class="bsm-workshop-header-stats">
+            <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@_presets.Count preset(s)</MudChip>
+            @if (_detail is not null)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">@_detail.Entries.Count mod(s)</MudChip>
+                <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">@_detail.Servers.Count(x => x.IsAssigned) assigned</MudChip>
+            }
+        </MudStack>
         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadAsync">Refresh</MudButton>
     </MudStack>
 
@@ -31,53 +40,58 @@
 
     <MudGrid>
         <MudItem xs="12" lg="4">
-            <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
-                <MudStack Spacing="3">
-                    <MudText Typo="Typo.h6">Create Preset</MudText>
-                    <MudAlert Severity="Severity.Info" Dense="true">A preset is a reusable ordered mod list. Assign one preset to one or more servers that run the same game branch and Workshop app. DayZ Stable and DayZ Experimental are separate Workshop targets.</MudAlert>
-                    <MudSelect T="Guid" @bind-Value="_newPresetGameDefinitionId" Label="Game" Variant="Variant.Outlined" Dense="true">
-                        @foreach (var game in _gameDefinitions)
-                        {
-                            <MudSelectItem T="Guid" Value="@game.Id">@GetPresetGameLabel(game)</MudSelectItem>
-                        }
-                    </MudSelect>
-                    <MudTextField @bind-Value="_newPresetName" Label="Preset name" Variant="Variant.Outlined" />
-                    <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" OnClick="CreatePresetAsync">Create Preset</MudButton>
-                    <MudDivider />
-                    <MudText Typo="Typo.h6">Import Preset</MudText>
-                    <MudAlert Severity="Severity.Info" Dense="true">Import a manager JSON export or an official Arma 3 Launcher HTML preset. JSON imports preserve the source game branch, including separate DayZ Stable and Experimental presets.</MudAlert>
-                    <MudTextField @bind-Value="_importNameOverride" Label="Optional new name" Variant="Variant.Outlined" />
+            <MudPaper Class="pa-3 bsm-metric-card" Elevation="0">
+                <MudStack Spacing="2">
                     <MudStack Row AlignItems="AlignItems.Center">
-                        <MudFileUpload T="IBrowserFile" FilesChanged="ImportPresetFileAsync" Accept=".json,.html,.htm" MaximumFileCount="1">
-                            <CustomContent Context="upload">
-                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile" OnClick="@upload.OpenFilePickerAsync">Import File</MudButton>
-                            </CustomContent>
-                        </MudFileUpload>
+                        <MudStack Spacing="0">
+                            <MudText Typo="Typo.h6">Preset Library</MudText>
+                            <MudText Typo="Typo.caption" Class="bsm-muted">Reusable mod lists by game branch.</MudText>
+                        </MudStack>
+                        <MudSpacer />
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@_presets.Count</MudChip>
                     </MudStack>
-                    <MudDivider />
-                    <MudText Typo="Typo.h6">Presets</MudText>
-                    <MudTable Items="_presets" Dense="true" Hover="true" Elevation="0">
-                        <HeaderContent>
-                            <MudTh>Name</MudTh>
-                            <MudTh>Game</MudTh>
-                            <MudTh></MudTh>
-                        </HeaderContent>
-                        <RowTemplate>
-                            <MudTd>
-                                <MudStack Spacing="0">
-                                    <MudText Typo="Typo.body2">@context.Name</MudText>
-                                    <MudText Typo="Typo.caption">@context.EntryCount mod(s), @context.AssignedServerCount server(s)</MudText>
-                                </MudStack>
-                            </MudTd>
-                            <MudTd>@context.GameName</MudTd>
-                            <MudTd>
-                                <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" Color="Color.Primary" OnClick="@(() => SelectPresetAsync(context.Id))" />
-                            </MudTd>
-                        </RowTemplate>
-                        <NoRecordsContent>
-                            <MudText Typo="Typo.body2">No mod presets exist yet.</MudText>
-                        </NoRecordsContent>
-                    </MudTable>
+
+                    <MudPaper Class="pa-2 bsm-workshop-sidebar-panel" Elevation="0">
+                        <MudStack Spacing="1">
+                            <MudText Typo="Typo.subtitle2">New / Import</MudText>
+                            <MudSelect T="Guid" @bind-Value="_newPresetGameDefinitionId" Label="Game" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                @foreach (var game in _gameDefinitions)
+                                {
+                                    <MudSelectItem T="Guid" Value="@game.Id">@GetPresetGameLabel(game)</MudSelectItem>
+                                }
+                            </MudSelect>
+                            <MudTextField @bind-Value="_newPresetName" Label="Preset name" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            <MudButton Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small" FullWidth="true" StartIcon="@Icons.Material.Filled.Add" OnClick="CreatePresetAsync">Create Preset</MudButton>
+                            <MudDivider />
+                            <MudTextField @bind-Value="_importNameOverride" Label="Import as name (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            <MudFileUpload T="IBrowserFile" FilesChanged="ImportPresetFileAsync" Accept=".json,.html,.htm" MaximumFileCount="1">
+                                <CustomContent Context="upload">
+                                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" FullWidth="true" StartIcon="@Icons.Material.Filled.UploadFile" OnClick="@upload.OpenFilePickerAsync">Import JSON / HTML</MudButton>
+                                </CustomContent>
+                            </MudFileUpload>
+                        </MudStack>
+                    </MudPaper>
+
+                    @if (_presets.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2">No mod presets exist yet.</MudText>
+                    }
+                    else
+                    {
+                        <div class="bsm-preset-list">
+                            @foreach (var preset in _presets)
+                            {
+                                <div class="bsm-preset-row @GetPresetRowClass(preset, 0)">
+                                    <div class="bsm-preset-row-main">
+                                        <MudText Typo="Typo.body2">@preset.Name</MudText>
+                                        <MudText Typo="Typo.caption" Class="bsm-muted">@preset.EntryCount mod(s), @preset.AssignedServerCount server(s)</MudText>
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@preset.GameName</MudChip>
+                                    </div>
+                                    <MudButton Size="Size.Small" Variant="@GetPresetSelectVariant(preset.Id)" Color="Color.Primary" OnClick="@(() => SelectPresetAsync(preset.Id))">@GetPresetSelectText(preset.Id)</MudButton>
+                                </div>
+                            }
+                        </div>
+                    }
                 </MudStack>
             </MudPaper>
         </MudItem>
@@ -95,49 +109,57 @@
             }
             else
             {
-                <MudStack Spacing="3">
-                    <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
-                        <MudStack Spacing="3">
+                <MudStack Spacing="2">
+                    <MudPaper Class="pa-3 bsm-metric-card" Elevation="0">
+                        <MudStack Spacing="2">
                             <MudStack Row AlignItems="AlignItems.Center">
                                 <MudStack Spacing="0">
                                     <MudText Typo="Typo.h6">@_detail.Name</MudText>
-                                    <MudText Typo="Typo.caption">@_detail.GameName</MudText>
+                                    <MudStack Row Spacing="1" Class="mt-1 bsm-workshop-header-stats">
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@_detail.GameName</MudChip>
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">@_detail.Entries.Count mod(s)</MudChip>
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">@_detail.Servers.Count(x => x.IsAssigned) assigned</MudChip>
+                                    </MudStack>
                                 </MudStack>
                                 <MudSpacer />
-                                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportPresetAsync">Export</MudButton>
-                                @if (IsArma3Preset)
-                                {
-                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.FileDownload" OnClick="ExportArma3LauncherPresetAsync">Export Arma 3</MudButton>
-                                }
-                                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="DuplicatePresetAsync">Duplicate</MudButton>
-                                @if (!IsReforgerPreset)
-                                {
-                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ManageSearch" OnClick="CheckPresetUpdatesAsync">Check Updates</MudButton>
-                                }
-                                <MudButton Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => _confirmDelete = true)">Delete</MudButton>
+                                <MudStack Row Spacing="1" Class="bsm-workshop-actions">
+                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportPresetAsync">Export</MudButton>
+                                    @if (IsArma3Preset)
+                                    {
+                                        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.FileDownload" OnClick="ExportArma3LauncherPresetAsync">Export Arma 3</MudButton>
+                                    }
+                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="DuplicatePresetAsync">Duplicate</MudButton>
+                                    @if (!IsReforgerPreset)
+                                    {
+                                        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ManageSearch" OnClick="CheckPresetUpdatesAsync">Check Updates</MudButton>
+                                    }
+                                    <MudButton Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => _confirmDelete = true)">Delete</MudButton>
+                                </MudStack>
                             </MudStack>
-                            <MudGrid>
+                            <MudGrid Spacing="2">
                                 <MudItem xs="12" md="8">
-                                    <MudTextField @bind-Value="_renamePresetName" Label="Preset name" Variant="Variant.Outlined" />
+                                    <MudTextField @bind-Value="_renamePresetName" Label="Preset name" Variant="Variant.Outlined" Margin="Margin.Dense" />
                                 </MudItem>
                                 <MudItem xs="12" md="4" Class="d-flex align-center">
-                                    <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Save" OnClick="RenamePresetAsync">Save Name</MudButton>
+                                    <MudButton Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small" StartIcon="@Icons.Material.Filled.Save" OnClick="RenamePresetAsync">Save Name</MudButton>
                                 </MudItem>
                             </MudGrid>
                         </MudStack>
                     </MudPaper>
 
-                    <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
-                        <MudStack Spacing="3">
-                            <MudText Typo="Typo.h6">@(IsReforgerPreset ? "Add Reforger Add-ons" : "Add Mods")</MudText>
-                            <MudAlert Severity="Severity.Info" Dense="true">
+                    <MudTabs Rounded="true" Elevation="0" Class="bsm-workshop-tabs">
+                        <MudTabPanel Text="Add / Browse">
+                            <MudPaper Class="pa-3 bsm-metric-card" Elevation="0">
+                                <MudStack Spacing="2">
+                                    <MudText Typo="Typo.h6">@(IsReforgerPreset ? "Add Reforger Add-ons" : "Add Mods")</MudText>
+                            <MudAlert Severity="Severity.Info" Dense="true" Class="py-1">
                                 @(IsReforgerPreset
                                     ? "Paste 16-character Reforger add-on IDs or Reforger Workshop links. Enabled entries are written to server.json game.mods before server start."
                                     : "Paste Workshop IDs or Steam Workshop links. Titles are resolved automatically when Steam returns metadata.")
                             </MudAlert>
-                            <MudGrid>
+                            <MudGrid Spacing="2">
                                 <MudItem xs="12" md="7">
-                                    <MudTextField @bind-Value="_workshopIds" Label="@(IsReforgerPreset ? "Add-on IDs or links" : "Workshop IDs or links")" Lines="4" Variant="Variant.Outlined" />
+                                    <MudTextField @bind-Value="_workshopIds" Label="@(IsReforgerPreset ? "Add-on IDs or links" : "Workshop IDs or links")" Lines="3" Variant="Variant.Outlined" Margin="Margin.Dense" />
                                 </MudItem>
                                 <MudItem xs="12" md="5">
                                     <MudStack Spacing="2">
@@ -147,25 +169,112 @@
                                             <MudCheckBox @bind-Value="_addClientSide" Color="Color.Primary" Label="Client-side mod" />
                                             <MudCheckBox @bind-Value="_addHeadlessClientSide" Color="Color.Primary" Label="Arma 3 headless client mod" />
                                         }
-                                        <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.PlaylistAdd" OnClick="AddModsAsync">@(IsReforgerPreset ? "Add Add-ons" : "Add IDs")</MudButton>
+                                        <MudButton Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small" StartIcon="@Icons.Material.Filled.PlaylistAdd" OnClick="AddModsAsync">@(IsReforgerPreset ? "Add Add-ons" : "Add IDs")</MudButton>
                                     </MudStack>
                                 </MudItem>
                                 @if (!IsReforgerPreset)
                                 {
                                     <MudItem xs="12" md="7">
-                                        <MudTextField @bind-Value="_collectionIdOrUrl" Label="Collection ID or URL" Variant="Variant.Outlined" />
+                                        <MudTextField @bind-Value="_collectionIdOrUrl" Label="Collection ID or URL" Variant="Variant.Outlined" Margin="Margin.Dense" />
                                     </MudItem>
                                     <MudItem xs="12" md="5" Class="d-flex align-center">
-                                        <MudButton Color="Color.Secondary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CollectionsBookmark" OnClick="ImportCollectionAsync">Import Collection</MudButton>
+                                        <MudButton Color="Color.Secondary" Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.CollectionsBookmark" OnClick="ImportCollectionAsync">Import Collection</MudButton>
                                     </MudItem>
                                 }
-                            </MudGrid>
-                        </MudStack>
-                    </MudPaper>
+                                else
+                                {
+                                    <MudItem xs="12">
+                                        <MudDivider />
+                                        <MudText Typo="Typo.subtitle2">Browse Reforger Workshop</MudText>
+                                        <MudStack Row AlignItems="AlignItems.Center" Class="bsm-workshop-browser-search">
+                                            <MudTextField @bind-Value="_reforgerSearch" Label="Search official Reforger Workshop" Variant="Variant.Outlined" Margin="Margin.Dense" OnKeyDown="HandleReforgerSearchKeyDown" />
+                                            <MudButton Color="Color.Secondary" Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Search" Disabled="@_reforgerSearchBusy" OnClick="@(() => SearchReforgerWorkshopAsync(resetPage: true))">Search</MudButton>
+                                            <MudButton Color="Color.Secondary" Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Explore" Disabled="@_reforgerSearchBusy" OnClick="BrowseReforgerWorkshopAsync">Browse All</MudButton>
+                                        </MudStack>
+                                        @if (!string.IsNullOrWhiteSpace(_reforgerSearchError))
+                                        {
+                                            <MudAlert Severity="Severity.Error" Dense="true">@_reforgerSearchError</MudAlert>
+                                        }
+                                        @if (_reforgerSearchBusy)
+                                        {
+                                            <MudProgressLinear Indeterminate="true" Color="Color.Info" />
+                                        }
+                                        @if (_reforgerSearchResults.Count > 0)
+                                        {
+                                            <MudStack Row AlignItems="AlignItems.Center" Class="bsm-workshop-result-toolbar">
+                                                <MudStack Spacing="0">
+                                                    <MudText Typo="Typo.subtitle2">@_reforgerSearchTotalCount add-on(s) found</MudText>
+                                                    <MudText Typo="Typo.caption" Class="bsm-muted">Page @_reforgerSearchPage, showing @_reforgerSearchResults.Count result(s)</MudText>
+                                                </MudStack>
+                                                <MudSpacer />
+                                                <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="@(_reforgerSearchBusy || _reforgerSearchPage <= 1)" OnClick="@(() => LoadReforgerWorkshopPageAsync(_reforgerSearchPage - 1))">Previous</MudButton>
+                                                <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="@(_reforgerSearchBusy || !HasNextReforgerSearchPage)" OnClick="@(() => LoadReforgerWorkshopPageAsync(_reforgerSearchPage + 1))">Next</MudButton>
+                                            </MudStack>
+                                            <MudGrid Spacing="1">
+                                                @foreach (var result in _reforgerSearchResults)
+                                                {
+                                                    var alreadyAdded = IsWorkshopEntryInPreset(result.AddonId);
+                                                    <MudItem xs="12" md="6">
+                                                        <MudPaper Class="pa-2 bsm-workshop-result-card bsm-workshop-result-card-compact" Elevation="0">
+                                                            <MudStack Spacing="1">
+                                                                <MudStack Row AlignItems="AlignItems.Start">
+                                                                    <MudStack Spacing="0" Class="bsm-workshop-result-title">
+                                                                        <MudText Typo="Typo.subtitle2">@result.Name</MudText>
+                                                                        <MudText Typo="Typo.caption" Class="bsm-muted">@result.AddonId</MudText>
+                                                                        @if (!string.IsNullOrWhiteSpace(result.Author))
+                                                                        {
+                                                                            <MudText Typo="Typo.caption" Class="bsm-muted">by @result.Author</MudText>
+                                                                        }
+                                                                    </MudStack>
+                                                                    <MudSpacer />
+                                                                    <MudButton Size="Size.Small"
+                                                                               Color="@(alreadyAdded ? Color.Success : Color.Primary)"
+                                                                               Variant="@(alreadyAdded ? Variant.Outlined : Variant.Filled)"
+                                                                               Disabled="@alreadyAdded"
+                                                                               StartIcon="@(alreadyAdded ? Icons.Material.Filled.Check : Icons.Material.Filled.Add)"
+                                                                               OnClick="@(() => AddReforgerWorkshopResultAsync(result))">
+                                                                        @(alreadyAdded ? "Added" : "Add")
+                                                                    </MudButton>
+                                                                </MudStack>
 
-                    <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
-                        <MudStack Spacing="2">
-                            <MudStack Row AlignItems="AlignItems.Center">
+                                                                @if (!string.IsNullOrWhiteSpace(result.Summary))
+                                                                {
+                                                                    <MudText Typo="Typo.caption" Class="bsm-workshop-result-summary">@TrimSummary(result.Summary)</MudText>
+                                                                }
+
+                                                                <MudStack Row Spacing="1" Class="bsm-workshop-result-meta">
+                                                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">v@(result.Version ?? "-")</MudChip>
+                                                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@FormatBytes(result.FileSizeBytes ?? 0)</MudChip>
+                                                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@result.SubscriberCount subscriber(s)</MudChip>
+                                                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@FormatRating(result.AverageRating)</MudChip>
+                                                                </MudStack>
+
+                                                                @if (result.Tags.Count > 0)
+                                                                {
+                                                                    <MudStack Row Spacing="1" Class="bsm-workshop-result-tags">
+                                                                        @foreach (var tag in result.Tags)
+                                                                        {
+                                                                            <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text">@tag</MudChip>
+                                                                        }
+                                                                    </MudStack>
+                                                                }
+                                                            </MudStack>
+                                                        </MudPaper>
+                                                    </MudItem>
+                                                }
+                                            </MudGrid>
+                                        }
+                                    </MudItem>
+                                }
+                                    </MudGrid>
+                                </MudStack>
+                            </MudPaper>
+                        </MudTabPanel>
+
+                        <MudTabPanel Text="Mods">
+                            <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
+                                <MudStack Spacing="2">
+                                    <MudStack Row AlignItems="AlignItems.Center">
                                 <MudText Typo="Typo.h6">Mods</MudText>
                                 <MudSpacer />
                                 <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@_detail.Entries.Count mod(s)</MudChip>
@@ -232,13 +341,15 @@
                                 <NoRecordsContent>
                                     <MudText Typo="Typo.body2">This preset has no mods yet.</MudText>
                                 </NoRecordsContent>
-                            </MudTable>
-                        </MudStack>
-                    </MudPaper>
+                                    </MudTable>
+                                </MudStack>
+                            </MudPaper>
+                        </MudTabPanel>
 
-                    <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
-                        <MudStack Spacing="3">
-                            <MudStack Row AlignItems="AlignItems.Center">
+                        <MudTabPanel Text="Servers">
+                            <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
+                                <MudStack Spacing="3">
+                                    <MudStack Row AlignItems="AlignItems.Center">
                                 <MudStack Spacing="0">
                                     <MudText Typo="Typo.h6">Server Assignment</MudText>
                                     <MudText Typo="Typo.caption">Assigning replaces the server's current mod preset. Only servers with this exact game branch are listed.</MudText>
@@ -264,9 +375,11 @@
                                 <NoRecordsContent>
                                     <MudText Typo="Typo.body2">No servers for this game branch exist yet.</MudText>
                                 </NoRecordsContent>
-                            </MudTable>
-                        </MudStack>
-                    </MudPaper>
+                                    </MudTable>
+                                </MudStack>
+                            </MudPaper>
+                        </MudTabPanel>
+                    </MudTabs>
                 </MudStack>
             }
         </MudItem>
@@ -283,11 +396,18 @@
     private string _importNameOverride = "";
     private string _workshopIds = "";
     private string _collectionIdOrUrl = "";
+    private string _reforgerSearch = "";
+    private string? _reforgerSearchError;
+    private int _reforgerSearchTotalCount;
+    private int _reforgerSearchPage = 1;
+    private int _reforgerSearchPageSize = 24;
+    private bool _reforgerSearchBusy;
     private bool _addServerSide;
     private bool _addClientSide = true;
     private bool _addHeadlessClientSide;
     private bool _confirmDelete;
     private readonly HashSet<Guid> _selectedServerIds = [];
+    private List<ReforgerWorkshopSearchResultModel> _reforgerSearchResults = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -510,6 +630,90 @@
         }
     }
 
+    private bool HasNextReforgerSearchPage => _reforgerSearchPage * _reforgerSearchPageSize < _reforgerSearchTotalCount;
+
+    private Task BrowseReforgerWorkshopAsync()
+    {
+        _reforgerSearch = "";
+        return SearchReforgerWorkshopAsync(resetPage: true);
+    }
+
+    private Task LoadReforgerWorkshopPageAsync(int page)
+    {
+        _reforgerSearchPage = Math.Max(1, page);
+        return SearchReforgerWorkshopAsync(resetPage: false);
+    }
+
+    private async Task SearchReforgerWorkshopAsync(bool resetPage)
+    {
+        _reforgerSearchError = null;
+        _reforgerSearchResults.Clear();
+        _reforgerSearchTotalCount = 0;
+        if (resetPage)
+        {
+            _reforgerSearchPage = 1;
+        }
+
+        try
+        {
+            _reforgerSearchBusy = true;
+            var results = await ReforgerWorkshopResolver.SearchAsync(_reforgerSearch, _reforgerSearchPage, CancellationToken.None);
+            _reforgerSearchResults = results.Results.ToList();
+            _reforgerSearchTotalCount = results.TotalCount;
+            _reforgerSearchPage = results.Page;
+            if (_reforgerSearchResults.Count > 0)
+            {
+                _reforgerSearchPageSize = Math.Max(_reforgerSearchPageSize, _reforgerSearchResults.Count);
+            }
+            if (_reforgerSearchResults.Count == 0)
+            {
+                _reforgerSearchError = string.IsNullOrWhiteSpace(_reforgerSearch)
+                    ? "The Reforger Workshop browser returned no add-ons."
+                    : "No Reforger add-ons matched that search.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _reforgerSearchError = ex.Message;
+        }
+        finally
+        {
+            _reforgerSearchBusy = false;
+        }
+    }
+
+    private async Task AddReforgerWorkshopResultAsync(ReforgerWorkshopSearchResultModel result)
+    {
+        if (_detail is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var added = await PresetService.AddManyAsync(
+                _detail.Id,
+                result.AddonId,
+                isServerSide: false,
+                isClientSide: true,
+                CancellationToken.None);
+            Snackbar.Add($"Added {added} Reforger add-on(s), including dependencies.", added == 0 ? Severity.Info : Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task HandleReforgerSearchKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await SearchReforgerWorkshopAsync(resetPage: true);
+        }
+    }
+
     private async Task ImportCollectionAsync()
     {
         if (_detail is null)
@@ -563,6 +767,18 @@
 
     private bool IsServerSelected(Guid serverId) => _selectedServerIds.Contains(serverId);
 
+    private bool IsWorkshopEntryInPreset(string workshopId) =>
+        _detail?.Entries.Any(x => string.Equals(x.WorkshopId, workshopId, StringComparison.OrdinalIgnoreCase)) == true;
+
+    private string GetPresetRowClass(ModPresetSummaryModel preset, int rowNumber) =>
+        _detail?.Id == preset.Id ? "bsm-selected-row" : string.Empty;
+
+    private Variant GetPresetSelectVariant(Guid presetId) =>
+        _detail?.Id == presetId ? Variant.Filled : Variant.Outlined;
+
+    private string GetPresetSelectText(Guid presetId) =>
+        _detail?.Id == presetId ? "Selected" : "Open";
+
     private void ToggleServerSelection(Guid serverId, bool selected)
     {
         if (selected)
@@ -608,6 +824,16 @@
         game.Kind is GameKind.DayZ or GameKind.DayZExperimental && game.SteamWorkshopAppId is not null
             ? $"{game.Name} ({game.Branch}, Workshop app {game.SteamWorkshopAppId})"
             : game.Name;
+
+    private static string FormatBytes(long bytes) => bytes <= 0 ? "-" : $"{bytes / 1024d / 1024d:0.##} MB";
+
+    private static string FormatRating(double? rating) => rating is null ? "No rating" : $"{rating.Value:P0} rating";
+
+    private static string TrimSummary(string value)
+    {
+        var clean = value.ReplaceLineEndings(" ").Trim();
+        return clean.Length <= 140 ? clean : $"{clean[..140]}...";
+    }
 
     private static string MakeSafeFileName(string value)
     {

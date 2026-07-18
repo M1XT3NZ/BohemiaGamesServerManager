@@ -11,6 +11,7 @@
 @inject ServerLogService LogService
 @inject ServerMetricHistoryService MetricHistoryService
 @inject ServerModService ModService
+@inject IReforgerWorkshopResolver ReforgerWorkshopResolver
 @inject ISteamCredentialStore SteamCredentialStore
 @inject IRealtimeNotifier RealtimeNotifier
 @inject ISnackbar Snackbar
@@ -784,7 +785,71 @@ else
                                 <MudText Typo="Typo.subtitle2">Bulk Add</MudText>
                                 <MudTextField @bind-Value="_bulkWorkshopIds" Label="@(IsReforger ? "Add-on IDs or URLs" : "Workshop IDs or URLs")" Lines="4" Variant="Variant.Outlined" />
                                 <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.PlaylistAdd" OnClick="AddManyModsAsync">Add IDs</MudButton>
-                                @if (!IsReforger)
+                                @if (IsReforger)
+                                {
+                                    <MudDivider />
+                                    <MudText Typo="Typo.subtitle2">Browse Reforger Workshop</MudText>
+                                    <MudStack Row AlignItems="AlignItems.Center">
+                                        <MudTextField @bind-Value="_reforgerSearch" Label="Search official Reforger Workshop" Variant="Variant.Outlined" OnKeyDown="HandleReforgerSearchKeyDown" />
+                                        <MudButton Color="Color.Secondary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Search" Disabled="@_reforgerSearchBusy" OnClick="@(() => SearchReforgerWorkshopAsync(resetPage: true))">Search</MudButton>
+                                        <MudButton Color="Color.Secondary" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Explore" Disabled="@_reforgerSearchBusy" OnClick="BrowseReforgerWorkshopAsync">Browse All</MudButton>
+                                    </MudStack>
+                                    @if (!string.IsNullOrWhiteSpace(_reforgerSearchError))
+                                    {
+                                        <MudAlert Severity="Severity.Error" Dense="true">@_reforgerSearchError</MudAlert>
+                                    }
+                                    @if (_reforgerSearchBusy)
+                                    {
+                                        <MudProgressLinear Indeterminate="true" Color="Color.Info" />
+                                    }
+                                    @if (_reforgerSearchResults.Count > 0)
+                                    {
+                                        <MudStack Row AlignItems="AlignItems.Center">
+                                            <MudText Typo="Typo.caption">@_reforgerSearchTotalCount result(s) found. Page @_reforgerSearchPage, showing @_reforgerSearchResults.Count.</MudText>
+                                            <MudSpacer />
+                                            <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="@(_reforgerSearchBusy || _reforgerSearchPage <= 1)" OnClick="@(() => LoadReforgerWorkshopPageAsync(_reforgerSearchPage - 1))">Previous</MudButton>
+                                            <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="@(_reforgerSearchBusy || !HasNextReforgerSearchPage)" OnClick="@(() => LoadReforgerWorkshopPageAsync(_reforgerSearchPage + 1))">Next</MudButton>
+                                        </MudStack>
+                                        <MudTable Items="_reforgerSearchResults" Dense="true" Hover="true" Elevation="0">
+                                            <HeaderContent>
+                                                <MudTh>Add-on</MudTh>
+                                                <MudTh>Version</MudTh>
+                                                <MudTh></MudTh>
+                                            </HeaderContent>
+                                            <RowTemplate>
+                                                <MudTd>
+                                                    <MudStack Spacing="0">
+                                                        <MudText Typo="Typo.body2">@context.Name</MudText>
+                                                        <MudText Typo="Typo.caption">@context.AddonId</MudText>
+                                                        @if (!string.IsNullOrWhiteSpace(context.Author))
+                                                        {
+                                                            <MudText Typo="Typo.caption">by @context.Author</MudText>
+                                                        }
+                                                        @if (!string.IsNullOrWhiteSpace(context.Summary))
+                                                        {
+                                                            <MudText Typo="Typo.caption">@TrimSummary(context.Summary)</MudText>
+                                                        }
+                                                        @if (context.Tags.Count > 0)
+                                                        {
+                                                            <MudText Typo="Typo.caption">@string.Join(", ", context.Tags)</MudText>
+                                                        }
+                                                        <MudText Typo="Typo.caption">@context.SubscriberCount subscriber(s), @FormatRating(context.AverageRating)</MudText>
+                                                    </MudStack>
+                                                </MudTd>
+                                                <MudTd>
+                                                    <MudStack Spacing="0">
+                                                        <MudText Typo="Typo.body2">@(context.Version ?? "-")</MudText>
+                                                        <MudText Typo="Typo.caption">@FormatBytes(context.FileSizeBytes ?? 0)</MudText>
+                                                    </MudStack>
+                                                </MudTd>
+                                                <MudTd>
+                                                    <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => AddReforgerWorkshopResultAsync(context))">Add</MudButton>
+                                                </MudTd>
+                                            </RowTemplate>
+                                        </MudTable>
+                                    }
+                                }
+                                else
                                 {
                                     <MudDivider />
                                     <MudText Typo="Typo.subtitle2">Workshop Collection</MudText>
@@ -1025,7 +1090,14 @@ else
     private string _newModLocalPath = "";
     private string _bulkWorkshopIds = "";
     private string _collectionIdOrUrl = "";
+    private string _reforgerSearch = "";
+    private string? _reforgerSearchError;
+    private int _reforgerSearchTotalCount;
+    private int _reforgerSearchPage = 1;
+    private int _reforgerSearchPageSize = 24;
+    private bool _reforgerSearchBusy;
     private WorkshopCollectionPreviewModel? _collectionPreview;
+    private List<ReforgerWorkshopSearchResultModel> _reforgerSearchResults = [];
     private bool _newModServerSide;
     private bool _newModClientSide = true;
     private bool _newModHeadlessClientSide;
@@ -1809,6 +1881,87 @@ else
         }
     }
 
+    private bool HasNextReforgerSearchPage => _reforgerSearchPage * _reforgerSearchPageSize < _reforgerSearchTotalCount;
+
+    private Task BrowseReforgerWorkshopAsync()
+    {
+        _reforgerSearch = "";
+        return SearchReforgerWorkshopAsync(resetPage: true);
+    }
+
+    private Task LoadReforgerWorkshopPageAsync(int page)
+    {
+        _reforgerSearchPage = Math.Max(1, page);
+        return SearchReforgerWorkshopAsync(resetPage: false);
+    }
+
+    private async Task SearchReforgerWorkshopAsync(bool resetPage)
+    {
+        _reforgerSearchError = null;
+        _reforgerSearchResults.Clear();
+        _reforgerSearchTotalCount = 0;
+        if (resetPage)
+        {
+            _reforgerSearchPage = 1;
+        }
+
+        try
+        {
+            _reforgerSearchBusy = true;
+            var results = await ReforgerWorkshopResolver.SearchAsync(_reforgerSearch, _reforgerSearchPage, CancellationToken.None);
+            _reforgerSearchResults = results.Results.ToList();
+            _reforgerSearchTotalCount = results.TotalCount;
+            _reforgerSearchPage = results.Page;
+            if (_reforgerSearchResults.Count > 0)
+            {
+                _reforgerSearchPageSize = Math.Max(_reforgerSearchPageSize, _reforgerSearchResults.Count);
+            }
+            if (_reforgerSearchResults.Count == 0)
+            {
+                _reforgerSearchError = string.IsNullOrWhiteSpace(_reforgerSearch)
+                    ? "The Reforger Workshop browser returned no add-ons."
+                    : "No Reforger add-ons matched that search.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _reforgerSearchError = ex.Message;
+        }
+        finally
+        {
+            _reforgerSearchBusy = false;
+        }
+    }
+
+    private async Task AddReforgerWorkshopResultAsync(ReforgerWorkshopSearchResultModel result)
+    {
+        try
+        {
+            await ModService.AddAsync(
+                Id,
+                result.AddonId,
+                result.Name,
+                localPath: null,
+                isServerSide: false,
+                isClientSide: true,
+                CancellationToken.None);
+            Snackbar.Add("Reforger add-on added, including dependencies.", Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task HandleReforgerSearchKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await SearchReforgerWorkshopAsync(resetPage: true);
+        }
+    }
+
     private async Task PreviewCollectionAsync()
     {
         try
@@ -2113,6 +2266,14 @@ else
     }
 
     private static string FormatBytes(long bytes) => bytes <= 0 ? "-" : $"{bytes / 1024d / 1024d:0} MB";
+
+    private static string FormatRating(double? rating) => rating is null ? "No rating" : $"{rating.Value:P0} rating";
+
+    private static string TrimSummary(string value)
+    {
+        var clean = value.ReplaceLineEndings(" ").Trim();
+        return clean.Length <= 140 ? clean : $"{clean[..140]}...";
+    }
 
     private static string GetModKeySyncModeHelp(ModKeySyncMode mode) => mode switch
     {

@@ -2064,6 +2064,12 @@ public sealed class ServerPipelineTests
 
     private sealed class FixedReforgerWorkshopResolver : IReforgerWorkshopResolver
     {
+        public Task<ReforgerWorkshopSearchModel> SearchAsync(
+            string search,
+            int page,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new ReforgerWorkshopSearchModel(search, page, 0, []));
+
         public Task<IReadOnlyList<ReforgerWorkshopAssetModel>> ResolveWithDependenciesAsync(
             IEnumerable<string> addonIds,
             CancellationToken cancellationToken)

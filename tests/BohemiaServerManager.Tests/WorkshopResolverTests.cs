@@ -96,6 +96,77 @@ public sealed class WorkshopResolverTests
         handler.Requests.Select(x => ParseForm(x.Body)["itemcount"]).Should().Equal("100", "100", "5");
     }
 
+    [Fact]
+    public async Task ReforgerWorkshopResolver_parses_official_search_payload()
+    {
+        var handler = new RecordingHttpMessageHandler(request =>
+        {
+            request.Method.Should().Be(HttpMethod.Get);
+            request.RequestUri!.ToString().Should().Contain("search=rhs");
+
+            return Task.FromResult(HtmlResponse("""
+                <!DOCTYPE html>
+                <html>
+                  <body>
+                    <script id="__NEXT_DATA__" type="application/json">{
+                      "props": {
+                        "pageProps": {
+                          "search": "rhs",
+                          "page": 1,
+                          "assets": {
+                            "count": 1,
+                            "rows": [
+                              {
+                                "id": "595F2BF2F44836FB",
+                                "name": "RHS - Status Quo",
+                                "summary": "RHS on Arma Reforger",
+                                "currentVersionNumber": "0.15.5072",
+                                "currentVersionSize": 203357810,
+                                "subscriberCount": 31995,
+                                "ratingCount": 9040,
+                                "averageRating": 0.88,
+                                "dependencyTree": { "gameVersion": "1.2.1.169" },
+                                "author": { "username": "Red Hammer Studios" },
+                                "tags": [{ "name": "RHS" }, { "name": "CHARACTERS" }],
+                                "previews": [
+                                  {
+                                    "url": "https://example.test/full.jpg",
+                                    "thumbnails": {
+                                      "image/jpeg": [
+                                        { "url": "https://example.test/small.jpg", "width": 288 },
+                                        { "url": "https://example.test/large.jpg", "width": 576 }
+                                      ]
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }</script>
+                  </body>
+                </html>
+                """));
+        });
+        using var httpClient = new HttpClient(handler);
+        var resolver = new ReforgerWorkshopResolver(httpClient);
+
+        var result = await resolver.SearchAsync("rhs", 1, CancellationToken.None);
+
+        result.Search.Should().Be("rhs");
+        result.TotalCount.Should().Be(1);
+        result.Results.Should().ContainSingle();
+        var item = result.Results[0];
+        item.AddonId.Should().Be("595F2BF2F44836FB");
+        item.Name.Should().Be("RHS - Status Quo");
+        item.Author.Should().Be("Red Hammer Studios");
+        item.Version.Should().Be("0.15.5072");
+        item.GameVersion.Should().Be("1.2.1.169");
+        item.Tags.Should().Equal("RHS", "CHARACTERS");
+        item.PreviewImageUrl.Should().Be("https://example.test/large.jpg");
+    }
+
     private static Dictionary<string, string> ParseForm(string body) =>
         body
             .Split('&', StringSplitOptions.RemoveEmptyEntries)
@@ -108,6 +179,11 @@ public sealed class WorkshopResolverTests
     private static HttpResponseMessage JsonResponse(string json) => new(HttpStatusCode.OK)
     {
         Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
+    };
+
+    private static HttpResponseMessage HtmlResponse(string html) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(html, System.Text.Encoding.UTF8, "text/html")
     };
 
     private sealed class RecordingHttpMessageHandler(

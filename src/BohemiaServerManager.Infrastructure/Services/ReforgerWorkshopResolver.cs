@@ -11,6 +11,41 @@ public sealed partial class ReforgerWorkshopResolver(HttpClient httpClient) : IR
 {
     private const string WorkshopBaseUrl = "https://reforger.armaplatform.com/workshop";
 
+    public async Task<ReforgerWorkshopSearchModel> SearchAsync(
+        string search,
+        int page,
+        CancellationToken cancellationToken)
+    {
+        search = search.Trim();
+        page = Math.Max(1, page);
+
+        var query = string.IsNullOrWhiteSpace(search)
+            ? $"?page={page}"
+            : $"?search={Uri.EscapeDataString(search)}&page={page}";
+        var response = await httpClient.GetAsync($"{WorkshopBaseUrl}{query}", cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var html = await response.Content.ReadAsStringAsync(cancellationToken);
+        var json = ExtractNextDataJson(html);
+        var root = JsonNode.Parse(json)?.AsObject()
+            ?? throw new InvalidOperationException("Reforger Workshop response did not contain valid page data.");
+        var pageProps = root["props"]?["pageProps"] as JsonObject
+            ?? throw new InvalidOperationException("Reforger Workshop response did not contain search data.");
+        var assets = pageProps["assets"] as JsonObject
+            ?? throw new InvalidOperationException("Reforger Workshop response did not contain search results.");
+
+        var rows = (assets["rows"] as JsonArray)?
+            .OfType<JsonObject>()
+            .Select(ToSearchResult)
+            .ToArray()
+            ?? [];
+
+        return new ReforgerWorkshopSearchModel(
+            pageProps["search"]?.GetValue<string>() ?? search,
+            pageProps["page"]?.GetValue<int>() ?? page,
+            assets["count"]?.GetValue<int>() ?? rows.Length,
+            rows);
+    }
+
     public async Task<IReadOnlyList<ReforgerWorkshopAssetModel>> ResolveWithDependenciesAsync(
         IEnumerable<string> addonIds,
         CancellationToken cancellationToken)
@@ -110,6 +145,47 @@ public sealed partial class ReforgerWorkshopResolver(HttpClient httpClient) : IR
             updatedAt,
             dependencies,
             scenarios);
+    }
+
+    private static ReforgerWorkshopSearchResultModel ToSearchResult(JsonObject row)
+    {
+        var id = row["id"]?.GetValue<string>() ?? "";
+        var previews = row["previews"] as JsonArray;
+        var previewUrl = previews?
+            .OfType<JsonObject>()
+            .Select(x => x["thumbnails"]?["image/jpeg"] as JsonArray)
+            .Where(x => x is not null)
+            .SelectMany(x => x!.OfType<JsonObject>())
+            .OrderByDescending(x => x["width"]?.GetValue<int>() ?? 0)
+            .Select(x => x["url"]?.GetValue<string>())
+            .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))
+            ?? previews?
+                .OfType<JsonObject>()
+                .Select(x => x["url"]?.GetValue<string>())
+                .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+
+        var tags = (row["tags"] as JsonArray)?
+            .OfType<JsonObject>()
+            .Select(x => x["name"]?.GetValue<string>())
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Cast<string>()
+            .Take(6)
+            .ToArray()
+            ?? [];
+
+        return new ReforgerWorkshopSearchResultModel(
+            id.ToUpperInvariant(),
+            row["name"]?.GetValue<string>() ?? id,
+            row["summary"]?.GetValue<string>() ?? "",
+            row["author"]?["username"]?.GetValue<string>(),
+            row["currentVersionNumber"]?.GetValue<string>(),
+            row["currentVersionSize"]?.GetValue<long?>(),
+            row["dependencyTree"]?["gameVersion"]?.GetValue<string>(),
+            row["subscriberCount"]?.GetValue<int>() ?? 0,
+            row["ratingCount"]?.GetValue<int>() ?? 0,
+            row["averageRating"]?.GetValue<double?>(),
+            tags,
+            previewUrl);
     }
 
     private static string ExtractNextDataJson(string html)

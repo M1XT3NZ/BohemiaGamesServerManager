@@ -715,6 +715,103 @@ h1, h2, h3, h4, h5, h6,
 .bsm-mod-stat-info { border-left-color: #818cf8; }
 .bsm-mod-stat-error { border-left-color: #f43f5e; }
 
+.bsm-workshop-header-stats,
+.bsm-workshop-actions,
+.bsm-workshop-browser-search,
+.bsm-workshop-result-meta,
+.bsm-workshop-result-tags,
+.bsm-workshop-result-toolbar {
+    flex-wrap: wrap;
+}
+
+.bsm-workshop-sidebar-panel,
+.bsm-workshop-result-card {
+    border: 1px solid #241f30 !important;
+    background: rgba(255, 255, 255, 0.018);
+}
+
+.bsm-selected-row {
+    background: rgba(139, 92, 246, 0.12);
+}
+
+.bsm-preset-list {
+    border: 1px solid #241f30;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.bsm-preset-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border-bottom: 1px solid #241f30;
+}
+
+.bsm-preset-row:last-child {
+    border-bottom: 0;
+}
+
+.bsm-preset-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1;
+}
+
+.bsm-preset-row > .mud-button-root {
+    flex: 0 0 auto;
+}
+
+.bsm-preset-row-main .mud-chip {
+    max-width: 100%;
+    width: fit-content;
+}
+
+.bsm-preset-row-main .mud-chip-content {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bsm-workshop-result-card {
+    height: 100%;
+    transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.bsm-workshop-result-card-compact .mud-chip {
+    height: 22px;
+}
+
+.bsm-workshop-result-card:hover {
+    border-color: #4c3f66 !important;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+    transform: translateY(-1px);
+}
+
+.bsm-workshop-result-title {
+    min-width: 0;
+}
+
+.bsm-workshop-result-summary {
+    color: var(--mud-palette-text-secondary);
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.bsm-workshop-result-tags {
+    max-height: 28px;
+    overflow: hidden;
+}
+
+.bsm-workshop-tabs .mud-tabs-panels {
+    padding-top: 10px;
+}
+
 .bsm-path-status {
     display: flex;
     align-items: center;

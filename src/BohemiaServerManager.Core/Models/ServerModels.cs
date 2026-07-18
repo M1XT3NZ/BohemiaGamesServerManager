@@ -377,6 +377,26 @@ public sealed record ReforgerWorkshopAssetModel(
     IReadOnlyList<string> DependencyIds,
     IReadOnlyList<ReforgerScenarioPresetModel> Scenarios);
 
+public sealed record ReforgerWorkshopSearchModel(
+    string Search,
+    int Page,
+    int TotalCount,
+    IReadOnlyList<ReforgerWorkshopSearchResultModel> Results);
+
+public sealed record ReforgerWorkshopSearchResultModel(
+    string AddonId,
+    string Name,
+    string Summary,
+    string? Author,
+    string? Version,
+    long? FileSizeBytes,
+    string? GameVersion,
+    int SubscriberCount,
+    int RatingCount,
+    double? AverageRating,
+    IReadOnlyList<string> Tags,
+    string? PreviewImageUrl);
+
 public sealed record ReforgerScenarioPresetModel(
     string AddonId,
     string AddonName,

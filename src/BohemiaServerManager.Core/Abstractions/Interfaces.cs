@@ -70,6 +70,11 @@ public interface IWorkshopFileMetadataResolver
 
 public interface IReforgerWorkshopResolver
 {
+    Task<ReforgerWorkshopSearchModel> SearchAsync(
+        string search,
+        int page,
+        CancellationToken cancellationToken);
+
     Task<IReadOnlyList<ReforgerWorkshopAssetModel>> ResolveWithDependenciesAsync(
         IEnumerable<string> addonIds,
         CancellationToken cancellationToken);
