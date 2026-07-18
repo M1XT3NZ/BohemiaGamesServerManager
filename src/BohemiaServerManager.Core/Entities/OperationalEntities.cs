@@ -11,6 +11,9 @@ public sealed class ScheduledTask : BaseEntity
     public string CronExpression { get; set; } = "";
     public string TimeZoneId { get; set; } = TimeZoneInfo.Utc.Id;
     public bool IsEnabled { get; set; } = true;
+    public DateTimeOffset? NextRunAt { get; set; }
+    public DateTimeOffset? LastRunAt { get; set; }
+    public string LastResult { get; set; } = "";
     public string OptionsJson { get; set; } = "{}";
 }
 

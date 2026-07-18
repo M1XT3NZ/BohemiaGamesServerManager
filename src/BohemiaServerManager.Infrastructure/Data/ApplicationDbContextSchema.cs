@@ -152,6 +152,30 @@ public static class ApplicationDbContextSchema
                     cancellationToken);
             }
 
+            if (await SqliteTableExistsAsync(dbContext, "ScheduledTasks", cancellationToken)
+                && !await SqliteColumnExistsAsync(dbContext, "ScheduledTasks", "NextRunAt", cancellationToken))
+            {
+                await dbContext.Database.ExecuteSqlRawAsync(
+                    """ALTER TABLE "ScheduledTasks" ADD COLUMN "NextRunAt" TEXT NULL;""",
+                    cancellationToken);
+            }
+
+            if (await SqliteTableExistsAsync(dbContext, "ScheduledTasks", cancellationToken)
+                && !await SqliteColumnExistsAsync(dbContext, "ScheduledTasks", "LastRunAt", cancellationToken))
+            {
+                await dbContext.Database.ExecuteSqlRawAsync(
+                    """ALTER TABLE "ScheduledTasks" ADD COLUMN "LastRunAt" TEXT NULL;""",
+                    cancellationToken);
+            }
+
+            if (await SqliteTableExistsAsync(dbContext, "ScheduledTasks", cancellationToken)
+                && !await SqliteColumnExistsAsync(dbContext, "ScheduledTasks", "LastResult", cancellationToken))
+            {
+                await dbContext.Database.ExecuteSqlRawAsync(
+                    """ALTER TABLE "ScheduledTasks" ADD COLUMN "LastResult" TEXT NOT NULL DEFAULT '';""",
+                    cancellationToken);
+            }
+
             return;
         }
 
@@ -182,6 +206,22 @@ public static class ApplicationDbContextSchema
 
                         ALTER TABLE "GameServers"
                             ADD COLUMN IF NOT EXISTS "CustomKeysDirectory" text NULL;
+                    END IF;
+
+                    IF EXISTS (
+                        SELECT 1
+                        FROM information_schema.tables
+                        WHERE table_schema = current_schema()
+                            AND table_name = 'ScheduledTasks'
+                    ) THEN
+                        ALTER TABLE "ScheduledTasks"
+                            ADD COLUMN IF NOT EXISTS "NextRunAt" timestamp with time zone NULL;
+
+                        ALTER TABLE "ScheduledTasks"
+                            ADD COLUMN IF NOT EXISTS "LastRunAt" timestamp with time zone NULL;
+
+                        ALTER TABLE "ScheduledTasks"
+                            ADD COLUMN IF NOT EXISTS "LastResult" text NOT NULL DEFAULT '';
                     END IF;
                 END $$;
                 """,

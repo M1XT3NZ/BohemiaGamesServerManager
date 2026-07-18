@@ -50,6 +50,8 @@ Recently completed work includes:
 - Global log retention settings and manual per-server cleanup.
 - Scheduler foundation with create, list, enable, disable, and delete actions.
 - Scheduler creation UX with daily, weekday, weekly, and every-few-hours schedule builders.
+- Scheduler execution worker with time-zone-aware cron evaluation, persisted execution records, missed-run handling through persisted next run times, and collision checks for already-running schedule executions.
+- Scheduler list now shows next run, last run, and last result.
 - PostgreSQL startup path adjusted away from the SQLite migration.
 - PostgreSQL model-script verification test and migration verification guide.
 - Live console SignalR subscription, pause/resume, line limits, and slice-based virtualization.
@@ -92,7 +94,6 @@ Recently completed work includes:
 - DayZ stable/experimental-specific mod handling polish.
 - Reforger addon dependency handling.
 - Reforger scenario/addon preset support.
-- Scheduler execution worker.
 - Restart warning sequences.
 - RCON or game-message warning delivery.
 - Scheduled update pipeline.
@@ -167,18 +168,8 @@ Start Phase 2 next.
 
 Recommended order:
 
-1. Scheduler execution worker:
-   - hosted worker
-   - time-zone-aware schedule evaluation
-   - persisted execution records
-   - missed-run handling after manager restart
-   - operation locks to prevent collisions
-2. Restart warning flow:
-   - 30, 15, 10, 5, and 1 minute warning presets
-   - per-schedule warning settings
-   - RCON or game-message delivery where available
-3. Scheduled update pipeline.
-4. Backup foundation:
+1. Scheduled update pipeline.
+2. Backup foundation:
    - manual backup
    - scheduled backup
    - backup before update/config changes
@@ -187,12 +178,14 @@ Recommended order:
    - verification
    - restore preview
    - selective restore
-5. Better schedule list:
-   - next run time
-   - last run result
+3. Restart warning flow:
+   - 30, 15, 10, 5, and 1 minute warning presets
+   - per-schedule warning settings
+   - RCON or game-message delivery where available
+4. Better schedule list:
    - edit action
    - delete confirmation
-6. Game-specific mod polish:
+5. Game-specific mod polish:
    - Arma 3 headless client presets
    - Official Arma 3 Launcher-compatible preset export
    - DayZ stable/experimental handling
@@ -239,4 +232,4 @@ Recommended items:
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Phase 1 is complete and Phase 2 is in progress. Start with the scheduler execution worker, then wire scheduled updates/backups through that worker, then continue game-specific mod polish. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
+Continue BohemiaServerManager. Phase 1 is complete and Phase 2 is in progress. Start with the scheduled update pipeline, then implement backup execution/retention/verification, then continue restart warning delivery and game-specific mod polish. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.

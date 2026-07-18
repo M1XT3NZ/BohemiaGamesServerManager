@@ -16,7 +16,8 @@ public sealed class SchedulerService(ApplicationDbContext dbContext)
 
     public async Task<Guid> CreateAsync(ScheduledTaskEditModel model, CancellationToken cancellationToken)
     {
-        await ValidateAsync(model, cancellationToken);
+        var schedule = await ValidateAsync(model, cancellationToken);
+        var timeZone = TimeZoneInfo.FindSystemTimeZoneById(model.TimeZoneId);
         var task = new ScheduledTask
         {
             GameServerId = model.GameServerId,
@@ -24,7 +25,8 @@ public sealed class SchedulerService(ApplicationDbContext dbContext)
             ActionKind = model.ActionKind,
             CronExpression = model.CronExpression.Trim(),
             TimeZoneId = model.TimeZoneId.Trim(),
-            IsEnabled = model.IsEnabled
+            IsEnabled = model.IsEnabled,
+            NextRunAt = schedule.GetNextOccurrence(DateTimeOffset.UtcNow, timeZone)
         };
 
         dbContext.ScheduledTasks.Add(task);
@@ -37,6 +39,13 @@ public sealed class SchedulerService(ApplicationDbContext dbContext)
         var task = await dbContext.ScheduledTasks.FirstOrDefaultAsync(x => x.Id == taskId, cancellationToken)
             ?? throw new InvalidOperationException("Scheduled task was not found.");
         task.IsEnabled = enabled;
+        if (enabled && task.NextRunAt is null)
+        {
+            task.NextRunAt = CronSchedule
+                .Parse(task.CronExpression)
+                .GetNextOccurrence(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(task.TimeZoneId));
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
@@ -48,7 +57,7 @@ public sealed class SchedulerService(ApplicationDbContext dbContext)
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task ValidateAsync(ScheduledTaskEditModel model, CancellationToken cancellationToken)
+    private async Task<CronSchedule> ValidateAsync(ScheduledTaskEditModel model, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(model.Name))
         {
@@ -61,10 +70,13 @@ public sealed class SchedulerService(ApplicationDbContext dbContext)
         }
 
         _ = TimeZoneInfo.FindSystemTimeZoneById(model.TimeZoneId);
+        var schedule = CronSchedule.Parse(model.CronExpression);
         if (model.GameServerId is not null
             && !await dbContext.GameServers.AnyAsync(x => x.Id == model.GameServerId, cancellationToken))
         {
             throw new InvalidOperationException("Selected server was not found.");
         }
+
+        return schedule;
     }
 }

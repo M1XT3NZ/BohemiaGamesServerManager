@@ -89,6 +89,8 @@
                         <MudTh>Server</MudTh>
                         <MudTh>Action</MudTh>
                         <MudTh>Schedule</MudTh>
+                        <MudTh>Next Run</MudTh>
+                        <MudTh>Last Result</MudTh>
                         <MudTh>State</MudTh>
                         <MudTh></MudTh>
                     </HeaderContent>
@@ -100,6 +102,16 @@
                             <MudStack Spacing="0">
                                 <MudText Typo="Typo.body2">@DescribeCron(context.CronExpression)</MudText>
                                 <MudText Typo="Typo.caption">Cron: @context.CronExpression · @context.TimeZoneId</MudText>
+                            </MudStack>
+                        </MudTd>
+                        <MudTd>@FormatDateTime(context.NextRunAt)</MudTd>
+                        <MudTd>
+                            <MudStack Spacing="0">
+                                <MudText Typo="Typo.body2">@(!string.IsNullOrWhiteSpace(context.LastResult) ? context.LastResult : "-")</MudText>
+                                @if (context.LastRunAt is not null)
+                                {
+                                    <MudText Typo="Typo.caption">@FormatDateTime(context.LastRunAt)</MudText>
+                                }
                             </MudStack>
                         </MudTd>
                         <MudTd><span class="bsm-grid-status @(context.IsEnabled ? "bsm-status-running" : "bsm-status-stopped")"><span class="bsm-status-dot @(context.IsEnabled ? "online" : "offline")"></span>@(context.IsEnabled ? "Enabled" : "Disabled")</span></MudTd>
@@ -272,6 +284,9 @@
             ScheduledActionKind.DeleteOldBackups => "Delete old backups",
             _ => actionKind.ToString()
         };
+
+    private static string FormatDateTime(DateTimeOffset? value) =>
+        value is null ? "-" : value.Value.ToLocalTime().ToString("g");
 
     private enum ScheduleTemplate
     {

@@ -160,4 +160,54 @@ public sealed class ApplicationDbContextTests
         modeColumnCount.Should().Be(1);
         pathColumnCount.Should().Be(1);
     }
+
+    [Fact]
+    public async Task InitializeSchemaAsync_adds_missing_scheduler_execution_columns_to_legacy_sqlite_schema()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                CREATE TABLE "ScheduledTasks" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_ScheduledTasks" PRIMARY KEY,
+                    "CreatedAt" TEXT NOT NULL,
+                    "UpdatedAt" TEXT NOT NULL,
+                    "GameServerId" TEXT NULL,
+                    "Name" TEXT NOT NULL,
+                    "ActionKind" INTEGER NOT NULL,
+                    "CronExpression" TEXT NOT NULL,
+                    "TimeZoneId" TEXT NOT NULL,
+                    "IsEnabled" INTEGER NOT NULL,
+                    "OptionsJson" TEXT NOT NULL
+                );
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        await using var db = new ApplicationDbContext(options);
+
+        await db.InitializeSchemaAsync(CancellationToken.None);
+
+        await using var nextCommand = connection.CreateCommand();
+        nextCommand.CommandText = "SELECT COUNT(*) FROM pragma_table_info('ScheduledTasks') WHERE name = 'NextRunAt'";
+        var nextColumnCount = Convert.ToInt32(await nextCommand.ExecuteScalarAsync());
+
+        await using var lastCommand = connection.CreateCommand();
+        lastCommand.CommandText = "SELECT COUNT(*) FROM pragma_table_info('ScheduledTasks') WHERE name = 'LastRunAt'";
+        var lastColumnCount = Convert.ToInt32(await lastCommand.ExecuteScalarAsync());
+
+        await using var resultCommand = connection.CreateCommand();
+        resultCommand.CommandText = "SELECT COUNT(*) FROM pragma_table_info('ScheduledTasks') WHERE name = 'LastResult'";
+        var resultColumnCount = Convert.ToInt32(await resultCommand.ExecuteScalarAsync());
+
+        nextColumnCount.Should().Be(1);
+        lastColumnCount.Should().Be(1);
+        resultColumnCount.Should().Be(1);
+    }
 }

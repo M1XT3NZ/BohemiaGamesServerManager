@@ -73,12 +73,15 @@ public static class DependencyInjection
         services.AddScoped<ServerModService>();
         services.AddScoped<ModPresetService>();
         services.AddScoped<SchedulerService>();
+        services.AddScoped<SchedulerExecutionService>();
+        services.AddScoped<IScheduledActionRunner, ScheduledActionRunner>();
         services.AddScoped<OperationTimelineService>();
         services.AddScoped<ApplicationSettingsService>();
         services.AddSingleton<ISteamCmdService, SteamCmdService>();
         services.AddHttpClient<IWorkshopCollectionResolver, WorkshopCollectionResolver>();
         services.AddHttpClient<IWorkshopFileMetadataResolver, SteamWorkshopFileMetadataResolver>();
         services.AddHostedService<OperationRecoveryHostedService>();
+        services.AddHostedService<SchedulerHostedService>();
         services.AddHostedService<ServerMonitoringService>();
         return services;
     }
