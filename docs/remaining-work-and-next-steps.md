@@ -97,6 +97,7 @@ Recently completed work includes:
 - Raw configuration editor upgraded from a plain text area to a local line-numbered editor with clearer editable styling and find support.
 - Notification settings foundation with Discord webhook configuration and a Settings-page save-and-test action.
 - Discord notification delivery wired for crash detection, Steam Guard required, server update failures, Workshop mod update failures, and scheduled task failures.
+- Audit log page now has structured action/result/user filters and a selected-entry detail panel with before/after JSON display.
 
 ## Phase 1 Remaining
 
@@ -108,11 +109,6 @@ Recently completed work includes:
 
 ## Phase 3 Remaining
 
-- Notifications:
-  - generic webhook
-  - SMTP email
-- Notification test dialogs for generic webhook and SMTP email.
-- Audit log detail view and filtering polish.
 - Restricted file manager.
 - ZIP extract and create actions.
 - Advanced metrics.
@@ -154,6 +150,9 @@ These items are intentionally tracked as lower-priority follow-up work, not curr
 - Import preview grid.
 - Existing startup script parsing.
 - Existing service definition detection.
+- Generic webhook notifications.
+- SMTP email notifications.
+- Notification test dialogs for generic webhook and SMTP email.
 
 ## Cross-Cutting Remaining
 
@@ -187,10 +186,8 @@ Start after Phase 2 is stable.
 
 Recommended order:
 
-1. Notifications.
-2. Audit log detail view and filtering polish.
-3. Restricted file manager.
-4. Advanced metrics, including Query/RCON health event timeline and disk warning events.
+1. Restricted file manager.
+2. Advanced metrics, including Query/RCON health event timeline and disk warning events.
 
 ### Phase 4 Work
 
@@ -213,6 +210,7 @@ Track as non-priority follow-up work until explicitly promoted:
 4. Scheduler edit/delete polish.
 5. Configuration download/upload, compare UI, and revision preview/restore/download polish.
 6. Import existing installations, import preview, startup script parsing, and service definition detection.
+7. Generic webhook and SMTP email notifications with provider-specific test dialogs.
 
 ### Cross-Cutting Work
 
@@ -229,4 +227,4 @@ Recommended items:
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Phase 1 and Phase 2 are complete enough to continue Phase 3. Continue notifications by adding generic webhook, SMTP email, and provider-specific test dialogs. Treat scheduled updates, backup execution, restart warning delivery, scheduler edit/delete polish, configuration download/upload/compare/revision polish, and import existing installations as Phase 5 low-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
+Continue BohemiaServerManager. Phase 1 and Phase 2 are complete enough to continue Phase 3. Start with restricted file manager work, including safe path boundaries, browse/read operations, and upload/delete restrictions. Treat scheduled updates, backup execution, restart warning delivery, scheduler edit/delete polish, configuration download/upload/compare/revision polish, import existing installations, generic webhook notifications, and SMTP email notifications as Phase 5 low-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.

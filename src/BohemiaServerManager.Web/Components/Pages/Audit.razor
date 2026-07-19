@@ -15,12 +15,88 @@
     </MudStack>
 
     <MudPaper Class="pa-3 bsm-metric-card bsm-filter-bar" Elevation="0">
-        <MudStack Row AlignItems="AlignItems.Center">
-            <MudTextField @bind-Value="_search" Placeholder="Search audit entries..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="bsm-search-input" />
-            <MudSpacer />
-            <span class="bsm-count-chip bsm-count-chip-primary">@FilteredEntries.Count() shown</span>
-        </MudStack>
+        <MudGrid Spacing="2">
+            <MudItem xs="12" md="5">
+                <MudTextField @bind-Value="_search" Placeholder="Search audit entries..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudSelect T="string" @bind-Value="_actionFilter" Label="Action" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelectItem T="string" Value="@string.Empty">All actions</MudSelectItem>
+                    @foreach (var action in ActionOptions)
+                    {
+                        <MudSelectItem T="string" Value="@action">@action</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudSelect T="string" @bind-Value="_resultFilter" Label="Result" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelectItem T="string" Value="@string.Empty">All results</MudSelectItem>
+                    @foreach (var result in ResultOptions)
+                    {
+                        <MudSelectItem T="string" Value="@result">@result</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudSelect T="string" @bind-Value="_userFilter" Label="User" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelectItem T="string" Value="@string.Empty">All users</MudSelectItem>
+                    @foreach (var user in UserOptions)
+                    {
+                        <MudSelectItem T="string" Value="@user">@user</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="1" Class="d-flex align-center justify-end">
+                <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="ClearFilters">Clear</MudButton>
+            </MudItem>
+            <MudItem xs="12">
+                <MudStack Row AlignItems="AlignItems.Center" Class="flex-wrap gap-2">
+                    <span class="bsm-count-chip bsm-count-chip-primary">@FilteredEntries.Count shown</span>
+                    <span class="bsm-count-chip">Loaded @_entries.Count latest entries</span>
+                    @if (_selectedEntry is not null)
+                    {
+                        <span class="bsm-count-chip bsm-count-chip-info">Selected: @_selectedEntry.Action</span>
+                    }
+                </MudStack>
+            </MudItem>
+        </MudGrid>
     </MudPaper>
+
+    @if (_selectedEntry is not null)
+    {
+        <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
+            <MudStack Spacing="3">
+                <MudStack Row AlignItems="AlignItems.Center">
+                    <MudStack Spacing="0">
+                        <MudText Typo="Typo.h6">Audit Entry Details</MudText>
+                        <MudText Typo="Typo.caption">@_selectedEntry.Id</MudText>
+                    </MudStack>
+                    <MudSpacer />
+                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Close" OnClick="ClearSelectedEntry">Close</MudButton>
+                </MudStack>
+                <MudGrid>
+                    <MudItem xs="12" md="3"><MudText Typo="Typo.caption">Time</MudText><MudText>@_selectedEntry.Timestamp.ToLocalTime().ToString("F")</MudText></MudItem>
+                    <MudItem xs="12" md="3"><MudText Typo="Typo.caption">User</MudText><MudText>@DisplayValue(_selectedEntry.UserName)</MudText></MudItem>
+                    <MudItem xs="12" md="3"><MudText Typo="Typo.caption">User ID</MudText><MudText>@DisplayValue(_selectedEntry.UserId)</MudText></MudItem>
+                    <MudItem xs="12" md="3"><MudText Typo="Typo.caption">IP address</MudText><MudText>@DisplayValue(_selectedEntry.IpAddress)</MudText></MudItem>
+                    <MudItem xs="12" md="3"><MudText Typo="Typo.caption">Action</MudText><MudText>@_selectedEntry.Action</MudText></MudItem>
+                    <MudItem xs="12" md="5"><MudText Typo="Typo.caption">Target</MudText><MudText>@_selectedEntry.Target</MudText></MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudText Typo="Typo.caption">Result</MudText>
+                        <span class="bsm-grid-status @(IsFailure(_selectedEntry.Result) ? "bsm-status-crashed" : "bsm-status-running")">
+                            <span class="bsm-status-dot @(IsFailure(_selectedEntry.Result) ? "error" : "online")"></span>@_selectedEntry.Result
+                        </span>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField T="string" Value="@FormatJson(_selectedEntry.PreviousValueJson)" Label="Previous value" ReadOnly="true" Lines="8" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField T="string" Value="@FormatJson(_selectedEntry.NewValueJson)" Label="New value" ReadOnly="true" Lines="8" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" />
+                    </MudItem>
+                </MudGrid>
+            </MudStack>
+        </MudPaper>
+    }
 
     <MudDataGrid T="AuditLogEntry" Items="FilteredEntries" Dense="true" Hover="true" Filterable="true" SortMode="SortMode.Multiple" Elevation="0" Class="bsm-metric-card">
         <Columns>
@@ -38,6 +114,11 @@
                 </CellTemplate>
             </TemplateColumn>
             <PropertyColumn Property="x => x.IpAddress" Title="IP" />
+            <TemplateColumn Title="">
+                <CellTemplate>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => SelectEntry(context.Item))">Details</MudButton>
+                </CellTemplate>
+            </TemplateColumn>
         </Columns>
         <NoRecordsContent>
             <MudText Typo="Typo.body2">No audit entries found.</MudText>
