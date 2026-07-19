@@ -17,7 +17,7 @@ public sealed partial class ServerCommandService(
     IGameServerProviderRegistry providerRegistry,
     IOperationLockManager locks,
     IAuditWriter auditWriter,
-    IServerConsoleBuffer consoleBuffer,
+    ISteamCmdConsoleBuffer steamCmdConsoleBuffer,
     IRealtimeNotifier realtimeNotifier,
     UpdateOperationCoordinator updateCoordinator,
     OperationTimelineService operationTimeline,
@@ -218,7 +218,7 @@ public sealed partial class ServerCommandService(
 
                 await foreach (var output in steamCmdService.InstallOrUpdateAsync(request, operationToken))
                 {
-                    consoleBuffer.Append(server.Id, output.Line, output.IsError);
+                    steamCmdConsoleBuffer.Append(server.Id, output.Line, output.IsError);
                     await realtimeNotifier.ConsoleLineAsync(server.Id, output, CancellationToken.None);
                     await operationTimeline.AppendOutputAsync(execution.Id, output.Line, output.IsError, SteamCmdProgressParser.Parse(output.Line), CancellationToken.None);
                     var failure = SteamCmdOutputClassifier.Classify(output.Line);
@@ -267,7 +267,7 @@ public sealed partial class ServerCommandService(
                 }
 
                 var retryMessage = SteamCmdRetryPolicy.GetRetryMessage(steamCmdFailure, attempt + 1, retrySettings);
-                consoleBuffer.Append(server.Id, retryMessage, isError: false);
+                steamCmdConsoleBuffer.Append(server.Id, retryMessage, isError: false);
                 await realtimeNotifier.ConsoleLineAsync(server.Id, new SteamCmdOutput(DateTimeOffset.UtcNow, retryMessage, false), CancellationToken.None);
                 await operationTimeline.AppendOutputAsync(execution.Id, retryMessage, false, null, CancellationToken.None);
                 await operationTimeline.StartStageAsync(execution.Id, OperationStageKind.ServerFileUpdate, retryMessage, CancellationToken.None);

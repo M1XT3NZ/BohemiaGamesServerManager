@@ -23,6 +23,9 @@ public partial class Operations
 {
     private List<TaskExecution> _operations = [];
     private readonly Dictionary<Guid, string?> _steamGuardCodes = [];
+    private IDisposable? _dashboardSubscription;
+    private bool _refreshQueued;
+    private bool _disposed;
     private string _serverFilter = "";
     private TaskExecutionState? _stateFilter;
     private ScheduledActionKind? _actionFilter;
@@ -36,7 +39,11 @@ public partial class Operations
         .Where(operation => !_attentionOnly || OperationDisplayHelpers.RequiresAttention(operation))
         .ToList();
 
-    protected override async Task OnInitializedAsync() => await LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        _dashboardSubscription = RealtimeNotifier.SubscribeDashboardChanged(QueueRefresh);
+        await LoadAsync();
+    }
 
     private async Task LoadAsync()
     {
@@ -51,6 +58,40 @@ public partial class Operations
             .OrderByDescending(GetOperationSortTime)
             .Take(30)
             .ToList();
+    }
+
+    private void QueueRefresh()
+    {
+        if (_refreshQueued || _disposed)
+        {
+            return;
+        }
+
+        _refreshQueued = true;
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                await Task.Delay(250);
+                if (_disposed)
+                {
+                    return;
+                }
+
+                await LoadAsync();
+                StateHasChanged();
+            }
+            finally
+            {
+                _refreshQueued = false;
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _dashboardSubscription?.Dispose();
     }
 
     private async Task RetryAsync(TaskExecution operation)

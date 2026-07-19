@@ -166,8 +166,9 @@
                                         @if (!IsReforgerPreset)
                                         {
                                             <MudCheckBox @bind-Value="_addServerSide" Color="Color.Primary" Label="Server-side mod" />
-                                            <MudCheckBox @bind-Value="_addClientSide" Color="Color.Primary" Label="Client-side mod" />
+                                            <MudCheckBox @bind-Value="_addClientSide" Color="Color.Primary" Label="Required client mod (-mod)" />
                                             <MudCheckBox @bind-Value="_addHeadlessClientSide" Color="Color.Primary" Label="Arma 3 headless client mod" />
+                                            <MudAlert Severity="Severity.Info" Dense="true" Class="py-1">Leave all launch-role boxes unchecked to keep an optional client mod out of server launch args while still downloading it and syncing its .bikey.</MudAlert>
                                         }
                                         <MudButton Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small" StartIcon="@Icons.Material.Filled.PlaylistAdd" OnClick="AddModsAsync">@(IsReforgerPreset ? "Add Add-ons" : "Add IDs")</MudButton>
                                     </MudStack>
@@ -316,6 +317,10 @@
                                             @if (context.IsHeadlessClientSide)
                                             {
                                                 <MudChip T="string" Size="Size.Small" Color="Color.Info">Headless</MudChip>
+                                            }
+                                            @if (!context.IsServerSide && !context.IsClientSide && !context.IsHeadlessClientSide)
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Color="Color.Secondary">Keys only</MudChip>
                                             }
                                         </MudStack>
                                     </MudTd>

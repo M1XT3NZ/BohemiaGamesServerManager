@@ -3,6 +3,7 @@
 @inject ApplicationDbContext DbContext
 @inject IServerCommandService Commands
 @inject IServerConsoleBuffer ConsoleBuffer
+@inject ISteamCmdConsoleBuffer SteamCmdConsoleBuffer
 @inject IGameServerProviderRegistry Providers
 @inject ServerConfigurationService ConfigurationService
 @inject ServerReadinessService ReadinessService
@@ -331,14 +332,14 @@ else
                                 <MudStack Row AlignItems="AlignItems.Center">
                                     <MudText Typo="Typo.h6">SteamCMD Output</MudText>
                                     <MudSpacer />
-                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadConsole">Refresh</MudButton>
+                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadSteamCmdConsole">Refresh</MudButton>
                                 </MudStack>
                                 <MudPaper Class="pa-3 bsm-console" Style="height:360px;overflow:auto">
                                     <Virtualize @ref="_updateConsoleVirtualize" TItem="SteamCmdOutput" ItemsProvider="LoadUpdateConsoleItems" ItemSize="24" Context="line">
                                         <div class="@(line.IsError ? "mud-error-text" : "")">[@line.Timestamp.ToLocalTime().ToString("HH:mm:ss")] @line.Line</div>
                                     </Virtualize>
                                 </MudPaper>
-                                <MudText Typo="Typo.caption">Showing newest SteamCMD lines first. @_console.Count buffered line(s).</MudText>
+                                <MudText Typo="Typo.caption">Showing newest SteamCMD lines first. @_steamCmdConsole.Count buffered line(s).</MudText>
                                 <MudText Typo="Typo.subtitle2">Current Operation Timeline</MudText>
                                 <MudTable Items="@((_latestOperation?.Stages ?? []).OrderBy(x => x.SortOrder))" Dense="true" Hover="true" Elevation="0">
                                     <HeaderContent>
@@ -917,9 +918,9 @@ else
                                 {
                                     <MudTextField @bind-Value="_newModLocalPath" Label="Local path" Variant="Variant.Outlined" />
                                     <MudCheckBox @bind-Value="_newModServerSide" Color="Color.Primary" Label="Server-side mod" />
-                                    <MudCheckBox @bind-Value="_newModClientSide" Color="Color.Primary" Label="Client-side mod" />
+                                    <MudCheckBox @bind-Value="_newModClientSide" Color="Color.Primary" Label="Required client mod (-mod)" />
                                     <MudCheckBox @bind-Value="_newModHeadlessClientSide" Color="Color.Primary" Label="Arma 3 headless client mod" />
-                                    <MudAlert Severity="Severity.Info" Dense="true">This adds the mod to the preset and launch arguments. Use update actions to download Workshop content.</MudAlert>
+                                    <MudAlert Severity="Severity.Info" Dense="true">Leave all launch-role boxes unchecked to download the mod and sync its .bikey only. Use that for optional client mods such as JSRS.</MudAlert>
                                 }
                                 else
                                 {
@@ -1041,6 +1042,7 @@ else
                                     {
                                         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Replay" Disabled="@(!HasFailedMods || HasRunningWorkshopUpdate)" OnClick="RetryFailedModsAsync">Retry Failed</MudButton>
                                         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ManageSearch" OnClick="CheckModUpdatesAsync">Check Updates</MudButton>
+                                        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Download" Disabled="@(SelectedModCount == 0 || HasRunningWorkshopUpdate)" OnClick="UpdateSelectedModsAsync">Update Selected (@SelectedModCount)</MudButton>
                                         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.SystemUpdateAlt" Disabled="@HasRunningWorkshopUpdate" OnClick="UpdateEnabledModsAsync">Update Enabled</MudButton>
                                         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.VpnKey" OnClick="SyncModKeysAsync">Sync Keys</MudButton>
                                     }
@@ -1064,6 +1066,7 @@ else
                                 </MudGrid>
                                 <MudTable Items="@(_modPreset?.Entries ?? [])" Dense="true" Hover="true" Elevation="0">
                                     <HeaderContent>
+                                        <MudTh><MudCheckBox T="bool" Value="@AreAllModsSelected" ValueChanged="SetAllModsSelected" Color="Color.Primary" Dense="true" /></MudTh>
                                         <MudTh>Enabled</MudTh>
                                         <MudTh>Mod</MudTh>
                                         <MudTh>Type</MudTh>
@@ -1072,6 +1075,7 @@ else
                                         <MudTh></MudTh>
                                     </HeaderContent>
                                     <RowTemplate>
+                                        <MudTd><MudCheckBox T="bool" Value="@IsModSelected(context.EntryId)" ValueChanged="@((bool value) => ToggleModSelection(context.EntryId, value))" Color="Color.Primary" Dense="true" /></MudTd>
                                         <MudTd><MudSwitch Value="@context.IsEnabled" ValueChanged="@((bool value) => ToggleModAsync(context.EntryId, value))" Color="Color.Primary" /></MudTd>
                                         <MudTd>
                                             <MudStack Spacing="0">
@@ -1092,6 +1096,10 @@ else
                                                 @if (context.IsHeadlessClientSide)
                                                 {
                                                     <MudChip T="string" Size="Size.Small" Color="Color.Info">Headless</MudChip>
+                                                }
+                                                @if (!context.IsServerSide && !context.IsClientSide && !context.IsHeadlessClientSide)
+                                                {
+                                                    <MudChip T="string" Size="Size.Small" Color="Color.Secondary">Keys only</MudChip>
                                                 }
                                             </MudStack>
                                         </MudTd>

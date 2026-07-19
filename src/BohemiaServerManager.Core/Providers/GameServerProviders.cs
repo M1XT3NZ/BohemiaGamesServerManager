@@ -97,7 +97,7 @@ public abstract class GameServerProviderBase : IGameServerProvider
             {
                 headlessClientMods.Add(path);
             }
-            else
+            else if (entry.WorkshopMod?.IsClientSide == true)
             {
                 clientMods.Add(path);
             }

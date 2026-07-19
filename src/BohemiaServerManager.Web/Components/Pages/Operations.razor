@@ -1,9 +1,11 @@
 @page "/operations"
 @attribute [Authorize(Policy = "ViewServers")]
+@implements IDisposable
 @inject ApplicationDbContext DbContext
 @inject IServerCommandService Commands
 @inject ServerModService ModService
 @inject ISteamCredentialStore SteamCredentialStore
+@inject IRealtimeNotifier RealtimeNotifier
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
 

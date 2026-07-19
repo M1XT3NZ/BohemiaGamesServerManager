@@ -16,6 +16,8 @@ public sealed partial class ModPresetService(
     ApplicationDbContext dbContext,
     IWorkshopFileMetadataResolver metadataResolver,
     IWorkshopCollectionResolver collectionResolver,
+    IRealtimeNotifier realtimeNotifier,
+    ServerModService serverModService,
     IReforgerWorkshopResolver? reforgerWorkshopResolver = null)
 {
     private const string ExportFormat = "BohemiaServerManager.ModPreset";
@@ -108,6 +110,7 @@ public sealed partial class ModPresetService(
             ?? throw new InvalidOperationException("Mod preset was not found.");
         preset.Name = CleanName(name);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await NotifyPresetServersChangedAsync(presetId, cancellationToken);
     }
 
     public async Task<Guid> DuplicateAsync(Guid presetId, string? name, CancellationToken cancellationToken)
@@ -145,11 +148,13 @@ public sealed partial class ModPresetService(
     {
         var preset = await dbContext.ModPresets.FirstOrDefaultAsync(x => x.Id == presetId, cancellationToken)
             ?? throw new InvalidOperationException("Mod preset was not found.");
+        var assignedServerIds = await GetServerIdsForPresetAsync(preset.Id, cancellationToken);
 
         dbContext.ServerModAssignments.RemoveRange(dbContext.ServerModAssignments.Where(x => x.ModPresetId == preset.Id));
         dbContext.ModPresetEntries.RemoveRange(dbContext.ModPresetEntries.Where(x => x.ModPresetId == preset.Id));
         dbContext.ModPresets.Remove(preset);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await SyncKeysAndNotifyServersChangedAsync(assignedServerIds, cancellationToken);
     }
 
     public async Task<string> ExportJsonAsync(Guid presetId, CancellationToken cancellationToken)
@@ -348,6 +353,7 @@ public sealed partial class ModPresetService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await SyncKeysAndNotifyPresetServersChangedAsync(preset.Id, cancellationToken);
         return added;
     }
 
@@ -385,6 +391,7 @@ public sealed partial class ModPresetService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await SyncKeysAndNotifyPresetServersChangedAsync(preset.Id, cancellationToken);
         return added;
     }
 
@@ -447,26 +454,31 @@ public sealed partial class ModPresetService(
     {
         var entry = await dbContext.ModPresetEntries.FirstOrDefaultAsync(x => x.Id == entryId, cancellationToken)
             ?? throw new InvalidOperationException("Mod entry was not found.");
+        var presetId = entry.ModPresetId;
         entry.IsEnabled = enabled;
         await dbContext.SaveChangesAsync(cancellationToken);
+        await SyncKeysAndNotifyPresetServersChangedAsync(presetId, cancellationToken);
     }
 
     public async Task RemoveEntryAsync(Guid entryId, CancellationToken cancellationToken)
     {
         var entry = await dbContext.ModPresetEntries.FirstOrDefaultAsync(x => x.Id == entryId, cancellationToken)
             ?? throw new InvalidOperationException("Mod entry was not found.");
+        var presetId = entry.ModPresetId;
         dbContext.ModPresetEntries.Remove(entry);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await SyncKeysAndNotifyPresetServersChangedAsync(presetId, cancellationToken);
     }
 
     public async Task AssignAsync(Guid presetId, IReadOnlyCollection<Guid> serverIds, CancellationToken cancellationToken)
     {
         var preset = await dbContext.ModPresets.FirstOrDefaultAsync(x => x.Id == presetId, cancellationToken)
             ?? throw new InvalidOperationException("Mod preset was not found.");
+        var selectedServerIds = serverIds.Distinct().ToArray();
         var servers = await dbContext.GameServers
-            .Where(x => serverIds.Contains(x.Id))
+            .Where(x => selectedServerIds.Contains(x.Id))
             .ToListAsync(cancellationToken);
-        if (servers.Count != serverIds.Count)
+        if (servers.Count != selectedServerIds.Length)
         {
             throw new InvalidOperationException("One or more selected servers were not found.");
         }
@@ -477,11 +489,16 @@ public sealed partial class ModPresetService(
         }
 
         var existing = await dbContext.ServerModAssignments
-            .Where(x => serverIds.Contains(x.GameServerId))
+            .Where(x => x.ModPresetId == preset.Id || selectedServerIds.Contains(x.GameServerId))
             .ToListAsync(cancellationToken);
+        var affectedServerIds = existing
+            .Select(x => x.GameServerId)
+            .Concat(selectedServerIds)
+            .Distinct()
+            .ToArray();
         dbContext.ServerModAssignments.RemoveRange(existing);
 
-        foreach (var serverId in serverIds.Distinct())
+        foreach (var serverId in selectedServerIds)
         {
             dbContext.ServerModAssignments.Add(new ServerModAssignment
             {
@@ -491,6 +508,7 @@ public sealed partial class ModPresetService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await SyncKeysAndNotifyServersChangedAsync(affectedServerIds, cancellationToken);
     }
 
     private async Task<bool> AddWorkshopIdAsync(
@@ -619,12 +637,15 @@ public sealed partial class ModPresetService(
                 preset.Entries.Select(x => x.WorkshopMod).Where(x => x is not null).Cast<WorkshopMod>().ToArray(),
                 metadata);
             await dbContext.SaveChangesAsync(cancellationToken);
+            await NotifyPresetServersChangedAsync(preset.Id, cancellationToken);
             return changed;
         }
 
-        return await RefreshMetadataAsync(
+        var refreshed = await RefreshMetadataAsync(
             preset.Entries.Select(x => x.WorkshopMod).Where(x => x is not null).Cast<WorkshopMod>().ToArray(),
             cancellationToken);
+        await NotifyPresetServersChangedAsync(preset.Id, cancellationToken);
+        return refreshed;
     }
 
     private async Task<IReadOnlyDictionary<string, WorkshopFileMetadata>> ResolveMetadataAsync(
@@ -683,6 +704,52 @@ public sealed partial class ModPresetService(
         await dbContext.SaveChangesAsync(cancellationToken);
         return changed;
     }
+
+    private async Task SyncKeysAndNotifyPresetServersChangedAsync(Guid presetId, CancellationToken cancellationToken)
+    {
+        var serverIds = await GetServerIdsForPresetAsync(presetId, cancellationToken);
+        await SyncKeysAndNotifyServersChangedAsync(serverIds, cancellationToken);
+    }
+
+    private async Task SyncKeysAndNotifyServersChangedAsync(
+        IReadOnlyCollection<Guid> serverIds,
+        CancellationToken cancellationToken)
+    {
+        foreach (var serverId in serverIds)
+        {
+            await serverModService.SyncKeysAsync(serverId, cancellationToken);
+        }
+
+        await NotifyServersChangedAsync(serverIds, cancellationToken);
+    }
+
+    private async Task NotifyPresetServersChangedAsync(Guid presetId, CancellationToken cancellationToken)
+    {
+        var serverIds = await GetServerIdsForPresetAsync(presetId, cancellationToken);
+        await NotifyServersChangedAsync(serverIds, cancellationToken);
+    }
+
+    private async Task NotifyServersChangedAsync(
+        IReadOnlyCollection<Guid> serverIds,
+        CancellationToken cancellationToken)
+    {
+        foreach (var serverId in serverIds)
+        {
+            await realtimeNotifier.ServerChangedAsync(serverId, cancellationToken);
+        }
+
+        if (serverIds.Count > 0)
+        {
+            await realtimeNotifier.DashboardChangedAsync(cancellationToken);
+        }
+    }
+
+    private async Task<IReadOnlyList<Guid>> GetServerIdsForPresetAsync(Guid presetId, CancellationToken cancellationToken) =>
+        await dbContext.ServerModAssignments
+            .Where(x => x.ModPresetId == presetId)
+            .Select(x => x.GameServerId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
 
 
 

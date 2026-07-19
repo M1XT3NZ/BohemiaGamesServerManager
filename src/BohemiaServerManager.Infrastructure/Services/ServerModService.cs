@@ -14,7 +14,7 @@ public sealed partial class ServerModService(
     ApplicationDbContext dbContext,
     ISteamCmdService steamCmdService,
     ISteamCredentialStore steamCredentialStore,
-    IServerConsoleBuffer consoleBuffer,
+    ISteamCmdConsoleBuffer steamCmdConsoleBuffer,
     IRealtimeNotifier realtimeNotifier,
     IWorkshopCollectionResolver collectionResolver,
     IWorkshopFileMetadataResolver metadataResolver,
@@ -256,6 +256,7 @@ public sealed partial class ServerModService(
             IsHeadlessClientSide = isHeadlessClientSide
         });
         await dbContext.SaveChangesAsync(cancellationToken);
+        await NotifyServerModsChangedAsync(serverId, cancellationToken);
         return true;
     }
 
@@ -282,36 +283,48 @@ public sealed partial class ServerModService(
                 entries.Select(x => x.WorkshopMod).Where(x => x is not null).Cast<WorkshopMod>().ToArray(),
                 metadata);
             await dbContext.SaveChangesAsync(cancellationToken);
+            await NotifyServerModsChangedAsync(serverId, cancellationToken);
             return changed;
         }
 
-        return await RefreshMetadataAsync(entries.Select(x => x.WorkshopMod).Where(x => x is not null).Cast<WorkshopMod>().ToArray(), cancellationToken);
+        var refreshed = await RefreshMetadataAsync(entries.Select(x => x.WorkshopMod).Where(x => x is not null).Cast<WorkshopMod>().ToArray(), cancellationToken);
+        await NotifyServerModsChangedAsync(serverId, cancellationToken);
+        return refreshed;
     }
 
     public async Task ToggleAsync(Guid entryId, bool enabled, CancellationToken cancellationToken)
     {
         var entry = await dbContext.ModPresetEntries.FirstOrDefaultAsync(x => x.Id == entryId, cancellationToken)
             ?? throw new InvalidOperationException("Mod entry was not found.");
+        var presetId = entry.ModPresetId;
         entry.IsEnabled = enabled;
         await dbContext.SaveChangesAsync(cancellationToken);
+        await SyncKeysForPresetServersAsync(presetId, cancellationToken);
+        await NotifyPresetServersChangedAsync(presetId, cancellationToken);
     }
 
     public async Task RemoveAsync(Guid entryId, CancellationToken cancellationToken)
     {
         var entry = await dbContext.ModPresetEntries.FirstOrDefaultAsync(x => x.Id == entryId, cancellationToken)
             ?? throw new InvalidOperationException("Mod entry was not found.");
+        var presetId = entry.ModPresetId;
         dbContext.ModPresetEntries.Remove(entry);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await SyncKeysForPresetServersAsync(presetId, cancellationToken);
+        await NotifyPresetServersChangedAsync(presetId, cancellationToken);
     }
 
     public Task<Guid> StartUpdateModAsync(Guid serverId, Guid entryId, string? userId, CancellationToken cancellationToken) =>
-        StartQueuedModUpdateAsync(serverId, entryId, retryFailedOnly: false, userId, cancellationToken);
+        StartQueuedModUpdateAsync(serverId, [entryId], retryFailedOnly: false, userId, cancellationToken);
+
+    public Task<Guid> StartUpdateModsAsync(Guid serverId, IReadOnlyCollection<Guid> entryIds, string? userId, CancellationToken cancellationToken) =>
+        StartQueuedModUpdateAsync(serverId, entryIds, retryFailedOnly: false, userId, cancellationToken);
 
     public Task<Guid> StartUpdateEnabledModsAsync(Guid serverId, string? userId, CancellationToken cancellationToken) =>
-        StartQueuedModUpdateAsync(serverId, entryId: null, retryFailedOnly: false, userId, cancellationToken);
+        StartQueuedModUpdateAsync(serverId, entryIds: null, retryFailedOnly: false, userId, cancellationToken);
 
     public Task<Guid> StartUpdateFailedModsAsync(Guid serverId, string? userId, CancellationToken cancellationToken) =>
-        StartQueuedModUpdateAsync(serverId, entryId: null, retryFailedOnly: true, userId, cancellationToken);
+        StartQueuedModUpdateAsync(serverId, entryIds: null, retryFailedOnly: true, userId, cancellationToken);
 
     public async Task UpdateModAsync(Guid serverId, Guid entryId, CancellationToken cancellationToken)
     {
@@ -325,6 +338,7 @@ public sealed partial class ServerModService(
 
         await DownloadAndUpdateEntriesAsync(server, [entry], cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await NotifyServerModsChangedAsync(serverId, cancellationToken);
     }
 
     public async Task UpdateEnabledModsAsync(Guid serverId, CancellationToken cancellationToken)
@@ -341,6 +355,7 @@ public sealed partial class ServerModService(
 
         await DownloadAndUpdateEntriesAsync(server, entries, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await NotifyServerModsChangedAsync(serverId, cancellationToken);
     }
 
     public async Task<int> UpdateFailedModsAsync(Guid serverId, CancellationToken cancellationToken)
@@ -361,12 +376,13 @@ public sealed partial class ServerModService(
 
         await DownloadAndUpdateEntriesAsync(server, failedEntries, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await NotifyServerModsChangedAsync(serverId, cancellationToken);
         return failedEntries.Length;
     }
 
     private async Task<Guid> StartQueuedModUpdateAsync(
         Guid serverId,
-        Guid? entryId,
+        IReadOnlyCollection<Guid>? entryIds,
         bool retryFailedOnly,
         string? userId,
         CancellationToken cancellationToken)
@@ -382,11 +398,14 @@ public sealed partial class ServerModService(
             var execution = await operationTimeline.CreateAsync(
                 serverId,
                 ScheduledActionKind.UpdateMods,
-                "Workshop mod update queued.",
+                entryIds is { Count: > 0 }
+                    ? $"Workshop update queued for {entryIds.Distinct().Count()} selected mod(s)."
+                    : "Workshop mod update queued.",
                 cancellationToken);
 
+            var selectedEntryIds = entryIds?.Distinct().ToArray();
             _ = Task.Run(
-                () => RunQueuedModUpdateAsync(serverId, execution.Id, entryId, retryFailedOnly, userId, operationToken),
+                () => RunQueuedModUpdateAsync(serverId, execution.Id, selectedEntryIds, retryFailedOnly, userId, operationToken),
                 CancellationToken.None);
 
             return execution.Id;
@@ -401,20 +420,20 @@ public sealed partial class ServerModService(
     private async Task RunQueuedModUpdateAsync(
         Guid serverId,
         Guid executionId,
-        Guid? entryId,
+        IReadOnlyCollection<Guid>? entryIds,
         bool retryFailedOnly,
         string? userId,
         CancellationToken operationToken)
     {
         await using var scope = scopeFactory!.CreateAsyncScope();
         var service = scope.ServiceProvider.GetRequiredService<ServerModService>();
-        await service.ExecuteQueuedModUpdateAsync(serverId, executionId, entryId, retryFailedOnly, userId, operationToken);
+        await service.ExecuteQueuedModUpdateAsync(serverId, executionId, entryIds, retryFailedOnly, userId, operationToken);
     }
 
     private async Task ExecuteQueuedModUpdateAsync(
         Guid serverId,
         Guid executionId,
-        Guid? entryId,
+        IReadOnlyCollection<Guid>? entryIds,
         bool retryFailedOnly,
         string? userId,
         CancellationToken operationToken)
@@ -432,7 +451,7 @@ public sealed partial class ServerModService(
             await operationTimeline.SkipStageAsync(executionId, OperationStageKind.Restart, "No restart requested.", CancellationToken.None);
 
             var server = await LoadServerWithDefinitionAsync(serverId, operationToken);
-            var entries = await ResolveEntriesForQueuedUpdateAsync(serverId, entryId, retryFailedOnly, operationToken);
+            var entries = await ResolveEntriesForQueuedUpdateAsync(serverId, entryIds, retryFailedOnly, operationToken);
             var result = await DownloadAndUpdateEntriesAsync(server, entries, operationToken, executionId);
             await dbContext.SaveChangesAsync(CancellationToken.None);
 
@@ -540,23 +559,31 @@ public sealed partial class ServerModService(
             Message = message
         });
         await dbContext.SaveChangesAsync(cancellationToken);
+        await NotifyServerModsChangedAsync(serverId, cancellationToken);
         return synchronized;
     }
 
 
     private async Task<IReadOnlyList<ModPresetEntry>> ResolveEntriesForQueuedUpdateAsync(
         Guid serverId,
-        Guid? entryId,
+        IReadOnlyCollection<Guid>? entryIds,
         bool retryFailedOnly,
         CancellationToken cancellationToken)
     {
-        if (entryId is not null)
+        if (entryIds is { Count: > 0 })
         {
-            var entry = await dbContext.ModPresetEntries
+            var selectedIds = entryIds.Distinct().ToArray();
+            var selectedEntries = await dbContext.ModPresetEntries
                 .Include(x => x.WorkshopMod)
-                .FirstOrDefaultAsync(x => x.Id == entryId.Value, cancellationToken)
-                ?? throw new InvalidOperationException("Mod entry was not found.");
-            return [entry];
+                .Where(x => selectedIds.Contains(x.Id))
+                .OrderBy(x => x.SortOrder)
+                .ToListAsync(cancellationToken);
+            if (selectedEntries.Count != selectedIds.Length)
+            {
+                throw new InvalidOperationException("One or more selected mod entries were not found.");
+            }
+
+            return selectedEntries;
         }
 
         var preset = await EnsurePresetAsync(serverId, cancellationToken);
@@ -660,7 +687,7 @@ public sealed partial class ServerModService(
 
             await foreach (var output in steamCmdService.DownloadWorkshopItemsAsync(request, cancellationToken))
             {
-                consoleBuffer.Append(server.Id, output.Line, output.IsError);
+                steamCmdConsoleBuffer.Append(server.Id, output.Line, output.IsError);
                 await realtimeNotifier.ConsoleLineAsync(server.Id, output, cancellationToken);
                 if (executionId is not null && operationTimeline is not null)
                 {
@@ -709,7 +736,7 @@ public sealed partial class ServerModService(
             }
 
             var retryMessage = SteamCmdRetryPolicy.GetRetryMessage(steamCmdFailure, attempt + 1, retrySettings);
-            consoleBuffer.Append(server.Id, retryMessage, isError: false);
+            steamCmdConsoleBuffer.Append(server.Id, retryMessage, isError: false);
             await realtimeNotifier.ConsoleLineAsync(server.Id, new SteamCmdOutput(DateTimeOffset.UtcNow, retryMessage, false), cancellationToken);
             if (executionId is not null && operationTimeline is not null)
             {
@@ -838,6 +865,39 @@ public sealed partial class ServerModService(
     private async Task<GameServer> LoadServerAsync(Guid serverId, CancellationToken cancellationToken) =>
         await dbContext.GameServers.FirstOrDefaultAsync(x => x.Id == serverId, cancellationToken)
         ?? throw new InvalidOperationException("Server was not found.");
+
+    private async Task SyncKeysForPresetServersAsync(Guid presetId, CancellationToken cancellationToken)
+    {
+        var serverIds = await GetServerIdsForPresetAsync(presetId, cancellationToken);
+        foreach (var serverId in serverIds)
+        {
+            await SyncKeysAsync(serverId, cancellationToken);
+        }
+    }
+
+    private async Task NotifyPresetServersChangedAsync(Guid presetId, CancellationToken cancellationToken)
+    {
+        var serverIds = await GetServerIdsForPresetAsync(presetId, cancellationToken);
+        foreach (var serverId in serverIds)
+        {
+            await realtimeNotifier.ServerChangedAsync(serverId, cancellationToken);
+        }
+
+        await realtimeNotifier.DashboardChangedAsync(cancellationToken);
+    }
+
+    private async Task NotifyServerModsChangedAsync(Guid serverId, CancellationToken cancellationToken)
+    {
+        await realtimeNotifier.ServerChangedAsync(serverId, cancellationToken);
+        await realtimeNotifier.DashboardChangedAsync(cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<Guid>> GetServerIdsForPresetAsync(Guid presetId, CancellationToken cancellationToken) =>
+        await dbContext.ServerModAssignments
+            .Where(x => x.ModPresetId == presetId)
+            .Select(x => x.GameServerId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
 
     private async Task<GameServer> LoadServerWithDefinitionAsync(Guid serverId, CancellationToken cancellationToken) =>
         await dbContext.GameServers.Include(x => x.GameDefinition).FirstOrDefaultAsync(x => x.Id == serverId, cancellationToken)

@@ -8,31 +8,39 @@ namespace BohemiaServerManager.Infrastructure.Services;
 
 public sealed partial class ServerModService
 {
+    private const string ManagedKeyManifestFileName = ".bsm-managed-keys.txt";
+
     private static int CopyKeys(string keysDirectory, IReadOnlyList<ModKeySource> keySources)
     {
+        ClearManagedKeyFiles(keysDirectory);
         var copied = 0;
+        var managedTargets = new List<string>();
         foreach (var key in keySources)
         {
-            var target = Path.Combine(keysDirectory, Path.GetFileName(key.Path));
-            ReplaceExistingFileSystemEntry(target);
+            var target = GetManagedKeyTargetPath(keysDirectory, key.Path, managedTargets);
             File.Copy(key.Path, target, overwrite: true);
+            managedTargets.Add(Path.GetFileName(target));
             copied++;
         }
 
+        WriteManagedKeyManifest(keysDirectory, managedTargets);
         return copied;
     }
 
     private static int SyncKeySymbolicLinks(string keysDirectory, IReadOnlyList<ModKeySource> keySources)
     {
+        ClearManagedKeyFiles(keysDirectory);
         var linked = 0;
+        var managedTargets = new List<string>();
         foreach (var key in keySources)
         {
-            var target = Path.Combine(keysDirectory, Path.GetFileName(key.Path));
-            ReplaceExistingFileSystemEntry(target);
+            var target = GetManagedKeyTargetPath(keysDirectory, key.Path, managedTargets);
             File.CreateSymbolicLink(target, key.Path);
+            managedTargets.Add(Path.GetFileName(target));
             linked++;
         }
 
+        WriteManagedKeyManifest(keysDirectory, managedTargets);
         return linked;
     }
 
@@ -43,6 +51,7 @@ public sealed partial class ServerModService
             throw new InvalidOperationException("Windows directory junction key sync is only supported on Windows.");
         }
 
+        ClearManagedKeyJunctions(keysDirectory);
         var linkedKeyCount = 0;
         var sourceDirectories = keySources
             .GroupBy(x => x.Directory, StringComparer.OrdinalIgnoreCase)
@@ -92,6 +101,113 @@ public sealed partial class ServerModService
         if (Directory.Exists(path))
         {
             Directory.Delete(path);
+        }
+    }
+
+    private static void ClearManagedKeyFiles(string keysDirectory)
+    {
+        if (!Directory.Exists(keysDirectory))
+        {
+            return;
+        }
+
+        foreach (var keyFile in ReadManagedKeyManifest(keysDirectory))
+        {
+            ReplaceExistingFileSystemEntry(keyFile);
+        }
+
+        DeleteManagedKeyManifest(keysDirectory);
+        ClearManagedKeyJunctions(keysDirectory);
+    }
+
+    private static string GetManagedKeyTargetPath(
+        string keysDirectory,
+        string sourceKeyPath,
+        IReadOnlyCollection<string> pendingManagedTargets)
+    {
+        var sourceFileName = Path.GetFileName(sourceKeyPath);
+        var baseName = Path.GetFileNameWithoutExtension(sourceFileName);
+        var extension = Path.GetExtension(sourceFileName);
+        var pending = pendingManagedTargets.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        for (var index = 0; index < 10_000; index++)
+        {
+            var candidateFileName = index == 0
+                ? sourceFileName
+                : $"{baseName}.bsm-{index:000}{extension}";
+            if (pending.Contains(candidateFileName))
+            {
+                continue;
+            }
+
+            var candidatePath = Path.Combine(keysDirectory, candidateFileName);
+            if (!File.Exists(candidatePath) && !Directory.Exists(candidatePath))
+            {
+                return candidatePath;
+            }
+        }
+
+        throw new InvalidOperationException($"Could not allocate a managed key file name for {sourceFileName}.");
+    }
+
+    private static IReadOnlyList<string> ReadManagedKeyManifest(string keysDirectory)
+    {
+        var manifestPath = GetManagedKeyManifestPath(keysDirectory);
+        if (!File.Exists(manifestPath))
+        {
+            return [];
+        }
+
+        return File.ReadAllLines(manifestPath)
+            .Select(x => x.Trim())
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(Path.GetFileName)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => Path.Combine(keysDirectory, x!))
+            .ToArray();
+    }
+
+    private static void WriteManagedKeyManifest(string keysDirectory, IReadOnlyCollection<string> managedTargets)
+    {
+        var manifestPath = GetManagedKeyManifestPath(keysDirectory);
+        if (managedTargets.Count == 0)
+        {
+            DeleteManagedKeyManifest(keysDirectory);
+            return;
+        }
+
+        File.WriteAllLines(
+            manifestPath,
+            managedTargets
+                .Select(Path.GetFileName)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => x!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Order(StringComparer.OrdinalIgnoreCase));
+    }
+
+    private static void DeleteManagedKeyManifest(string keysDirectory)
+    {
+        var manifestPath = GetManagedKeyManifestPath(keysDirectory);
+        if (File.Exists(manifestPath))
+        {
+            File.Delete(manifestPath);
+        }
+    }
+
+    private static string GetManagedKeyManifestPath(string keysDirectory) =>
+        Path.Combine(keysDirectory, ManagedKeyManifestFileName);
+
+    private static void ClearManagedKeyJunctions(string keysDirectory)
+    {
+        if (!Directory.Exists(keysDirectory))
+        {
+            return;
+        }
+
+        foreach (var directory in Directory.EnumerateDirectories(keysDirectory, "mod-keys-*", SearchOption.TopDirectoryOnly))
+        {
+            Directory.Delete(directory);
         }
     }
 

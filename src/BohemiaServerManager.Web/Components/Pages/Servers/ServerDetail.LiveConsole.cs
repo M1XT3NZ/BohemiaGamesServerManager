@@ -146,10 +146,17 @@ public partial class ServerDetail
         QueueConsoleRefresh();
     }
 
+    private void LoadSteamCmdConsole()
+    {
+        _steamCmdConsole = SteamCmdConsoleBuffer.GetRecent(Id, _consoleLimit).ToList();
+        QueueConsoleRefresh();
+    }
+
     private async Task SetConsoleLimitAsync(int value)
     {
         _consoleLimit = Math.Clamp(value, 1, MaximumConsoleLines);
         LoadConsole();
+        LoadSteamCmdConsole();
         await Task.CompletedTask;
     }
 
@@ -187,9 +194,9 @@ public partial class ServerDetail
 
     private ValueTask<ItemsProviderResult<SteamCmdOutput>> LoadUpdateConsoleItems(ItemsProviderRequest request)
     {
-        var recent = _console.Count <= 300
-            ? _console
-            : _console.Skip(_console.Count - 300).ToList();
+        var recent = _steamCmdConsole.Count <= 300
+            ? _steamCmdConsole
+            : _steamCmdConsole.Skip(_steamCmdConsole.Count - 300).ToList();
         var newestFirst = recent
             .AsEnumerable()
             .Reverse()
@@ -223,6 +230,21 @@ public partial class ServerDetail
         _subscribedConsoleServerId = Id;
     }
 
+    private void EnsureSteamCmdConsoleSubscription()
+    {
+        if (_subscribedSteamCmdConsoleServerId == Id)
+        {
+            return;
+        }
+
+        _steamCmdConsoleSubscription?.Dispose();
+        _steamCmdConsoleSubscription = SteamCmdConsoleBuffer.Subscribe(Id, output =>
+        {
+            _ = InvokeAsync(() => AddSteamCmdConsoleLine(output));
+        });
+        _subscribedSteamCmdConsoleServerId = Id;
+    }
+
     private void AddConsoleLine(SteamCmdOutput output)
     {
         if (_consolePaused)
@@ -241,6 +263,17 @@ public partial class ServerDetail
             {
                 _filteredConsole.RemoveAt(0);
             }
+        }
+
+        QueueConsoleRefresh();
+    }
+
+    private void AddSteamCmdConsoleLine(SteamCmdOutput output)
+    {
+        _steamCmdConsole.Add(output);
+        while (_steamCmdConsole.Count > _consoleLimit)
+        {
+            _steamCmdConsole.RemoveAt(0);
         }
 
         QueueConsoleRefresh();
@@ -293,6 +326,7 @@ public partial class ServerDetail
         _disposed = true;
         _serverChangedSubscription?.Dispose();
         _consoleSubscription?.Dispose();
+        _steamCmdConsoleSubscription?.Dispose();
         await DisposeConfigurationEditorAsync();
         await Task.CompletedTask;
     }

@@ -1,3 +1,4 @@
+using BohemiaServerManager.Core.Abstractions;
 using BohemiaServerManager.Core.Entities;
 using BohemiaServerManager.Core.Enums;
 using BohemiaServerManager.Core.Models;
@@ -6,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BohemiaServerManager.Infrastructure.Services;
 
-public sealed class OperationTimelineService(ApplicationDbContext dbContext)
+public sealed class OperationTimelineService(ApplicationDbContext dbContext, IRealtimeNotifier realtimeNotifier)
 {
     private const int MaximumPersistedLogEntries = 500;
 
@@ -49,6 +50,7 @@ public sealed class OperationTimelineService(ApplicationDbContext dbContext)
 
         dbContext.TaskExecutions.Add(execution);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await NotifyChangedAsync(execution, cancellationToken);
         return execution;
     }
 
@@ -69,6 +71,7 @@ public sealed class OperationTimelineService(ApplicationDbContext dbContext)
         stage.Message = message;
         stage.FailureMessage = "";
         await dbContext.SaveChangesAsync(cancellationToken);
+        await NotifyChangedAsync(execution, cancellationToken);
     }
 
     public async Task CompleteStageAsync(
@@ -85,6 +88,7 @@ public sealed class OperationTimelineService(ApplicationDbContext dbContext)
         stage.FailureMessage = "";
         execution.ResultMessage = message;
         await dbContext.SaveChangesAsync(cancellationToken);
+        await NotifyChangedAsync(execution, cancellationToken);
     }
 
     public async Task FailStageAsync(
@@ -102,6 +106,7 @@ public sealed class OperationTimelineService(ApplicationDbContext dbContext)
         stage.FailureMessage = message;
         execution.ResultMessage = message;
         await dbContext.SaveChangesAsync(cancellationToken);
+        await NotifyChangedAsync(execution, cancellationToken);
     }
 
     public async Task SkipStageAsync(
@@ -117,6 +122,7 @@ public sealed class OperationTimelineService(ApplicationDbContext dbContext)
         stage.Message = message;
         stage.FailureMessage = "";
         await dbContext.SaveChangesAsync(cancellationToken);
+        await NotifyChangedAsync(execution, cancellationToken);
     }
 
     public async Task FailRunningStageAsync(
@@ -139,6 +145,7 @@ public sealed class OperationTimelineService(ApplicationDbContext dbContext)
         stage.FailureMessage = message;
         execution.ResultMessage = message;
         await dbContext.SaveChangesAsync(cancellationToken);
+        await NotifyChangedAsync(execution, cancellationToken);
     }
 
     public async Task FinishAsync(
@@ -171,6 +178,7 @@ public sealed class OperationTimelineService(ApplicationDbContext dbContext)
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await NotifyChangedAsync(execution, cancellationToken);
     }
 
     public async Task AppendOutputAsync(
@@ -212,6 +220,7 @@ public sealed class OperationTimelineService(ApplicationDbContext dbContext)
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await realtimeNotifier.DashboardChangedAsync(cancellationToken);
     }
 
     private async Task<TaskExecution> LoadExecutionAsync(Guid executionId, CancellationToken cancellationToken) =>
@@ -223,4 +232,14 @@ public sealed class OperationTimelineService(ApplicationDbContext dbContext)
     private static TaskExecutionStage FindStage(TaskExecution execution, OperationStageKind stageKind) =>
         execution.Stages.FirstOrDefault(x => x.StageKind == stageKind)
         ?? throw new InvalidOperationException($"Operation stage {stageKind} was not found.");
+
+    private async Task NotifyChangedAsync(TaskExecution execution, CancellationToken cancellationToken)
+    {
+        if (execution.GameServerId is { } serverId)
+        {
+            await realtimeNotifier.ServerChangedAsync(serverId, cancellationToken);
+        }
+
+        await realtimeNotifier.DashboardChangedAsync(cancellationToken);
+    }
 }

@@ -28,10 +28,13 @@ public partial class ServerDetail
     private string? _filter;
     private List<SteamCmdOutput> _console = [];
     private List<SteamCmdOutput> _filteredConsole = [];
+    private List<SteamCmdOutput> _steamCmdConsole = [];
     private Virtualize<SteamCmdOutput>? _consoleVirtualize;
     private Virtualize<SteamCmdOutput>? _updateConsoleVirtualize;
     private IDisposable? _consoleSubscription;
+    private IDisposable? _steamCmdConsoleSubscription;
     private Guid? _subscribedConsoleServerId;
+    private Guid? _subscribedSteamCmdConsoleServerId;
     private IDisposable? _serverChangedSubscription;
     private Guid? _subscribedServerChangedId;
     private bool _consolePaused;
@@ -72,6 +75,7 @@ public partial class ServerDetail
     private string _newModLocalPath = "";
     private string _bulkWorkshopIds = "";
     private string _collectionIdOrUrl = "";
+    private readonly HashSet<Guid> _selectedModEntryIds = [];
     private string _reforgerSearch = "";
     private string? _reforgerSearchError;
     private int _reforgerSearchTotalCount;
@@ -196,6 +200,7 @@ public partial class ServerDetail
     private bool IsDayZ => _server?.GameDefinition?.Kind is GameKind.DayZ or GameKind.DayZExperimental;
     private bool SupportsConfigQueryPort => _server?.GameDefinition?.Kind is GameKind.ArmaReforger or GameKind.DayZ or GameKind.DayZExperimental;
     private bool HasFailedMods => _modPreset?.Entries.Any(x => x.UpdateState == WorkshopModUpdateState.Failed) == true;
+    private int SelectedModCount => _selectedModEntryIds.Count;
     private bool HasRunningWorkshopUpdate => _taskExecutions.Any(x => x.ActionKind == ScheduledActionKind.UpdateMods && x.State is TaskExecutionState.Queued or TaskExecutionState.Running);
     private bool LatestOperationNeedsAttention => _latestOperation is not null
         && OperationDisplayHelpers.RequiresAttention(_latestOperation);
@@ -231,7 +236,9 @@ public partial class ServerDetail
     {
         await LoadAsync();
         LoadConsole();
+        LoadSteamCmdConsole();
         EnsureConsoleSubscription();
+        EnsureSteamCmdConsoleSubscription();
         EnsureServerChangedSubscription();
     }
 

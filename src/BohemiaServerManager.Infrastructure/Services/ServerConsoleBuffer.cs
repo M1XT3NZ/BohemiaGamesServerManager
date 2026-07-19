@@ -4,7 +4,7 @@ using BohemiaServerManager.Core.Models;
 
 namespace BohemiaServerManager.Infrastructure.Services;
 
-public sealed class ServerConsoleBuffer : IServerConsoleBuffer
+public sealed class ServerConsoleBuffer : IServerConsoleBuffer, ISteamCmdConsoleBuffer
 {
     private const int MaximumLines = 2000;
     private readonly ConcurrentDictionary<Guid, Queue<SteamCmdOutput>> _buffers = new();

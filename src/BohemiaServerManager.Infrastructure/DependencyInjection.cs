@@ -55,6 +55,7 @@ public static class DependencyInjection
         services.AddSingleton<IGameServerProvider, DayZExperimentalServerProvider>();
         services.AddSingleton<IGameServerProviderRegistry, GameServerProviderRegistry>();
         services.AddSingleton<IServerConsoleBuffer, ServerConsoleBuffer>();
+        services.AddSingleton<ISteamCmdConsoleBuffer, ServerConsoleBuffer>();
         services.AddSingleton<IOperationLockManager, OperationLockManager>();
         services.AddSingleton<IPathSecurityService, PathSecurityService>();
         services.AddSingleton<UpdateOperationCoordinator>();

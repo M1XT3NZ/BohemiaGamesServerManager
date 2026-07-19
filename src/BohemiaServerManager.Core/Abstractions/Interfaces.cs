@@ -112,6 +112,13 @@ public interface IServerConsoleBuffer
     IDisposable Subscribe(Guid serverId, Action<SteamCmdOutput> handler);
 }
 
+public interface ISteamCmdConsoleBuffer
+{
+    void Append(Guid serverId, string line, bool isError);
+    IReadOnlyList<SteamCmdOutput> GetRecent(Guid serverId, int count);
+    IDisposable Subscribe(Guid serverId, Action<SteamCmdOutput> handler);
+}
+
 public interface IRealtimeNotifier
 {
     Task ServerChangedAsync(Guid serverId, CancellationToken cancellationToken);

@@ -13,6 +13,8 @@ public partial class ServerDetail
         try
         {
             _modPreset = await ModService.GetAsync(Id, CancellationToken.None);
+            var currentEntryIds = _modPreset.Entries.Select(x => x.EntryId).ToHashSet();
+            _selectedModEntryIds.RemoveWhere(x => !currentEntryIds.Contains(x));
         }
         catch (Exception ex)
         {
@@ -211,6 +213,28 @@ public partial class ServerDetail
         }
     }
 
+    private async Task UpdateSelectedModsAsync()
+    {
+        if (_selectedModEntryIds.Count == 0)
+        {
+            Snackbar.Add("Select at least one mod first.", Severity.Warning);
+            return;
+        }
+
+        try
+        {
+            var selectedIds = _selectedModEntryIds.ToArray();
+            await ModService.StartUpdateModsAsync(Id, selectedIds, null, CancellationToken.None);
+            Snackbar.Add($"Selected mod update started for {selectedIds.Length} mod(s).", Severity.Info);
+            _selectedModEntryIds.Clear();
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
     private async Task UpdateEnabledModsAsync()
     {
         try
@@ -271,4 +295,34 @@ public partial class ServerDetail
         state is null
             ? _modPreset?.Entries.Count ?? 0
             : _modPreset?.Entries.Count(x => x.UpdateState == state.Value) ?? 0;
+
+    private bool IsModSelected(Guid entryId) => _selectedModEntryIds.Contains(entryId);
+
+    private void ToggleModSelection(Guid entryId, bool selected)
+    {
+        if (selected)
+        {
+            _selectedModEntryIds.Add(entryId);
+        }
+        else
+        {
+            _selectedModEntryIds.Remove(entryId);
+        }
+    }
+
+    private void SetAllModsSelected(bool selected)
+    {
+        _selectedModEntryIds.Clear();
+        if (selected && _modPreset is not null)
+        {
+            foreach (var entry in _modPreset.Entries)
+            {
+                _selectedModEntryIds.Add(entry.EntryId);
+            }
+        }
+    }
+
+    private bool AreAllModsSelected =>
+        _modPreset?.Entries.Count > 0
+        && _modPreset.Entries.All(x => _selectedModEntryIds.Contains(x.EntryId));
 }
