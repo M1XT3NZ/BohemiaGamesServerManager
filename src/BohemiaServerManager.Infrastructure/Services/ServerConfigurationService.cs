@@ -187,10 +187,22 @@ public sealed partial class ServerConfigurationService(
             return result;
         }
 
+        if (server.GameDefinition?.Kind is GameKind.DayZ or GameKind.DayZExperimental)
+        {
+            var dayZ = model.DayZ ?? throw new InvalidOperationException("DayZ configuration form is missing.");
+            content = ApplyDayZ(content, dayZ);
+            var result = await SaveAsync(serverId, content, userId, cancellationToken);
+            if (result.IsValid)
+            {
+                await WriteDayZBattleEyeConfigAsync(server, dayZ, cancellationToken);
+            }
+
+            return result;
+        }
+
         content = server.GameDefinition?.Kind switch
         {
             GameKind.ArmaReforger => ApplyReforger(content, model.Reforger ?? throw new InvalidOperationException("Reforger configuration form is missing.")),
-            GameKind.DayZ or GameKind.DayZExperimental => ApplyDayZ(content, model.DayZ ?? throw new InvalidOperationException("DayZ configuration form is missing.")),
             _ => ApplyArma3(content, model.Arma3 ?? throw new InvalidOperationException("Arma 3 configuration form is missing."))
         };
 

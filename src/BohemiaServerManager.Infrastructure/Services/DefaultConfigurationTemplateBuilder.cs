@@ -71,6 +71,7 @@ public static class DefaultConfigurationTemplateBuilder
         passwordAdmin = "{{EscapeCfg(adminPassword)}}";
 
         maxPlayers = {{server.MaxPlayers}};
+        BattlEye = 1;
         verifySignatures = 2;
         forceSameBuild = 1;
         steamQueryPort = {{server.QueryPort}};

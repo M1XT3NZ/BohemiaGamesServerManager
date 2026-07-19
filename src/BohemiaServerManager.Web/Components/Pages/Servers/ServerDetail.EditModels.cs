@@ -35,7 +35,16 @@ public partial class ServerDetail
         public string? Password { get; set; }
         public string? AdminPassword { get; set; }
         public int MaxPlayers { get; set; } = 32;
+        public string ProfileDirectory { get; set; } = "";
+        public string MissionDirectory { get; set; } = "";
+        public string EconomyCorePath { get; set; } = "";
         public int QueryPort { get; set; }
+        public bool BattleEyeEnabled { get; set; } = true;
+        public string BattleEyeConfigPath { get; set; } = "";
+        public string? RconPassword { get; set; }
+        public int RconPort { get; set; }
+        public bool RestrictRcon { get; set; } = true;
+        public int MaxPing { get; set; } = 200;
         public int VerifySignatures { get; set; } = 2;
         public bool ForceSameBuild { get; set; } = true;
         public bool VonEnabled { get; set; } = true;
@@ -58,7 +67,16 @@ public partial class ServerDetail
             Password = model.Password,
             AdminPassword = model.AdminPassword,
             MaxPlayers = model.MaxPlayers,
+            ProfileDirectory = model.ProfileDirectory,
+            MissionDirectory = model.MissionDirectory,
+            EconomyCorePath = model.EconomyCorePath,
             QueryPort = model.QueryPort,
+            BattleEyeEnabled = model.BattleEyeEnabled,
+            BattleEyeConfigPath = model.BattleEyeConfigPath,
+            RconPassword = model.RconPassword,
+            RconPort = model.RconPort,
+            RestrictRcon = model.RestrictRcon,
+            MaxPing = model.MaxPing,
             VerifySignatures = model.VerifySignatures,
             ForceSameBuild = model.ForceSameBuild,
             VonEnabled = model.VonEnabled,
@@ -81,7 +99,16 @@ public partial class ServerDetail
             Password,
             AdminPassword,
             MaxPlayers,
+            ProfileDirectory,
+            MissionDirectory,
+            EconomyCorePath,
             QueryPort,
+            BattleEyeEnabled,
+            BattleEyeConfigPath,
+            RconPassword,
+            RconPort,
+            RestrictRcon,
+            MaxPing,
             VerifySignatures,
             ForceSameBuild,
             VonEnabled,

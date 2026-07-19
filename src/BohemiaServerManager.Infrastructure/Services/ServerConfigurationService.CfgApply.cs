@@ -78,13 +78,25 @@ public sealed partial class ServerConfigurationService
             difficultyProfile);
     }
 
-    private static DayZConfigurationModel ReadDayZ(string content, GameServer server) =>
-        new(
+    private static DayZConfigurationModel ReadDayZ(string content, GameServer server)
+    {
+        var missionTemplate = ReadMissionTemplate(content) ?? "dayzOffline.chernarusplus";
+        var battleEye = ReadDayZBattleEyeConfig(server);
+        return new DayZConfigurationModel(
             ReadCfgString(content, "hostname") ?? server.Name,
             ReadCfgString(content, "password"),
             ReadCfgString(content, "passwordAdmin"),
             ReadCfgInt(content, "maxPlayers") ?? server.MaxPlayers,
+            server.ProfileDirectory,
+            GetDayZMissionDirectory(server, missionTemplate),
+            GetDayZEconomyCorePath(server, missionTemplate),
             ReadCfgInt(content, "steamQueryPort") ?? server.QueryPort,
+            ReadCfgBool(content, "BattlEye") ?? true,
+            battleEye.Path,
+            battleEye.RconPassword,
+            battleEye.RconPort ?? server.RconPort,
+            battleEye.RestrictRcon ?? true,
+            battleEye.MaxPing ?? 200,
             ReadCfgInt(content, "verifySignatures") ?? 2,
             ReadCfgBool(content, "forceSameBuild") ?? true,
             !(ReadCfgBool(content, "disableVoN") ?? false),
@@ -99,7 +111,8 @@ public sealed partial class ServerConfigurationService
             ReadCfgInt(content, "loginQueueMaxPlayers") ?? 500,
             ReadCfgInt(content, "instanceId") ?? 1,
             ReadCfgBool(content, "storageAutoFix") ?? true,
-            ReadMissionTemplate(content) ?? "dayzOffline.chernarusplus");
+            missionTemplate);
+    }
 
     private static ReforgerConfigurationModel ReadReforger(string content, GameServer server)
     {
@@ -205,6 +218,7 @@ public sealed partial class ServerConfigurationService
         content = ReplaceCfgAssignment(content, "passwordAdmin", QuoteCfg(model.AdminPassword));
         content = ReplaceCfgAssignment(content, "maxPlayers", model.MaxPlayers.ToString());
         content = ReplaceCfgAssignment(content, "steamQueryPort", model.QueryPort.ToString());
+        content = ReplaceCfgAssignment(content, "BattlEye", ToCfgBool(model.BattleEyeEnabled));
         content = ReplaceCfgAssignment(content, "verifySignatures", model.VerifySignatures.ToString());
         content = ReplaceCfgAssignment(content, "forceSameBuild", ToCfgBool(model.ForceSameBuild));
         content = ReplaceCfgAssignment(content, "disableVoN", ToCfgBool(!model.VonEnabled));
@@ -221,6 +235,81 @@ public sealed partial class ServerConfigurationService
         content = ReplaceCfgAssignment(content, "storageAutoFix", ToCfgBool(model.StorageAutoFix));
         return ReplaceMissionTemplate(content, model.MissionTemplate);
     }
+
+    private static DayZBattleEyeConfiguration ReadDayZBattleEyeConfig(GameServer server)
+    {
+        var path = GetDayZBattleEyeConfigPath(server);
+        if (!File.Exists(path))
+        {
+            return new DayZBattleEyeConfiguration(path, null, null, null, null);
+        }
+
+        var content = File.ReadAllText(path);
+        return new DayZBattleEyeConfiguration(
+            path,
+            ReadBattleEyeString(content, "RConPassword"),
+            ReadBattleEyeInt(content, "RConPort"),
+            ReadBattleEyeBool(content, "RestrictRCon"),
+            ReadBattleEyeInt(content, "MaxPing"));
+    }
+
+    private static async Task WriteDayZBattleEyeConfigAsync(
+        GameServer server,
+        DayZConfigurationModel model,
+        CancellationToken cancellationToken)
+    {
+        var path = string.IsNullOrWhiteSpace(model.BattleEyeConfigPath)
+            ? GetDayZBattleEyeConfigPath(server)
+            : model.BattleEyeConfigPath;
+
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        var lines = new[]
+        {
+            $"RConPassword {model.RconPassword ?? ""}",
+            $"RConPort {model.RconPort}",
+            $"RestrictRCon {(model.RestrictRcon ? 1 : 0)}",
+            $"MaxPing {model.MaxPing}"
+        };
+        await File.WriteAllLinesAsync(path, lines, cancellationToken);
+    }
+
+    private static string GetDayZBattleEyeConfigPath(GameServer server) =>
+        Path.Combine(server.ProfileDirectory, "BattlEye", "BEServer_x64.cfg");
+
+    private static string GetDayZMissionDirectory(GameServer server, string missionTemplate) =>
+        Path.Combine(server.InstallationDirectory, "mpmissions", missionTemplate);
+
+    private static string GetDayZEconomyCorePath(GameServer server, string missionTemplate) =>
+        Path.Combine(GetDayZMissionDirectory(server, missionTemplate), "cfgeconomycore.xml");
+
+    private static string? ReadBattleEyeString(string content, string key)
+    {
+        var match = Regex.Match(content, $@"^\s*{Regex.Escape(key)}\s+(?<value>.*?)\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+        return match.Success ? match.Groups["value"].Value.Trim() : null;
+    }
+
+    private static int? ReadBattleEyeInt(string content, string key) =>
+        int.TryParse(ReadBattleEyeString(content, key), out var value) ? value : null;
+
+    private static bool? ReadBattleEyeBool(string content, string key) =>
+        ReadBattleEyeString(content, key)?.Trim().ToLowerInvariant() switch
+        {
+            "1" or "true" or "yes" => true,
+            "0" or "false" or "no" => false,
+            _ => null
+        };
+
+    private sealed record DayZBattleEyeConfiguration(
+        string Path,
+        string? RconPassword,
+        int? RconPort,
+        bool? RestrictRcon,
+        int? MaxPing);
 
     private static string ApplyReforger(string content, ReforgerConfigurationModel model)
     {

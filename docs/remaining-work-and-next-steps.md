@@ -93,6 +93,7 @@ Recently completed work includes:
 - Workshop page UX split into focused Add/Browse, Mods, and Servers tabs with compact preset selection.
 - Arma 3 custom difficulty profile form support for writing `class DifficultyPresets` to the configured `.Arma3Profile`, including AI preset, AI skill/precision, and gameplay assist toggles.
 - Arma 3 launch arguments now use the configured profile name via `-name`.
+- DayZ configuration form now surfaces managed profile/economy paths, writes the `BattlEye` server flag, and manages BattlEye RCON settings through `BEServer_x64.cfg`.
 
 ## Phase 1 Remaining
 
@@ -104,9 +105,6 @@ Recently completed work includes:
 
 ## Phase 3 Remaining
 
-- Strongly typed forms for:
-  - DayZ profile and economy paths
-  - advanced BattlEye and RCON settings
 - Raw editor integration with Monaco or CodeMirror.
 - Search and replace in raw editor.
 - Line numbers.
@@ -189,14 +187,13 @@ Start after Phase 2 is stable.
 
 Recommended order:
 
-1. Finish remaining strongly typed configuration editor gaps.
-2. Raw editor integration with Monaco or CodeMirror.
-3. Configuration compare, upload, download, and revision workflow.
-4. Import existing installations.
-5. Notifications.
-6. Audit log detail view and filtering polish.
-7. Restricted file manager.
-8. Advanced metrics, including Query/RCON health event timeline and disk warning events.
+1. Raw editor integration with Monaco or CodeMirror.
+2. Configuration compare, upload, download, and revision workflow.
+3. Import existing installations.
+4. Notifications.
+5. Audit log detail view and filtering polish.
+6. Restricted file manager.
+7. Advanced metrics, including Query/RCON health event timeline and disk warning events.
 
 ### Phase 4 Work
 
@@ -233,4 +230,4 @@ Recommended items:
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Phase 1 and Phase 2 are complete enough to start Phase 3. Start with the remaining strongly typed configuration editor gaps for DayZ profile/economy paths and advanced BattlEye/RCON settings, then raw editor integration with Monaco or CodeMirror. Treat scheduled updates, backup execution, restart warning delivery, and scheduler edit/delete polish as Phase 5 non-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
+Continue BohemiaServerManager. Phase 1 and Phase 2 are complete enough to continue Phase 3. Start with raw editor integration using Monaco or CodeMirror, including line numbers, syntax highlighting, and search/replace, then move into configuration compare/upload/download/revision workflow. Treat scheduled updates, backup execution, restart warning delivery, and scheduler edit/delete polish as Phase 5 non-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.

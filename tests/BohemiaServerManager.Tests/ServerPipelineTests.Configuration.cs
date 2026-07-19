@@ -390,7 +390,16 @@ public sealed partial class ServerPipelineTests
                     "join",
                     "admin",
                     55,
+                    ProfileDirectory: Path.Combine(root, "profile"),
+                    MissionDirectory: Path.Combine(root, "server", "mpmissions", "dayzOffline.enoch"),
+                    EconomyCorePath: Path.Combine(root, "server", "mpmissions", "dayzOffline.enoch", "cfgeconomycore.xml"),
                     QueryPort: 27018,
+                    BattleEyeEnabled: true,
+                    BattleEyeConfigPath: Path.Combine(root, "profile", "BattlEye", "BEServer_x64.cfg"),
+                    RconPassword: "rcon-secret",
+                    RconPort: 27019,
+                    RestrictRcon: true,
+                    MaxPing: 250,
                     VerifySignatures: 2,
                     ForceSameBuild: true,
                     VonEnabled: false,
@@ -412,12 +421,21 @@ public sealed partial class ServerPipelineTests
             var content = await service.ReadAsync(serverId, CancellationToken.None);
             content.Should().Contain("hostname = \"Changed DayZ\";");
             content.Should().Contain("steamQueryPort = 27018;");
+            content.Should().Contain("BattlEye = 1;");
             content.Should().Contain("disableVoN = 1;");
             content.Should().Contain("disable3rdPerson = 1;");
             content.Should().Contain("template = \"dayzOffline.enoch\";");
+            var battleEyeContent = await File.ReadAllTextAsync(Path.Combine(root, "profile", "BattlEye", "BEServer_x64.cfg"));
+            battleEyeContent.Should().Contain("RConPassword rcon-secret");
+            battleEyeContent.Should().Contain("RConPort 27019");
+            battleEyeContent.Should().Contain("RestrictRCon 1");
+            battleEyeContent.Should().Contain("MaxPing 250");
             var form = await service.ReadGameFormAsync(serverId, CancellationToken.None);
             form.DayZ!.MissionTemplate.Should().Be("dayzOffline.enoch");
             form.DayZ.ThirdPersonEnabled.Should().BeFalse();
+            form.DayZ.BattleEyeConfigPath.Should().EndWith(Path.Combine("BattlEye", "BEServer_x64.cfg"));
+            form.DayZ.RconPassword.Should().Be("rcon-secret");
+            form.DayZ.RconPort.Should().Be(27019);
         }
         finally
         {

@@ -458,6 +458,9 @@ else
                                         <MudItem xs="12" md="6"><MudTextField @bind-Value="_dayZConfiguration.Password" Label="Server password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
                                         <MudItem xs="12" md="6"><MudTextField @bind-Value="_dayZConfiguration.AdminPassword" Label="Admin password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
                                         <MudItem xs="12" md="6"><MudTextField @bind-Value="_dayZConfiguration.MissionTemplate" Label="Mission template" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_dayZConfiguration.ProfileDirectory" Label="Profile directory" ReadOnly="true" HelperText="Managed in Settings; used by the -profiles launch argument." Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_dayZConfiguration.MissionDirectory" Label="Mission/economy directory" ReadOnly="true" HelperText="Derived from installation path and mission template." Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="6"><MudTextField @bind-Value="_dayZConfiguration.EconomyCorePath" Label="Economy core file" ReadOnly="true" HelperText="Typical central economy entry point for the selected mission." Variant="Variant.Outlined" /></MudItem>
                                         <MudItem xs="12" md="3"><MudNumericField @bind-Value="_dayZConfiguration.QueryPort" Label="Query port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
                                         <MudItem xs="12" md="3">
                                             <MudSelect T="int" @bind-Value="_dayZConfiguration.VerifySignatures" Label="Verify signatures" Variant="Variant.Outlined">
@@ -467,6 +470,12 @@ else
                                                 }
                                             </MudSelect>
                                         </MudItem>
+                                        <MudItem xs="12" md="4"><MudSwitch @bind-Value="_dayZConfiguration.BattleEyeEnabled" Color="Color.Primary" Label="BattlEye enabled" /></MudItem>
+                                        <MudItem xs="12" md="8"><MudTextField @bind-Value="_dayZConfiguration.BattleEyeConfigPath" Label="BattlEye/RCON config file" HelperText="BEServer_x64.cfg; saved with the DayZ form." Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="4"><MudTextField @bind-Value="_dayZConfiguration.RconPassword" Label="RCON password" InputType="InputType.Password" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="3"><MudNumericField @bind-Value="_dayZConfiguration.RconPort" Label="RCON port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="3"><MudNumericField @bind-Value="_dayZConfiguration.MaxPing" Label="BattlEye max ping" Min="0" Max="9999" Variant="Variant.Outlined" /></MudItem>
+                                        <MudItem xs="12" md="2"><MudSwitch @bind-Value="_dayZConfiguration.RestrictRcon" Color="Color.Primary" Label="Restrict RCON" /></MudItem>
                                         <MudItem xs="12" md="4"><MudSwitch @bind-Value="_dayZConfiguration.ForceSameBuild" Color="Color.Primary" Label="Force same build" /></MudItem>
                                         <MudItem xs="12" md="4"><MudSwitch @bind-Value="_dayZConfiguration.VonEnabled" Color="Color.Primary" Label="Voice enabled" /></MudItem>
                                         <MudItem xs="12" md="4"><MudNumericField @bind-Value="_dayZConfiguration.VonCodecQuality" Label="Voice quality" Min="1" Max="30" Variant="Variant.Outlined" /></MudItem>
