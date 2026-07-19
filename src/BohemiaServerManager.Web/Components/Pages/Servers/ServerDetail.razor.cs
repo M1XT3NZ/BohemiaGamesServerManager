@@ -94,6 +94,61 @@ public partial class ServerDetail
     private static readonly string[] Arma3DifficultyOptions = ["Recruit", "Regular", "Veteran", "Custom"];
     private static readonly string[] DayZServerTimeOptions = ["SystemTime", "Static"];
     private static readonly string[] MissionParameterKindOptions = ["Number", "String", "Boolean", "Raw"];
+    private static readonly string[] Arma3MissionPresetOptions = ["Generic", "Antistasi"];
+    private static readonly SelectOption<int>[] AntistasiAutoLoadOptions =
+    [
+        new(0, "No automatic load"),
+        new(60, "1 minute"),
+        new(120, "2 minutes"),
+        new(180, "3 minutes"),
+        new(300, "5 minutes"),
+        new(600, "10 minutes")
+    ];
+    private static readonly SelectOption<int>[] AntistasiLogLevelOptions =
+    [
+        new(0, "Error"),
+        new(1, "Info"),
+        new(2, "Debug"),
+        new(3, "Verbose")
+    ];
+    private static readonly SelectOption<int>[] AntistasiDebugConsoleOptions =
+    [
+        new(0, "None"),
+        new(1, "All non-dev"),
+        new(2, "All")
+    ];
+    private static readonly SelectOption<string>[] AntistasiMapTemplateOptions =
+    [
+        new("Antistasi_Altis.Altis", "Altis"),
+        new("Antistasi_tem_anizay.tem_anizay", "Anizay"),
+        new("Antistasi_cam_lao_nam.cam_lao_nam", "Cam Lao Nam"),
+        new("Antistasi_chernarus.chernarus", "Chernarus Autumn"),
+        new("Antistasi_chernarus_summer.chernarus_summer", "Chernarus Summer"),
+        new("Antistasi_chernarus_winter.chernarus_winter", "Chernarus Winter"),
+        new("Antistasi_cup_chernarus_A3.cup_chernarus_A3", "Chernarus 2020"),
+        new("Antistasi_isladuala3.isladuala3", "Isla Duala"),
+        new("Antistasi_vn_khe_sanh.vn_khe_sanh", "Khe Sanh"),
+        new("Antistasi_tem_kujari.tem_kujari", "Kujari"),
+        new("Antistasi_Kunduz.Kunduz", "Kunduz"),
+        new("Antistasi_Enoch.Enoch", "Livonia"),
+        new("Antistasi_Malden.Malden", "Malden"),
+        new("Antistasi_mehland.mehland", "Mehland"),
+        new("Antistasi_Napf.Napf", "Napf"),
+        new("Antistasi_NapfWinter.NapfWinter", "Napf Winter"),
+        new("Antistasi_pulau.pulau", "Pulau"),
+        new("Antistasi_regero.regero", "Regero"),
+        new("Antistasi_sara.sara", "Sahrani"),
+        new("Antistasi_stubbhult.stubbhult", "Stubbhult"),
+        new("Antistasi_SPE_Mortain.SPE_Mortain", "Mortain"),
+        new("Antistasi_SPE_Normandy.SPE_Normandy", "Normandy"),
+        new("Antistasi_Takistan.takistan", "Takistan"),
+        new("Antistasi_Tanoa.Tanoa", "Tanoa"),
+        new("Antistasi_Tembelan.Tembelan", "Tembelan Island"),
+        new("Antistasi_UMB_Colombia.UMB_Colombia", "UMB Colombia"),
+        new("Antistasi_vt7.vt7", "Virolahti"),
+        new("Antistasi_gm_weferlingen_summer.gm_weferlingen_summer", "Weferlingen Summer"),
+        new("Antistasi_gm_weferlingen_winter.gm_weferlingen_winter", "Weferlingen Winter")
+    ];
     private static readonly SelectOption<int>[] Arma3AiLevelPresetOptions =
     [
         new(0, "0 - Low"),

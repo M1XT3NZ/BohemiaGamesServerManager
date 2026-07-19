@@ -172,4 +172,22 @@ public partial class ServerDetail
 
     private static void RemoveArma3MissionParameter(Arma3MissionEditModel mission, MissionParameterEditModel parameter) =>
         mission.Parameters.Remove(parameter);
+
+    private static Task SetArma3MissionPresetAsync(Arma3MissionEditModel mission, string preset)
+    {
+        mission.MissionPreset = string.IsNullOrWhiteSpace(preset) ? "Generic" : preset;
+        mission.ApplyPresetDefaults();
+        return Task.CompletedTask;
+    }
+
+    private static Task SetAntistasiMapTemplateAsync(Arma3MissionEditModel mission, string template)
+    {
+        mission.AntistasiMapTemplate = template;
+        if (!string.IsNullOrWhiteSpace(template))
+        {
+            mission.Template = template;
+        }
+
+        return Task.CompletedTask;
+    }
 }

@@ -100,6 +100,7 @@ Recently completed work includes:
 - Audit log page now has structured action/result/user filters and a selected-entry detail panel with before/after JSON display.
 - Monitoring now records Query/RCON health transition events and throttled disk space warning events.
 - Server History now surfaces health/disk event counts, latest health event context, and event severity chips.
+- Arma 3 mission editor now includes an Antistasi preset that writes structured `class Params` values for automatic save loading, setup log level, and debug console logging.
 
 ## Phase 1 Remaining
 
@@ -153,6 +154,8 @@ These items are intentionally tracked as lower-priority follow-up work, not curr
 - Notification test dialogs for generic webhook and SMTP email.
 - Restricted file manager.
 - ZIP extract and create actions.
+- Arma 3 Overthrow mission-specific configuration preset.
+- ACE/CBA server settings editor.
 
 ## Cross-Cutting Remaining
 
@@ -211,6 +214,7 @@ Track as non-priority follow-up work until explicitly promoted:
 6. Import existing installations, import preview, startup script parsing, and service definition detection.
 7. Generic webhook and SMTP email notifications with provider-specific test dialogs.
 8. Restricted file manager and ZIP extract/create actions.
+9. Additional Arma 3 mission presets such as Overthrow, plus an ACE/CBA settings editor.
 
 ### Cross-Cutting Work
 
@@ -227,4 +231,4 @@ Recommended items:
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Phase 1, Phase 2, and Phase 3 are complete enough to start Phase 4 or continue cross-cutting hardening. Treat scheduled updates, backup execution, restart warning delivery, scheduler edit/delete polish, configuration download/upload/compare/revision polish, import existing installations, generic webhook notifications, SMTP email notifications, restricted file manager, and ZIP extract/create actions as Phase 5 low-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
+Continue BohemiaServerManager. Phase 1, Phase 2, and Phase 3 are complete enough to start Phase 4 or continue cross-cutting hardening. Treat scheduled updates, backup execution, restart warning delivery, scheduler edit/delete polish, configuration download/upload/compare/revision polish, import existing installations, generic webhook notifications, SMTP email notifications, restricted file manager, ZIP extract/create actions, additional Arma 3 mission presets such as Overthrow, and ACE/CBA settings as Phase 5 low-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.

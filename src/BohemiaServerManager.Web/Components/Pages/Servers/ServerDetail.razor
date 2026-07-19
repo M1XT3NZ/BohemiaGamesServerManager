@@ -676,16 +676,71 @@ else
                                                                             </MudSelect>
                                                                         </MudItem>
                                                                     </MudGrid>
+                                                                    <MudGrid Spacing="2">
+                                                                        <MudItem xs="12" md="4">
+                                                                            <MudSelect T="string" Value="@mission.MissionPreset" ValueChanged="@(value => SetArma3MissionPresetAsync(mission, value))" Label="Mission preset" HelperText="Adds structured fields for known mission frameworks." Variant="Variant.Outlined" Margin="Margin.Dense">
+                                                                                @foreach (var preset in Arma3MissionPresetOptions)
+                                                                                {
+                                                                                    <MudSelectItem T="string" Value="@preset">@preset</MudSelectItem>
+                                                                                }
+                                                                            </MudSelect>
+                                                                        </MudItem>
+                                                                        @if (mission.IsAntistasiPreset)
+                                                                        {
+                                                                            <MudItem xs="12">
+                                                                                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
+                                                                                    Antistasi fields are saved into this mission's class Params as autoLoadLastGame, LogLevel, and A3A_logDebugConsole.
+                                                                                </MudAlert>
+                                                                            </MudItem>
+                                                                            <MudItem xs="12" md="8">
+                                                                                <MudSelect T="string" Value="@mission.AntistasiMapTemplate" ValueChanged="@(value => SetAntistasiMapTemplateAsync(mission, value))" Label="Antistasi map template" HelperText="Selecting a map fills the mission template above. Keep the template field for custom/new maps." Variant="Variant.Outlined" Margin="Margin.Dense">
+                                                                                    @if (!string.IsNullOrWhiteSpace(mission.Template)
+                                                                                        && !AntistasiMapTemplateOptions.Any(x => string.Equals(x.Value, mission.Template, StringComparison.OrdinalIgnoreCase)))
+                                                                                    {
+                                                                                        <MudSelectItem T="string" Value="@mission.Template">Current custom: @mission.Template</MudSelectItem>
+                                                                                    }
+                                                                                    @foreach (var option in AntistasiMapTemplateOptions)
+                                                                                    {
+                                                                                        <MudSelectItem T="string" Value="@option.Value">@option.Label - @option.Value</MudSelectItem>
+                                                                                    }
+                                                                                </MudSelect>
+                                                                            </MudItem>
+                                                                            <MudItem xs="12" md="4">
+                                                                                <MudSelect T="int" @bind-Value="mission.AntistasiAutoLoadLastGame" Label="Auto-load last game" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                                                                    @foreach (var option in AntistasiAutoLoadOptions)
+                                                                                    {
+                                                                                        <MudSelectItem T="int" Value="@option.Value">@option.Label</MudSelectItem>
+                                                                                    }
+                                                                                </MudSelect>
+                                                                            </MudItem>
+                                                                            <MudItem xs="12" md="4">
+                                                                                <MudSelect T="int" @bind-Value="mission.AntistasiLogLevel" Label="Setup log level" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                                                                    @foreach (var option in AntistasiLogLevelOptions)
+                                                                                    {
+                                                                                        <MudSelectItem T="int" Value="@option.Value">@option.Label</MudSelectItem>
+                                                                                    }
+                                                                                </MudSelect>
+                                                                            </MudItem>
+                                                                            <MudItem xs="12" md="4">
+                                                                                <MudSelect T="int" @bind-Value="mission.AntistasiLogDebugConsole" Label="Debug console logging" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                                                                    @foreach (var option in AntistasiDebugConsoleOptions)
+                                                                                    {
+                                                                                        <MudSelectItem T="int" Value="@option.Value">@option.Label</MudSelectItem>
+                                                                                    }
+                                                                                </MudSelect>
+                                                                            </MudItem>
+                                                                        }
+                                                                    </MudGrid>
                                                                     <MudStack Row AlignItems="AlignItems.Center">
-                                                                        <MudText Typo="Typo.subtitle2">Parameters</MudText>
+                                                                        <MudText Typo="Typo.subtitle2">Additional Parameters</MudText>
                                                                         <MudSpacer />
                                                                         <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => AddArma3MissionParameter(mission))">Add Parameter</MudButton>
                                                                     </MudStack>
-                                                                    @if (mission.Parameters.Count == 0)
+                                                                    @if (!mission.EditableParameters.Any())
                                                                     {
-                                                                        <MudAlert Severity="Severity.Info" Dense="true">No mission parameters configured.</MudAlert>
+                                                                        <MudAlert Severity="Severity.Info" Dense="true">No additional mission parameters configured.</MudAlert>
                                                                     }
-                                                                    @foreach (var parameter in mission.Parameters)
+                                                                    @foreach (var parameter in mission.EditableParameters)
                                                                     {
                                                                         <MudGrid Spacing="2">
                                                                             <MudItem xs="12" md="3"><MudTextField @bind-Value="parameter.Name" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
