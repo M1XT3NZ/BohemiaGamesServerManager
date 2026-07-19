@@ -819,6 +819,163 @@ h1, h2, h3, h4, h5, h6,
     padding-left: 2px;
 }
 
+.bsm-config-editor-shell {
+    border: 1px solid rgba(139, 92, 246, 0.32) !important;
+    border-radius: 10px !important;
+    background: rgba(18, 15, 26, 0.92) !important;
+    overflow: hidden;
+}
+
+.bsm-config-editor-toolbar {
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(139, 92, 246, 0.22);
+    background: linear-gradient(90deg, rgba(38, 28, 59, 0.92), rgba(18, 15, 26, 0.92));
+    flex-wrap: wrap;
+}
+
+.bsm-config-editor {
+    min-height: 520px;
+    border: 1px solid rgba(139, 92, 246, 0.32);
+    border-radius: 10px;
+    background: #0d0b13;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+    overflow: hidden;
+}
+
+.bsm-config-editor:empty {
+    min-height: 520px;
+    background:
+        linear-gradient(90deg, #171222 0, #171222 58px, transparent 58px),
+        #0d0b13;
+}
+
+.bsm-config-editor:empty::before {
+    content: "Loading editor...";
+    display: block;
+    padding: 16px 18px 16px 76px;
+    color: var(--mud-palette-text-secondary);
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 13px;
+}
+
+.bsm-local-editor {
+    position: relative;
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr);
+    min-height: 520px;
+    background: #0d0b13;
+    color: #e8e1f5;
+}
+
+.bsm-local-editor::after {
+    content: attr(data-language);
+    position: absolute;
+    right: 10px;
+    top: 8px;
+    padding: 2px 7px;
+    border: 1px solid rgba(139, 92, 246, 0.34);
+    border-radius: 999px;
+    color: #c4b5fd;
+    background: rgba(26, 20, 39, 0.94);
+    font-size: 11px;
+    font-weight: 700;
+    pointer-events: none;
+}
+
+.bsm-local-editor-gutter,
+.bsm-local-editor-highlight,
+.bsm-local-editor-input {
+    margin: 0;
+    border: 0;
+    font-family: Consolas, "Cascadia Code", "JetBrains Mono", monospace;
+    font-size: 13px;
+    line-height: 1.55;
+    tab-size: 4;
+}
+
+.bsm-local-editor-gutter {
+    min-height: 520px;
+    padding: 14px 10px 14px 6px;
+    overflow: hidden;
+    text-align: right;
+    color: #8d829f;
+    background: #171222;
+    border-right: 1px solid rgba(139, 92, 246, 0.26);
+    user-select: none;
+}
+
+.bsm-local-editor-code {
+    position: relative;
+    min-width: 0;
+    min-height: 520px;
+    background: #0d0b13;
+}
+
+.bsm-local-editor-highlight,
+.bsm-local-editor-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    min-height: 520px;
+    padding: 14px 40px 14px 14px;
+    white-space: pre;
+    overflow: auto;
+}
+
+.bsm-local-editor-highlight {
+    color: #e8e1f5;
+    background: #0d0b13;
+    pointer-events: none;
+}
+
+.bsm-local-editor-input {
+    display: block;
+    resize: vertical;
+    color: transparent;
+    background: transparent;
+    caret-color: #f5f3ff;
+    outline: none;
+    overflow: auto;
+}
+
+.bsm-local-editor-input:focus {
+    box-shadow: inset 0 0 0 2px rgba(139, 92, 246, 0.65);
+}
+
+.bsm-local-editor-input::selection {
+    background: rgba(139, 92, 246, 0.42);
+}
+
+.bsm-token-key {
+    color: #c4b5fd;
+}
+
+.bsm-token-keyword {
+    color: #a78bfa;
+    font-weight: 700;
+}
+
+.bsm-token-string {
+    color: #86efac;
+}
+
+.bsm-token-number {
+    color: #fbbf24;
+}
+
+.bsm-token-bool {
+    color: #f472b6;
+}
+
+.bsm-token-comment {
+    color: #80738f;
+    font-style: italic;
+}
+
+.bsm-token-punctuation {
+    color: #d8b4fe;
+}
+
 @media (max-width: 600px) {
     .bsm-content {
         padding-left: 10px;

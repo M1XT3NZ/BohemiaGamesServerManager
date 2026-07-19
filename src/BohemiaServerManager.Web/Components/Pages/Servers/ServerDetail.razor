@@ -408,7 +408,7 @@ else
                         {
                             <MudAlert Severity="Severity.Success" Dense="true">@_configurationStatus</MudAlert>
                         }
-                        <MudTabs Elevation="0" Rounded="true">
+                        <MudTabs Elevation="0" Rounded="true" KeepPanelsAlive="true" @bind-ActivePanelIndex="_configurationTabIndex">
                             <MudTabPanel Text="Form">
                                 @if (IsReforger)
                                 {
@@ -715,7 +715,30 @@ else
                                 </MudStack>
                             </MudTabPanel>
                             <MudTabPanel Text="Raw">
-                                <MudTextField @bind-Value="_configurationText" Lines="22" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" Class="mt-3" />
+                                <MudStack Spacing="2" Class="mt-3">
+                                    <MudPaper Elevation="0" Class="bsm-config-editor-shell">
+                                        <MudStack Row AlignItems="AlignItems.Center" Class="bsm-config-editor-toolbar">
+                                            <MudStack Spacing="0">
+                                                <MudText Typo="Typo.subtitle2">Editable raw configuration</MudText>
+                                                <MudText Typo="Typo.caption">Line-numbered raw editor. Click in the editor to edit; Tab inserts spaces.</MudText>
+                                            </MudStack>
+                                            <MudSpacer />
+                                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@ConfigurationEditorLanguage.ToUpperInvariant()</MudChip>
+                                            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Search" OnClick="OpenConfigurationEditorSearchAsync">Find</MudButton>
+                                        </MudStack>
+                                    </MudPaper>
+                                    @if (!string.IsNullOrWhiteSpace(_configurationEditorError))
+                                    {
+                                        <MudAlert Severity="Severity.Warning" Dense="true">
+                                            Enhanced editor failed to load. Falling back to the basic editor. @_configurationEditorError
+                                        </MudAlert>
+                                        <MudTextField @bind-Value="_configurationText" Lines="22" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" />
+                                    }
+                                    else
+                                    {
+                                        <div @ref="_configurationEditorElement" class="bsm-config-editor"></div>
+                                    }
+                                </MudStack>
                             </MudTabPanel>
                             <MudTabPanel Text="Revisions">
                                 <MudTable Items="_configurationRevisions" Dense="true" Hover="true" Elevation="0" Class="mt-3">

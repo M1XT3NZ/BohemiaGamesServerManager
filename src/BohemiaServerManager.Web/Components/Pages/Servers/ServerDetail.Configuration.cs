@@ -33,6 +33,7 @@ public partial class ServerDetail
                 _reforgerScenarioPresets = (await ConfigurationService.GetReforgerScenarioPresetsAsync(Id, CancellationToken.None)).ToList();
             }
             _configurationRevisions = (await ConfigurationService.GetRevisionsAsync(Id, CancellationToken.None)).ToList();
+            await SyncConfigurationEditorAsync();
         }
         catch (Exception ex)
         {
@@ -81,6 +82,7 @@ public partial class ServerDetail
 
         try
         {
+            await ReadConfigurationEditorTextAsync();
             var result = await ConfigurationService.SaveAsync(Id, _configurationText, null, CancellationToken.None);
             if (!result.IsValid)
             {

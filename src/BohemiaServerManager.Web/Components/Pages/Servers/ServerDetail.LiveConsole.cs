@@ -276,6 +276,7 @@ public partial class ServerDetail
         _disposed = true;
         _serverChangedSubscription?.Dispose();
         _consoleSubscription?.Dispose();
+        await DisposeConfigurationEditorAsync();
         await Task.CompletedTask;
     }
 
