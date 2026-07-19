@@ -37,6 +37,11 @@ public abstract class GameServerProviderBase : IGameServerProvider
             args.Add("-profiles=" + server.ProfileDirectory);
         }
 
+        if (GameKind == GameKind.Arma3 && !string.IsNullOrWhiteSpace(server.ProfileName))
+        {
+            args.Add("-name=" + server.ProfileName);
+        }
+
         var (clientMods, serverMods, headlessClientMods) = GetAssignedModPaths(server);
         if (clientMods.Count > 0)
         {

@@ -271,13 +271,40 @@ public sealed record Arma3ConfigurationModel(
     string FilePatchingExceptionsCsv,
     string MissionClassName = "Mission1",
     string MissionParameters = "",
-    IReadOnlyList<Arma3MissionConfigurationModel>? Missions = null);
+    IReadOnlyList<Arma3MissionConfigurationModel>? Missions = null,
+    Arma3DifficultyProfileModel? DifficultyProfile = null);
 
 public sealed record Arma3MissionConfigurationModel(
     string ClassName,
     string Template,
     string Difficulty,
     string Parameters);
+
+public sealed record Arma3DifficultyProfileModel(
+    bool ManageProfileDifficulty,
+    int AiLevelPreset,
+    double SkillAI,
+    double PrecisionAI,
+    bool ReducedDamage,
+    bool GroupIndicators,
+    bool FriendlyTags,
+    bool EnemyTags,
+    bool DetectedMines,
+    bool Commands,
+    bool Waypoints,
+    bool WeaponInfo,
+    bool StanceIndicator,
+    bool StaminaBar,
+    bool WeaponCrosshair,
+    bool VisionAid,
+    bool ThirdPersonView,
+    bool CameraShake,
+    bool ScoreTable,
+    bool DeathMessages,
+    bool VonID,
+    bool MapContent,
+    bool AutoReport,
+    bool MultipleSaves);
 
 public sealed record DayZConfigurationModel(
     string ServerName,

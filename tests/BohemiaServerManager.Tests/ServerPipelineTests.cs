@@ -817,7 +817,32 @@ public sealed class ServerPipelineTests
                         autoLoadLastGame = 60;
                         LogLevel = 2;
                         A3A_logDebugConsole = 1;
-                        """),
+                        """,
+                    DifficultyProfile: new Arma3DifficultyProfileModel(
+                        ManageProfileDifficulty: true,
+                        AiLevelPreset: 3,
+                        SkillAI: 0.75,
+                        PrecisionAI: 0.35,
+                        ReducedDamage: false,
+                        GroupIndicators: true,
+                        FriendlyTags: true,
+                        EnemyTags: false,
+                        DetectedMines: true,
+                        Commands: true,
+                        Waypoints: true,
+                        WeaponInfo: true,
+                        StanceIndicator: true,
+                        StaminaBar: true,
+                        WeaponCrosshair: false,
+                        VisionAid: false,
+                        ThirdPersonView: true,
+                        CameraShake: true,
+                        ScoreTable: true,
+                        DeathMessages: true,
+                        VonID: true,
+                        MapContent: false,
+                        AutoReport: false,
+                        MultipleSaves: true)),
                 null,
                 null), "test-user", CancellationToken.None);
 
@@ -848,6 +873,16 @@ public sealed class ServerPipelineTests
             form.Arma3.MissionWhitelistCsv.Should().Contain("Stratis");
             form.Arma3.MissionClassName.Should().Be("Mission1");
             form.Arma3.MissionParameters.Should().Contain("A3A_logDebugConsole = 1;");
+            form.Arma3.DifficultyProfile.Should().NotBeNull();
+            form.Arma3.DifficultyProfile!.ManageProfileDifficulty.Should().BeTrue();
+            form.Arma3.DifficultyProfile.SkillAI.Should().Be(0.75);
+            var profilePath = Path.Combine(root, "profile", "default.Arma3Profile");
+            File.Exists(profilePath).Should().BeTrue();
+            var profileContent = await File.ReadAllTextAsync(profilePath);
+            profileContent.Should().Contain("class DifficultyPresets");
+            profileContent.Should().Contain("aiLevelPreset = 3;");
+            profileContent.Should().Contain("skillAI = 0.75;");
+            profileContent.Should().Contain("precisionAI = 0.35;");
         }
         finally
         {
@@ -1369,6 +1404,7 @@ public sealed class ServerPipelineTests
 
             var args = provider.BuildArguments(server, []);
 
+            args.Should().Contain("-name=default");
             args.Should().Contain("-mod=" + clientMod);
             args.Should().Contain("-serverMod=" + serverMod);
 

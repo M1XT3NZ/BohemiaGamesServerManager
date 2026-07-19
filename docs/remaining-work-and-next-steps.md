@@ -89,6 +89,10 @@ Recently completed work includes:
 - Reforger Workshop metadata resolver using the official Reforger Workshop page payload for add-on names, versions, file sizes, dependency expansion, and scenario presets.
 - Reforger add-on dependency expansion for server and global presets with dependency-first `server.json` output and stored remote version pins.
 - Reforger scenario preset selector in the configuration form based on enabled Reforger add-ons.
+- Reforger Workshop browser on server and global preset pages with browse-all, search, pagination, add actions, and dependency-aware preset insertion.
+- Workshop page UX split into focused Add/Browse, Mods, and Servers tabs with compact preset selection.
+- Arma 3 custom difficulty profile form support for writing `class DifficultyPresets` to the configured `.Arma3Profile`, including AI preset, AI skill/precision, and gameplay assist toggles.
+- Arma 3 launch arguments now use the configured profile name via `-name`.
 
 ## Phase 1 Remaining
 
@@ -101,7 +105,6 @@ Recently completed work includes:
 ## Phase 3 Remaining
 
 - Strongly typed forms for:
-  - Arma 3 difficulty settings
   - DayZ profile and economy paths
   - advanced BattlEye and RCON settings
 - Raw editor integration with Monaco or CodeMirror.
@@ -230,4 +233,4 @@ Recommended items:
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Phase 1 and Phase 2 are complete enough to start Phase 3. Start with the remaining strongly typed configuration editor gaps, then raw editor integration with Monaco or CodeMirror. Treat scheduled updates, backup execution, restart warning delivery, and scheduler edit/delete polish as Phase 5 non-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
+Continue BohemiaServerManager. Phase 1 and Phase 2 are complete enough to start Phase 3. Start with the remaining strongly typed configuration editor gaps for DayZ profile/economy paths and advanced BattlEye/RCON settings, then raw editor integration with Monaco or CodeMirror. Treat scheduled updates, backup execution, restart warning delivery, and scheduler edit/delete polish as Phase 5 non-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.

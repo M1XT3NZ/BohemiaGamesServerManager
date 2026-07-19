@@ -89,12 +89,18 @@ public sealed class ServerConfigurationService(
             content = DefaultConfigurationTemplateBuilder.Build(server, null, null);
         }
 
+        if (server.GameDefinition?.Kind == GameKind.Arma3)
+        {
+            var profileContent = await ReadArma3ProfileAsync(server, cancellationToken);
+            return new GameConfigurationFormModel(GameKind.Arma3, ReadArma3(content, server, profileContent), null, null);
+        }
+
         return server.GameDefinition?.Kind switch
         {
             GameKind.ArmaReforger => new GameConfigurationFormModel(GameKind.ArmaReforger, null, null, ReadReforger(content, server)),
             GameKind.DayZ => new GameConfigurationFormModel(GameKind.DayZ, null, ReadDayZ(content, server), null),
             GameKind.DayZExperimental => new GameConfigurationFormModel(GameKind.DayZExperimental, null, ReadDayZ(content, server), null),
-            _ => new GameConfigurationFormModel(GameKind.Arma3, ReadArma3(content, server), null, null)
+            _ => new GameConfigurationFormModel(GameKind.Arma3, ReadArma3(content, server, ""), null, null)
         };
     }
 
@@ -156,6 +162,19 @@ public sealed class ServerConfigurationService(
             content = DefaultConfigurationTemplateBuilder.Build(server, null, null);
         }
 
+        if (server.GameDefinition?.Kind == GameKind.Arma3)
+        {
+            var arma3 = model.Arma3 ?? throw new InvalidOperationException("Arma 3 configuration form is missing.");
+            content = ApplyArma3(content, arma3);
+            var result = await SaveAsync(serverId, content, userId, cancellationToken);
+            if (result.IsValid)
+            {
+                await SaveArma3ProfileDifficultyAsync(server, arma3.DifficultyProfile, userId, cancellationToken);
+            }
+
+            return result;
+        }
+
         content = server.GameDefinition?.Kind switch
         {
             GameKind.ArmaReforger => ApplyReforger(content, model.Reforger ?? throw new InvalidOperationException("Reforger configuration form is missing.")),
@@ -192,6 +211,32 @@ public sealed class ServerConfigurationService(
         });
         await dbContext.SaveChangesAsync(cancellationToken);
         return validation;
+    }
+
+    private async Task SaveArma3ProfileDifficultyAsync(
+        GameServer server,
+        Arma3DifficultyProfileModel? difficultyProfile,
+        string? userId,
+        CancellationToken cancellationToken)
+    {
+        if (difficultyProfile?.ManageProfileDifficulty != true)
+        {
+            return;
+        }
+
+        var path = GetArma3ProfilePath(server);
+        Directory.CreateDirectory(Path.GetDirectoryName(path) ?? server.ProfileDirectory);
+        var content = File.Exists(path) ? await File.ReadAllTextAsync(path, cancellationToken) : "";
+        var updated = ReplaceArma3DifficultyPresets(content, difficultyProfile);
+        await File.WriteAllTextAsync(path, updated, cancellationToken);
+        dbContext.ServerEvents.Add(new ServerEvent
+        {
+            GameServerId = server.Id,
+            EventType = "Arma3DifficultyProfileSaved",
+            Severity = "Information",
+            Message = $"Arma 3 custom difficulty profile was saved to {path}."
+        });
+        await dbContext.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<string> ResetToDefaultAsync(Guid serverId, string? userId, CancellationToken cancellationToken)
@@ -484,6 +529,87 @@ public sealed class ServerConfigurationService(
         return missions;
     }
 
+    private static Arma3DifficultyProfileModel ReadArma3DifficultyProfile(string content)
+    {
+        var defaults = DefaultArma3DifficultyProfile(manage: false);
+        if (string.IsNullOrWhiteSpace(content) || !TryFindClassBlock(content, "DifficultyPresets", out var presetsBlock))
+        {
+            return defaults;
+        }
+
+        var presetsBody = content.Substring(presetsBlock.BodyStart, presetsBlock.BodyEnd - presetsBlock.BodyStart);
+        if (!TryFindClassBlock(presetsBody, "CustomDifficulty", out var customBlock))
+        {
+            return defaults with { ManageProfileDifficulty = true };
+        }
+
+        var customBody = presetsBody.Substring(customBlock.BodyStart, customBlock.BodyEnd - customBlock.BodyStart);
+        var options = "";
+        if (TryFindClassBlock(customBody, "Options", out var optionsBlock))
+        {
+            options = customBody.Substring(optionsBlock.BodyStart, optionsBlock.BodyEnd - optionsBlock.BodyStart);
+        }
+
+        var customAi = "";
+        if (TryFindClassBlock(customBody, "CustomAILevel", out var customAiBlock))
+        {
+            customAi = customBody.Substring(customAiBlock.BodyStart, customAiBlock.BodyEnd - customAiBlock.BodyStart);
+        }
+
+        return new Arma3DifficultyProfileModel(
+            ManageProfileDifficulty: true,
+            AiLevelPreset: ReadCfgInt(customBody, "aiLevelPreset") ?? defaults.AiLevelPreset,
+            SkillAI: ReadCfgDouble(customAi, "skillAI") ?? defaults.SkillAI,
+            PrecisionAI: ReadCfgDouble(customAi, "precisionAI") ?? defaults.PrecisionAI,
+            ReducedDamage: ReadCfgBool(options, "reducedDamage") ?? defaults.ReducedDamage,
+            GroupIndicators: ReadCfgBool(options, "groupIndicators") ?? defaults.GroupIndicators,
+            FriendlyTags: ReadCfgBool(options, "friendlyTags") ?? defaults.FriendlyTags,
+            EnemyTags: ReadCfgBool(options, "enemyTags") ?? defaults.EnemyTags,
+            DetectedMines: ReadCfgBool(options, "detectedMines") ?? defaults.DetectedMines,
+            Commands: ReadCfgBool(options, "commands") ?? defaults.Commands,
+            Waypoints: ReadCfgBool(options, "waypoints") ?? defaults.Waypoints,
+            WeaponInfo: ReadCfgBool(options, "weaponInfo") ?? defaults.WeaponInfo,
+            StanceIndicator: ReadCfgBool(options, "stanceIndicator") ?? defaults.StanceIndicator,
+            StaminaBar: ReadCfgBool(options, "staminaBar") ?? defaults.StaminaBar,
+            WeaponCrosshair: ReadCfgBool(options, "weaponCrosshair") ?? defaults.WeaponCrosshair,
+            VisionAid: ReadCfgBool(options, "visionAid") ?? defaults.VisionAid,
+            ThirdPersonView: ReadCfgBool(options, "thirdPersonView") ?? defaults.ThirdPersonView,
+            CameraShake: ReadCfgBool(options, "cameraShake") ?? defaults.CameraShake,
+            ScoreTable: ReadCfgBool(options, "scoreTable") ?? defaults.ScoreTable,
+            DeathMessages: ReadCfgBool(options, "deathMessages") ?? defaults.DeathMessages,
+            VonID: ReadCfgBool(options, "vonID") ?? defaults.VonID,
+            MapContent: ReadCfgBool(options, "mapContent") ?? defaults.MapContent,
+            AutoReport: ReadCfgBool(options, "autoReport") ?? defaults.AutoReport,
+            MultipleSaves: ReadCfgBool(options, "multipleSaves") ?? defaults.MultipleSaves);
+    }
+
+    private static Arma3DifficultyProfileModel DefaultArma3DifficultyProfile(bool manage) =>
+        new(
+            ManageProfileDifficulty: manage,
+            AiLevelPreset: 3,
+            SkillAI: 0.5,
+            PrecisionAI: 0.5,
+            ReducedDamage: false,
+            GroupIndicators: true,
+            FriendlyTags: true,
+            EnemyTags: false,
+            DetectedMines: true,
+            Commands: true,
+            Waypoints: true,
+            WeaponInfo: true,
+            StanceIndicator: true,
+            StaminaBar: true,
+            WeaponCrosshair: false,
+            VisionAid: false,
+            ThirdPersonView: true,
+            CameraShake: true,
+            ScoreTable: true,
+            DeathMessages: true,
+            VonID: true,
+            MapContent: false,
+            AutoReport: false,
+            MultipleSaves: true);
+
     private static string ApplyCfgCommon(string content, ConfigurationCommonModel model, GameKind? gameKind)
     {
         content = ReplaceCfgAssignment(content, "hostname", QuoteCfg(model.ServerName));
@@ -498,7 +624,7 @@ public sealed class ServerConfigurationService(
         return content;
     }
 
-    private static Arma3ConfigurationModel ReadArma3(string content, GameServer server)
+    private static Arma3ConfigurationModel ReadArma3(string content, GameServer server, string profileContent)
     {
         var missions = ReadArma3Missions(content);
         var primaryMission = missions.FirstOrDefault();
@@ -548,7 +674,8 @@ public sealed class ServerConfigurationService(
             ToCsv(ReadCfgArrayStrings(content, "filePatchingExceptions")),
             primaryMission?.ClassName ?? ReadMissionClassName(content),
             primaryMission?.Parameters ?? ReadMissionParameters(content),
-            missions);
+            missions,
+            ReadArma3DifficultyProfile(profileContent));
     }
 
     private static DayZConfigurationModel ReadDayZ(string content, GameServer server) =>
@@ -941,6 +1068,96 @@ public sealed class ServerConfigurationService(
 
         lines.Add("    };");
         return string.Join(Environment.NewLine, lines);
+    }
+
+    private static string ReplaceArma3DifficultyPresets(string content, Arma3DifficultyProfileModel profile)
+    {
+        var block = BuildArma3DifficultyPresetsBlock(profile);
+        if (TryFindClassBlock(content, "DifficultyPresets", out var existing))
+        {
+            return content[..existing.Start] + block + content[existing.End..];
+        }
+
+        return string.IsNullOrWhiteSpace(content)
+            ? block + Environment.NewLine
+            : content.TrimEnd() + Environment.NewLine + Environment.NewLine + block + Environment.NewLine;
+    }
+
+    private static string BuildArma3DifficultyPresetsBlock(Arma3DifficultyProfileModel profile)
+    {
+        string Bool(bool value) => value ? "1" : "0";
+        string Number(double value) => Math.Clamp(value, 0, 1).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        var aiLevelPreset = Math.Clamp(profile.AiLevelPreset, 0, 3);
+
+        return string.Join(Environment.NewLine,
+        [
+            "class DifficultyPresets",
+            "{",
+            "    class CustomDifficulty",
+            "    {",
+            "        class Options",
+            "        {",
+            $"            reducedDamage = {Bool(profile.ReducedDamage)};",
+            $"            groupIndicators = {Bool(profile.GroupIndicators)};",
+            $"            friendlyTags = {Bool(profile.FriendlyTags)};",
+            $"            enemyTags = {Bool(profile.EnemyTags)};",
+            $"            detectedMines = {Bool(profile.DetectedMines)};",
+            $"            commands = {Bool(profile.Commands)};",
+            $"            waypoints = {Bool(profile.Waypoints)};",
+            $"            weaponInfo = {Bool(profile.WeaponInfo)};",
+            $"            stanceIndicator = {Bool(profile.StanceIndicator)};",
+            $"            staminaBar = {Bool(profile.StaminaBar)};",
+            $"            weaponCrosshair = {Bool(profile.WeaponCrosshair)};",
+            $"            visionAid = {Bool(profile.VisionAid)};",
+            $"            thirdPersonView = {Bool(profile.ThirdPersonView)};",
+            $"            cameraShake = {Bool(profile.CameraShake)};",
+            $"            scoreTable = {Bool(profile.ScoreTable)};",
+            $"            deathMessages = {Bool(profile.DeathMessages)};",
+            $"            vonID = {Bool(profile.VonID)};",
+            $"            mapContent = {Bool(profile.MapContent)};",
+            $"            autoReport = {Bool(profile.AutoReport)};",
+            $"            multipleSaves = {Bool(profile.MultipleSaves)};",
+            "        };",
+            $"        aiLevelPreset = {aiLevelPreset};",
+            "        class CustomAILevel",
+            "        {",
+            $"            skillAI = {Number(profile.SkillAI)};",
+            $"            precisionAI = {Number(profile.PrecisionAI)};",
+            "        };",
+            "    };",
+            "};"
+        ]);
+    }
+
+    private async Task<string> ReadArma3ProfileAsync(GameServer server, CancellationToken cancellationToken)
+    {
+        var path = GetArma3ProfilePath(server);
+        return File.Exists(path) ? await File.ReadAllTextAsync(path, cancellationToken) : "";
+    }
+
+    private static string GetArma3ProfilePath(GameServer server)
+    {
+        var fileName = MakeSafeProfileFileName(server.ProfileName) + ".Arma3Profile";
+        if (Directory.Exists(server.ProfileDirectory))
+        {
+            var existing = Directory.EnumerateFiles(server.ProfileDirectory, fileName, SearchOption.AllDirectories)
+                .FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(existing))
+            {
+                return existing;
+            }
+        }
+
+        return Path.Combine(server.ProfileDirectory, fileName);
+    }
+
+    private static string MakeSafeProfileFileName(string value)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var clean = new string((string.IsNullOrWhiteSpace(value) ? "server" : value.Trim())
+            .Select(x => invalid.Contains(x) ? '_' : x)
+            .ToArray());
+        return string.IsNullOrWhiteSpace(clean) ? "server" : clean;
     }
 
     private static string NormalizeArma3Difficulty(string? difficulty)

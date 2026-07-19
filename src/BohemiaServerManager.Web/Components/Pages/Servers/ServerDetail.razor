@@ -513,6 +513,49 @@ else
                                                 </MudItem>
                                             </MudGrid>
                                         </MudExpansionPanel>
+                                        <MudExpansionPanel Text="Custom Difficulty Profile">
+                                            <MudStack Spacing="2">
+                                                <MudAlert Severity="Severity.Info" Dense="true">
+                                                    These settings are written to the Arma 3 profile file used by -name. They only matter when a mission difficulty is set to Custom.
+                                                </MudAlert>
+                                                <MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.ManageProfileDifficulty" Color="Color.Primary" Label="Manage custom difficulty profile" />
+                                                @if (_arma3Configuration.DifficultyProfile.ManageProfileDifficulty)
+                                                {
+                                                    <MudGrid>
+                                                        <MudItem xs="12" md="4">
+                                                            <MudSelect T="int" @bind-Value="_arma3Configuration.DifficultyProfile.AiLevelPreset" Label="AI level preset" HelperText="Use Custom to apply the AI skill values below." Variant="Variant.Outlined">
+                                                                @foreach (var option in Arma3AiLevelPresetOptions)
+                                                                {
+                                                                    <MudSelectItem T="int" Value="@option.Value">@option.Label</MudSelectItem>
+                                                                }
+                                                            </MudSelect>
+                                                        </MudItem>
+                                                        <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.DifficultyProfile.SkillAI" Label="AI skill" Min="0" Max="1" Variant="Variant.Outlined" /></MudItem>
+                                                        <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.DifficultyProfile.PrecisionAI" Label="AI precision" Min="0" Max="1" Variant="Variant.Outlined" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.ReducedDamage" Color="Color.Primary" Label="Reduced damage" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.GroupIndicators" Color="Color.Primary" Label="Group indicators" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.FriendlyTags" Color="Color.Primary" Label="Friendly tags" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.EnemyTags" Color="Color.Primary" Label="Enemy tags" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.DetectedMines" Color="Color.Primary" Label="Detected mines" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.Commands" Color="Color.Primary" Label="Commands" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.Waypoints" Color="Color.Primary" Label="Waypoints" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.WeaponInfo" Color="Color.Primary" Label="Weapon info" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.StanceIndicator" Color="Color.Primary" Label="Stance indicator" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.StaminaBar" Color="Color.Primary" Label="Stamina bar" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.WeaponCrosshair" Color="Color.Primary" Label="Crosshair" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.VisionAid" Color="Color.Primary" Label="Vision aid" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.ThirdPersonView" Color="Color.Primary" Label="Third person" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.CameraShake" Color="Color.Primary" Label="Camera shake" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.ScoreTable" Color="Color.Primary" Label="Score table" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.DeathMessages" Color="Color.Primary" Label="Death messages" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.VonID" Color="Color.Primary" Label="VoN ID" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.MapContent" Color="Color.Primary" Label="Map content" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.AutoReport" Color="Color.Primary" Label="Auto report" /></MudItem>
+                                                        <MudItem xs="12" md="3"><MudSwitch @bind-Value="_arma3Configuration.DifficultyProfile.MultipleSaves" Color="Color.Primary" Label="Multiple saves" /></MudItem>
+                                                    </MudGrid>
+                                                }
+                                            </MudStack>
+                                        </MudExpansionPanel>
                                         <MudExpansionPanel Text="Security And Access">
                                             <MudGrid>
                                                 <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.BattleEye" Color="Color.Primary" Label="BattlEye" /></MudItem>
@@ -1112,6 +1155,13 @@ else
     private static readonly string[] Arma3DifficultyOptions = ["Recruit", "Regular", "Veteran", "Custom"];
     private static readonly string[] DayZServerTimeOptions = ["SystemTime", "Static"];
     private static readonly string[] MissionParameterKindOptions = ["Number", "String", "Boolean", "Raw"];
+    private static readonly SelectOption<int>[] Arma3AiLevelPresetOptions =
+    [
+        new(0, "0 - Low"),
+        new(1, "1 - Normal"),
+        new(2, "2 - High"),
+        new(3, "3 - Custom")
+    ];
     private static readonly SelectOption<int>[] VerifySignatureOptions =
     [
         new(0, "0 - Off"),
@@ -2351,6 +2401,7 @@ else
         public string AllowedHtmlLoadExtensionsCsv { get; set; } = "";
         public string AllowedHtmlLoadUrisCsv { get; set; } = "";
         public string FilePatchingExceptionsCsv { get; set; } = "";
+        public Arma3DifficultyProfileEditModel DifficultyProfile { get; set; } = new();
 
         public static Arma3ConfigurationEditModel From(Arma3ConfigurationModel model) => new()
         {
@@ -2397,7 +2448,8 @@ else
             AllowedPreprocessFileExtensionsCsv = model.AllowedPreprocessFileExtensionsCsv,
             AllowedHtmlLoadExtensionsCsv = model.AllowedHtmlLoadExtensionsCsv,
             AllowedHtmlLoadUrisCsv = model.AllowedHtmlLoadUrisCsv,
-            FilePatchingExceptionsCsv = model.FilePatchingExceptionsCsv
+            FilePatchingExceptionsCsv = model.FilePatchingExceptionsCsv,
+            DifficultyProfile = Arma3DifficultyProfileEditModel.From(model.DifficultyProfile)
         };
 
         public Arma3ConfigurationModel ToModel()
@@ -2451,7 +2503,8 @@ else
                 Missions
                     .Where(x => !string.IsNullOrWhiteSpace(x.Template))
                     .Select(x => x.ToModel())
-                    .ToArray());
+                    .ToArray(),
+                DifficultyProfile.ToModel());
         }
 
         private Arma3MissionEditModel? FirstMission()
@@ -2466,6 +2519,97 @@ else
 
             return mission;
         }
+    }
+
+    private sealed class Arma3DifficultyProfileEditModel
+    {
+        public bool ManageProfileDifficulty { get; set; }
+        public int AiLevelPreset { get; set; } = 3;
+        public double SkillAI { get; set; } = 0.5;
+        public double PrecisionAI { get; set; } = 0.5;
+        public bool ReducedDamage { get; set; }
+        public bool GroupIndicators { get; set; } = true;
+        public bool FriendlyTags { get; set; } = true;
+        public bool EnemyTags { get; set; }
+        public bool DetectedMines { get; set; } = true;
+        public bool Commands { get; set; } = true;
+        public bool Waypoints { get; set; } = true;
+        public bool WeaponInfo { get; set; } = true;
+        public bool StanceIndicator { get; set; } = true;
+        public bool StaminaBar { get; set; } = true;
+        public bool WeaponCrosshair { get; set; }
+        public bool VisionAid { get; set; }
+        public bool ThirdPersonView { get; set; } = true;
+        public bool CameraShake { get; set; } = true;
+        public bool ScoreTable { get; set; } = true;
+        public bool DeathMessages { get; set; } = true;
+        public bool VonID { get; set; } = true;
+        public bool MapContent { get; set; }
+        public bool AutoReport { get; set; }
+        public bool MultipleSaves { get; set; } = true;
+
+        public static Arma3DifficultyProfileEditModel From(Arma3DifficultyProfileModel? model)
+        {
+            if (model is null)
+            {
+                return new();
+            }
+
+            return new()
+            {
+                ManageProfileDifficulty = model.ManageProfileDifficulty,
+                AiLevelPreset = model.AiLevelPreset,
+                SkillAI = model.SkillAI,
+                PrecisionAI = model.PrecisionAI,
+                ReducedDamage = model.ReducedDamage,
+                GroupIndicators = model.GroupIndicators,
+                FriendlyTags = model.FriendlyTags,
+                EnemyTags = model.EnemyTags,
+                DetectedMines = model.DetectedMines,
+                Commands = model.Commands,
+                Waypoints = model.Waypoints,
+                WeaponInfo = model.WeaponInfo,
+                StanceIndicator = model.StanceIndicator,
+                StaminaBar = model.StaminaBar,
+                WeaponCrosshair = model.WeaponCrosshair,
+                VisionAid = model.VisionAid,
+                ThirdPersonView = model.ThirdPersonView,
+                CameraShake = model.CameraShake,
+                ScoreTable = model.ScoreTable,
+                DeathMessages = model.DeathMessages,
+                VonID = model.VonID,
+                MapContent = model.MapContent,
+                AutoReport = model.AutoReport,
+                MultipleSaves = model.MultipleSaves
+            };
+        }
+
+        public Arma3DifficultyProfileModel ToModel() =>
+            new(
+                ManageProfileDifficulty,
+                AiLevelPreset,
+                SkillAI,
+                PrecisionAI,
+                ReducedDamage,
+                GroupIndicators,
+                FriendlyTags,
+                EnemyTags,
+                DetectedMines,
+                Commands,
+                Waypoints,
+                WeaponInfo,
+                StanceIndicator,
+                StaminaBar,
+                WeaponCrosshair,
+                VisionAid,
+                ThirdPersonView,
+                CameraShake,
+                ScoreTable,
+                DeathMessages,
+                VonID,
+                MapContent,
+                AutoReport,
+                MultipleSaves);
     }
 
     private sealed class Arma3MissionEditModel
