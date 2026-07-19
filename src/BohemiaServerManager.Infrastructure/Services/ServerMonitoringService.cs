@@ -43,6 +43,8 @@ public sealed class ServerMonitoringService(
         var processManager = scope.ServiceProvider.GetRequiredService<IProcessManager>();
         var queryService = scope.ServiceProvider.GetRequiredService<IServerQueryService>();
         var notifier = scope.ServiceProvider.GetRequiredService<IRealtimeNotifier>();
+        var notifications = scope.ServiceProvider.GetRequiredService<NotificationService>();
+        var crashNotifications = new List<(string ServerName, string Message)>();
 
         var servers = await dbContext.GameServers.ToListAsync(cancellationToken);
         foreach (var server in servers)
@@ -63,6 +65,7 @@ public sealed class ServerMonitoringService(
                         Severity = "Warning",
                         Message = $"{server.Name} stopped unexpectedly."
                     });
+                    crashNotifications.Add((server.Name, $"{server.Name} stopped unexpectedly."));
                 }
 
                 continue;
@@ -103,6 +106,16 @@ public sealed class ServerMonitoringService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        foreach (var crash in crashNotifications)
+        {
+            await notifications.NotifyServerEventAsync(
+                crash.ServerName,
+                "CrashDetected",
+                "Warning",
+                crash.Message,
+                cancellationToken);
+        }
+
         await notifier.DashboardChangedAsync(cancellationToken);
     }
 

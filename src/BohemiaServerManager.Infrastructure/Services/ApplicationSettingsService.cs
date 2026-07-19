@@ -12,6 +12,7 @@ public sealed class ApplicationSettingsService(ApplicationDbContext dbContext)
     private const string SteamCmdDirectoryKey = "paths:steamcmd-directory";
     private const string SteamCmdRetrySettingsKey = "steamcmd:retry-settings";
     private const string LogRetentionSettingsKey = "logs:retention-settings";
+    private const string DiscordNotificationSettingsKey = "notifications:discord";
 
     public async Task<string> GetServerRootAsync(CancellationToken cancellationToken)
     {
@@ -165,6 +166,59 @@ public sealed class ApplicationSettingsService(ApplicationDbContext dbContext)
             dbContext.ApplicationSettings.Add(new ApplicationSetting
             {
                 Key = LogRetentionSettingsKey,
+                Value = value
+            });
+        }
+        else
+        {
+            setting.Value = value;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<DiscordNotificationSettings> GetDiscordNotificationSettingsAsync(CancellationToken cancellationToken)
+    {
+        var setting = await dbContext.ApplicationSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Key == DiscordNotificationSettingsKey, cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(setting?.Value))
+        {
+            return DiscordNotificationSettings.Default;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<DiscordNotificationSettings>(setting.Value) ?? DiscordNotificationSettings.Default;
+        }
+        catch (JsonException)
+        {
+            return DiscordNotificationSettings.Default;
+        }
+    }
+
+    public async Task SetDiscordNotificationSettingsAsync(DiscordNotificationSettings settings, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(settings.WebhookUrl)
+            && (!Uri.TryCreate(settings.WebhookUrl, UriKind.Absolute, out var uri)
+                || uri.Scheme is not ("http" or "https")))
+        {
+            throw new InvalidOperationException("Discord webhook URL must be a valid HTTP or HTTPS URL.");
+        }
+
+        var normalized = new DiscordNotificationSettings(
+            settings.Enabled,
+            settings.WebhookUrl.Trim(),
+            string.IsNullOrWhiteSpace(settings.Username) ? DiscordNotificationSettings.Default.Username : settings.Username.Trim(),
+            string.IsNullOrWhiteSpace(settings.AvatarUrl) ? null : settings.AvatarUrl.Trim());
+        var value = JsonSerializer.Serialize(normalized);
+        var setting = await dbContext.ApplicationSettings.FirstOrDefaultAsync(x => x.Key == DiscordNotificationSettingsKey, cancellationToken);
+        if (setting is null)
+        {
+            dbContext.ApplicationSettings.Add(new ApplicationSetting
+            {
+                Key = DiscordNotificationSettingsKey,
                 Value = value
             });
         }

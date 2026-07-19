@@ -21,7 +21,8 @@ public sealed partial class ServerCommandService(
     IRealtimeNotifier realtimeNotifier,
     UpdateOperationCoordinator updateCoordinator,
     OperationTimelineService operationTimeline,
-    ApplicationSettingsService applicationSettings) : IServerCommandService
+    ApplicationSettingsService applicationSettings,
+    NotificationService? notificationService = null) : IServerCommandService
 {
     public async Task StartAsync(Guid serverId, string? userId, CancellationToken cancellationToken)
     {
@@ -239,6 +240,16 @@ public sealed partial class ServerCommandService(
                         });
                         await steamCredentialStore.InvalidateSessionAsync(CancellationToken.None);
                         await dbContext.SaveChangesAsync(CancellationToken.None);
+                        if (notificationService is not null)
+                        {
+                            await notificationService.NotifyServerEventAsync(
+                                server.Name,
+                                "SteamGuardRequired",
+                                "Warning",
+                                execution.ResultMessage,
+                                CancellationToken.None);
+                        }
+
                         await operationTimeline.CompleteStageAsync(execution.Id, OperationStageKind.SteamLogin, execution.ResultMessage, CancellationToken.None);
                         await realtimeNotifier.ServerChangedAsync(server.Id, CancellationToken.None);
                     }
@@ -342,6 +353,15 @@ public sealed partial class ServerCommandService(
             });
             await auditWriter.WriteAsync(userId, "UpdateServer", server.Name, failed ? "Failed" : "Succeeded", CancellationToken.None);
             await dbContext.SaveChangesAsync(CancellationToken.None);
+            if (failed && notificationService is not null)
+            {
+                await notificationService.NotifyServerEventAsync(
+                    server.Name,
+                    "UpdateFailed",
+                    "Error",
+                    resultMessage,
+                    CancellationToken.None);
+            }
 
             if (wasRunning && !failed)
             {
@@ -410,6 +430,16 @@ public sealed partial class ServerCommandService(
             });
             await auditWriter.WriteAsync(userId, "UpdateServer", server.Name, "Failed", CancellationToken.None);
             await dbContext.SaveChangesAsync(CancellationToken.None);
+            if (notificationService is not null)
+            {
+                await notificationService.NotifyServerEventAsync(
+                    server.Name,
+                    "UpdateFailed",
+                    "Error",
+                    ex.Message,
+                    CancellationToken.None);
+            }
+
             await realtimeNotifier.ServerChangedAsync(server.Id, CancellationToken.None);
             throw;
         }

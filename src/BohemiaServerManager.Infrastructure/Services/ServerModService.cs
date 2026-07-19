@@ -23,7 +23,8 @@ public sealed partial class ServerModService(
     IReforgerWorkshopResolver? reforgerWorkshopResolver = null,
     IServiceScopeFactory? scopeFactory = null,
     UpdateOperationCoordinator? updateCoordinator = null,
-    OperationTimelineService? operationTimeline = null)
+    OperationTimelineService? operationTimeline = null,
+    NotificationService? notificationService = null)
 {
     public async Task<ServerModPresetModel> GetAsync(Guid serverId, CancellationToken cancellationToken)
     {
@@ -452,6 +453,16 @@ public sealed partial class ServerModService(
                 Message = message
             });
             await dbContext.SaveChangesAsync(CancellationToken.None);
+            if (state == TaskExecutionState.Failed && notificationService is not null)
+            {
+                await notificationService.NotifyServerEventAsync(
+                    server.Name,
+                    "ModUpdateFailed",
+                    "Error",
+                    message,
+                    CancellationToken.None);
+            }
+
             await realtimeNotifier.ServerChangedAsync(serverId, CancellationToken.None);
         }
         catch (OperationCanceledException)
@@ -471,6 +482,16 @@ public sealed partial class ServerModService(
                 Message = ex.Message
             });
             await dbContext.SaveChangesAsync(CancellationToken.None);
+            if (notificationService is not null)
+            {
+                await notificationService.NotifyServerEventAsync(
+                    null,
+                    "ModUpdateFailed",
+                    "Error",
+                    ex.Message,
+                    CancellationToken.None);
+            }
+
             await realtimeNotifier.ServerChangedAsync(serverId, CancellationToken.None);
         }
         finally

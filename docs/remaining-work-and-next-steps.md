@@ -95,6 +95,8 @@ Recently completed work includes:
 - Arma 3 launch arguments now use the configured profile name via `-name`.
 - DayZ configuration form now surfaces managed profile/economy paths, writes the `BattlEye` server flag, and manages BattlEye RCON settings through `BEServer_x64.cfg`.
 - Raw configuration editor upgraded from a plain text area to a local line-numbered editor with clearer editable styling and find support.
+- Notification settings foundation with Discord webhook configuration and a Settings-page save-and-test action.
+- Discord notification delivery wired for crash detection, Steam Guard required, server update failures, Workshop mod update failures, and scheduled task failures.
 
 ## Phase 1 Remaining
 
@@ -106,17 +108,10 @@ Recently completed work includes:
 
 ## Phase 3 Remaining
 
-- Configuration compare UI.
-- Configuration download and upload.
-- Import existing installations.
-- Import preview grid.
-- Existing startup script parsing.
-- Existing service definition detection.
 - Notifications:
-  - Discord webhook
   - generic webhook
   - SMTP email
-- Notification test dialogs.
+- Notification test dialogs for generic webhook and SMTP email.
 - Audit log detail view and filtering polish.
 - Restricted file manager.
 - ZIP extract and create actions.
@@ -151,6 +146,14 @@ These items are intentionally tracked as lower-priority follow-up work, not curr
 - RCON or game-message warning delivery.
 - Scheduler edit action.
 - Scheduler delete confirmation.
+- Configuration download action.
+- Configuration upload/import action.
+- Configuration compare UI.
+- Configuration revision preview, restore confirmation, and revision download polish.
+- Import existing installations.
+- Import preview grid.
+- Existing startup script parsing.
+- Existing service definition detection.
 
 ## Cross-Cutting Remaining
 
@@ -184,12 +187,10 @@ Start after Phase 2 is stable.
 
 Recommended order:
 
-1. Configuration compare, upload, download, and revision workflow.
-2. Import existing installations.
-3. Notifications.
-4. Audit log detail view and filtering polish.
-5. Restricted file manager.
-6. Advanced metrics, including Query/RCON health event timeline and disk warning events.
+1. Notifications.
+2. Audit log detail view and filtering polish.
+3. Restricted file manager.
+4. Advanced metrics, including Query/RCON health event timeline and disk warning events.
 
 ### Phase 4 Work
 
@@ -210,6 +211,8 @@ Track as non-priority follow-up work until explicitly promoted:
 2. Backup execution, retention, restore, and verification.
 3. Restart warning flow and RCON/game-message delivery.
 4. Scheduler edit/delete polish.
+5. Configuration download/upload, compare UI, and revision preview/restore/download polish.
+6. Import existing installations, import preview, startup script parsing, and service definition detection.
 
 ### Cross-Cutting Work
 
@@ -226,4 +229,4 @@ Recommended items:
 
 ## Suggested Next Session Prompt
 
-Continue BohemiaServerManager. Phase 1 and Phase 2 are complete enough to continue Phase 3. Start with configuration compare/upload/download/revision workflow, then move into import existing installations. Treat scheduled updates, backup execution, restart warning delivery, and scheduler edit/delete polish as Phase 5 non-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.
+Continue BohemiaServerManager. Phase 1 and Phase 2 are complete enough to continue Phase 3. Continue notifications by adding generic webhook, SMTP email, and provider-specific test dialogs. Treat scheduled updates, backup execution, restart warning delivery, scheduler edit/delete polish, configuration download/upload/compare/revision polish, and import existing installations as Phase 5 low-priority follow-up work unless explicitly promoted. Do not stop any running app process unless you started it in the current session. First inspect the repo and current implementation, then update docs/remaining-work-and-next-steps.md after the change.

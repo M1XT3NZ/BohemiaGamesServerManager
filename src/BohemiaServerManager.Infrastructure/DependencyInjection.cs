@@ -78,6 +78,7 @@ public static class DependencyInjection
         services.AddScoped<OperationTimelineService>();
         services.AddScoped<ApplicationSettingsService>();
         services.AddSingleton<ISteamCmdService, SteamCmdService>();
+        services.AddHttpClient<NotificationService>();
         services.AddHttpClient<IWorkshopCollectionResolver, WorkshopCollectionResolver>();
         services.AddHttpClient<IWorkshopFileMetadataResolver, SteamWorkshopFileMetadataResolver>();
         services.AddHttpClient<IReforgerWorkshopResolver, ReforgerWorkshopResolver>();

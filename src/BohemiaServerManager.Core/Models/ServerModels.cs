@@ -209,6 +209,17 @@ public sealed record ServerLogRetentionSettings(int RetentionDays, long MaximumR
 
 public sealed record ServerLogCleanupResult(int DeletedFiles, long DeletedBytes);
 
+public sealed record DiscordNotificationSettings(
+    bool Enabled,
+    string WebhookUrl,
+    string Username,
+    string? AvatarUrl)
+{
+    public static DiscordNotificationSettings Default { get; } = new(false, "", "Bohemia Server Manager", null);
+}
+
+public sealed record NotificationTestResult(bool Succeeded, string Message);
+
 public sealed record ConfigurationRevisionModel(
     Guid Id,
     int RevisionNumber,

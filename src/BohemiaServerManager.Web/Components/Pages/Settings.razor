@@ -3,6 +3,7 @@
 @inject ISteamCredentialStore SteamCredentialStore
 @inject ISteamCmdService SteamCmd
 @inject ApplicationSettingsService AppSettings
+@inject NotificationService Notifications
 @inject ServerSettingsService ServerSettings
 @inject ApplicationDbContext DbContext
 @inject ISnackbar Snackbar
@@ -91,6 +92,38 @@
                     </MudExpansionPanel>
                 </MudExpansionPanels>
             }
+        </MudStack>
+    </MudPaper>
+
+    <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
+        <MudStack Spacing="3">
+            <MudStack Spacing="0">
+                <MudText Typo="Typo.h6">Notifications</MudText>
+                <MudText Typo="Typo.body2" Class="bsm-muted">Start with Discord webhook delivery. Operation/event wiring can be expanded after the provider shape is stable.</MudText>
+            </MudStack>
+            <MudGrid>
+                <MudItem xs="12" md="4">
+                    <MudSwitch @bind-Value="_discordNotificationsEnabled" Color="Color.Primary" Label="Enable Discord notifications" />
+                </MudItem>
+                <MudItem xs="12" md="8">
+                    <MudTextField @bind-Value="_discordWebhookUrl" Label="Discord webhook URL" InputType="InputType.Password" Variant="Variant.Outlined" HelperText="Stored in application settings. Keep this URL private." />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="_discordUsername" Label="Bot display name" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="_discordAvatarUrl" Label="Avatar URL" Variant="Variant.Outlined" />
+                </MudItem>
+            </MudGrid>
+            <MudStack Row AlignItems="AlignItems.Center">
+                @if (_testingDiscordNotification)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                }
+                <MudSpacer />
+                <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Send" OnClick="TestDiscordNotificationAsync" Disabled="@_testingDiscordNotification">Save and Test Discord</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveDiscordNotificationsAsync" Disabled="@_testingDiscordNotification">Save Notifications</MudButton>
+            </MudStack>
         </MudStack>
     </MudPaper>
 

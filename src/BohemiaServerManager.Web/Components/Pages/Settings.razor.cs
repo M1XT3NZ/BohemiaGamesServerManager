@@ -37,6 +37,11 @@ public partial class Settings
     private int _steamRetryDelaySeconds = SteamCmdRetrySettings.Default.RetryDelaySeconds;
     private int _logRetentionDays = ServerLogRetentionSettings.Default.RetentionDays;
     private long _logRetentionMegabytes = ServerLogRetentionSettings.Default.MaximumRetainedBytes / 1024 / 1024;
+    private bool _discordNotificationsEnabled;
+    private string _discordWebhookUrl = "";
+    private string _discordUsername = DiscordNotificationSettings.Default.Username;
+    private string? _discordAvatarUrl;
+    private bool _testingDiscordNotification;
     private TaskCompletionSource<string>? _steamGuardCodeCompletion;
     private List<SteamCmdOutput> _steamTestLines = [];
 
@@ -92,6 +97,11 @@ public partial class Settings
         var logSettings = await AppSettings.GetLogRetentionSettingsAsync(CancellationToken.None);
         _logRetentionDays = logSettings.NormalizedRetentionDays;
         _logRetentionMegabytes = logSettings.NormalizedMaximumRetainedBytes / 1024 / 1024;
+        var discordSettings = await AppSettings.GetDiscordNotificationSettingsAsync(CancellationToken.None);
+        _discordNotificationsEnabled = discordSettings.Enabled;
+        _discordWebhookUrl = discordSettings.WebhookUrl;
+        _discordUsername = discordSettings.Username;
+        _discordAvatarUrl = discordSettings.AvatarUrl;
         await LoadSteamSessionStatusAsync();
         await LoadSteamCmdMismatchCountAsync();
     }
@@ -165,6 +175,44 @@ public partial class Settings
     {
         _serverRoot = ApplicationSettingsService.GetDefaultServerRoot();
         _steamCmdDirectory = ApplicationSettingsService.GetDefaultSteamCmdDirectory();
+    }
+
+    private async Task SaveDiscordNotificationsAsync()
+    {
+        try
+        {
+            await AppSettings.SetDiscordNotificationSettingsAsync(
+                new DiscordNotificationSettings(
+                    _discordNotificationsEnabled,
+                    _discordWebhookUrl,
+                    _discordUsername,
+                    _discordAvatarUrl),
+                CancellationToken.None);
+            Snackbar.Add("Notification settings saved.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task TestDiscordNotificationAsync()
+    {
+        _testingDiscordNotification = true;
+        try
+        {
+            await SaveDiscordNotificationsAsync();
+            var result = await Notifications.SendDiscordTestAsync(CancellationToken.None);
+            Snackbar.Add(result.Message, result.Succeeded ? Severity.Success : Severity.Error);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _testingDiscordNotification = false;
+        }
     }
 
     private async Task TestSteamLoginAsync()

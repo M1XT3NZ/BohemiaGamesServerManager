@@ -9,7 +9,8 @@ namespace BohemiaServerManager.Infrastructure.Services;
 public sealed class SchedulerExecutionService(
     ApplicationDbContext dbContext,
     IScheduledActionRunner actionRunner,
-    ILogger<SchedulerExecutionService> logger)
+    ILogger<SchedulerExecutionService> logger,
+    NotificationService? notificationService = null)
 {
     private const int MaximumDueTasksPerPoll = 10;
 
@@ -118,6 +119,15 @@ public sealed class SchedulerExecutionService(
                 Message = $"Scheduled task '{task.Name}' failed: {ex.Message}"
             });
             logger.LogError(ex, "Scheduled task {TaskId} failed.", task.Id);
+            if (notificationService is not null)
+            {
+                await notificationService.NotifyServerEventAsync(
+                    task.GameServer?.Name,
+                    "ScheduledTaskFailed",
+                    "Error",
+                    $"Scheduled task '{task.Name}' failed: {ex.Message}",
+                    CancellationToken.None);
+            }
         }
 
         await dbContext.SaveChangesAsync(CancellationToken.None);
