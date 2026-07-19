@@ -1,0 +1,274 @@
+using BohemiaServerManager.Core.Enums;
+using BohemiaServerManager.Core.Models;
+using BohemiaServerManager.Web.Components.Shared;
+using Microsoft.AspNetCore.Components.Web;
+using MudBlazor;
+
+namespace BohemiaServerManager.Web.Components.Pages.Servers;
+
+public partial class ServerDetail
+{
+    private async Task LoadModsAsync()
+    {
+        try
+        {
+            _modPreset = await ModService.GetAsync(Id, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task AddModAsync()
+    {
+        try
+        {
+            await ModService.AddAsync(Id, _newWorkshopId, _newModTitle, _newModLocalPath, _newModServerSide, _newModClientSide, CancellationToken.None, _newModHeadlessClientSide);
+            _newWorkshopId = "";
+            _newModTitle = "";
+            _newModLocalPath = "";
+            _newModServerSide = false;
+            _newModClientSide = true;
+            Snackbar.Add("Mod added.", Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task AddManyModsAsync()
+    {
+        try
+        {
+            var added = await ModService.AddManyAsync(Id, _bulkWorkshopIds, _newModServerSide, _newModClientSide, CancellationToken.None, _newModHeadlessClientSide);
+            _bulkWorkshopIds = "";
+            Snackbar.Add($"Added {added} mod(s).", added == 0 ? Severity.Info : Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private bool HasNextReforgerSearchPage => _reforgerSearchPage * _reforgerSearchPageSize < _reforgerSearchTotalCount;
+
+    private Task BrowseReforgerWorkshopAsync()
+    {
+        _reforgerSearch = "";
+        return SearchReforgerWorkshopAsync(resetPage: true);
+    }
+
+    private Task LoadReforgerWorkshopPageAsync(int page)
+    {
+        _reforgerSearchPage = Math.Max(1, page);
+        return SearchReforgerWorkshopAsync(resetPage: false);
+    }
+
+    private async Task SearchReforgerWorkshopAsync(bool resetPage)
+    {
+        _reforgerSearchError = null;
+        _reforgerSearchResults.Clear();
+        _reforgerSearchTotalCount = 0;
+        if (resetPage)
+        {
+            _reforgerSearchPage = 1;
+        }
+
+        try
+        {
+            _reforgerSearchBusy = true;
+            var results = await ReforgerWorkshopResolver.SearchAsync(_reforgerSearch, _reforgerSearchPage, CancellationToken.None);
+            _reforgerSearchResults = results.Results.ToList();
+            _reforgerSearchTotalCount = results.TotalCount;
+            _reforgerSearchPage = results.Page;
+            if (_reforgerSearchResults.Count > 0)
+            {
+                _reforgerSearchPageSize = Math.Max(_reforgerSearchPageSize, _reforgerSearchResults.Count);
+            }
+            if (_reforgerSearchResults.Count == 0)
+            {
+                _reforgerSearchError = string.IsNullOrWhiteSpace(_reforgerSearch)
+                    ? "The Reforger Workshop browser returned no add-ons."
+                    : "No Reforger add-ons matched that search.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _reforgerSearchError = ex.Message;
+        }
+        finally
+        {
+            _reforgerSearchBusy = false;
+        }
+    }
+
+    private async Task AddReforgerWorkshopResultAsync(ReforgerWorkshopSearchResultModel result)
+    {
+        try
+        {
+            await ModService.AddAsync(
+                Id,
+                result.AddonId,
+                result.Name,
+                localPath: null,
+                isServerSide: false,
+                isClientSide: true,
+                CancellationToken.None);
+            Snackbar.Add("Reforger add-on added, including dependencies.", Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task HandleReforgerSearchKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await SearchReforgerWorkshopAsync(resetPage: true);
+        }
+    }
+
+    private async Task PreviewCollectionAsync()
+    {
+        try
+        {
+            _collectionPreview = await ModService.PreviewCollectionAsync(Id, _collectionIdOrUrl, CancellationToken.None);
+            Snackbar.Add($"Resolved {_collectionPreview.TotalItems} collection item(s).", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task CleanupLogsAsync()
+    {
+        try
+        {
+            var settings = await AppSettings.GetLogRetentionSettingsAsync(CancellationToken.None);
+            var result = await LogService.CleanupAsync(Id, settings, CancellationToken.None);
+            Snackbar.Add($"Deleted {result.DeletedFiles} log file(s), {DisplayFormatters.FormatWholeMegabytes(result.DeletedBytes)}.", result.DeletedFiles == 0 ? Severity.Info : Severity.Success);
+            await LoadLogFilesAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task ImportCollectionAsync(bool updateAfterImport)
+    {
+        try
+        {
+            var added = await ModService.ImportCollectionAsync(Id, _collectionIdOrUrl, _newModServerSide, _newModClientSide, CancellationToken.None, _newModHeadlessClientSide);
+            Snackbar.Add($"Imported {added} mod(s) from collection.", added == 0 ? Severity.Info : Severity.Success);
+            if (updateAfterImport && added > 0)
+            {
+                await ModService.StartUpdateEnabledModsAsync(Id, null, CancellationToken.None);
+                Snackbar.Add("Enabled mod update started.", Severity.Info);
+            }
+
+            _collectionIdOrUrl = "";
+            _collectionPreview = null;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task ToggleModAsync(Guid entryId, bool enabled)
+    {
+        await ModService.ToggleAsync(entryId, enabled, CancellationToken.None);
+        await LoadAsync();
+    }
+
+    private async Task RemoveModAsync(Guid entryId)
+    {
+        await ModService.RemoveAsync(entryId, CancellationToken.None);
+        await LoadAsync();
+    }
+
+    private async Task UpdateModAsync(Guid entryId)
+    {
+        try
+        {
+            await ModService.StartUpdateModAsync(Id, entryId, null, CancellationToken.None);
+            Snackbar.Add("Mod update started.", Severity.Info);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task UpdateEnabledModsAsync()
+    {
+        try
+        {
+            await ModService.StartUpdateEnabledModsAsync(Id, null, CancellationToken.None);
+            Snackbar.Add("Enabled mod update started.", Severity.Info);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task CheckModUpdatesAsync()
+    {
+        try
+        {
+            var changed = await ModService.CheckForUpdatesAsync(Id, CancellationToken.None);
+            Snackbar.Add($"Checked Workshop metadata; refreshed {changed} mod record(s).", Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task RetryFailedModsAsync()
+    {
+        try
+        {
+            await ModService.StartUpdateFailedModsAsync(Id, null, CancellationToken.None);
+            Snackbar.Add("Failed mod retry started.", Severity.Info);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task SyncModKeysAsync()
+    {
+        try
+        {
+            var count = await ModService.SyncKeysAsync(Id, CancellationToken.None);
+            Snackbar.Add($"Synchronized {count} key file(s).", Severity.Success);
+            await LoadReadinessAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private int ModCount(WorkshopModUpdateState? state = null) =>
+        state is null
+            ? _modPreset?.Entries.Count ?? 0
+            : _modPreset?.Entries.Count(x => x.UpdateState == state.Value) ?? 0;
+}
