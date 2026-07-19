@@ -88,6 +88,7 @@ public partial class ServerDetail
             .ToListAsync();
         _latestMetric = metricRows.OrderByDescending(x => x.ObservedAt).FirstOrDefault();
         await LoadMetricHistoryAsync();
+        await LoadHistoryAsync();
     }
 
     private async Task SetMetricRangeAsync(TimeSpan range)

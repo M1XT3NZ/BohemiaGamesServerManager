@@ -15,6 +15,10 @@ public sealed class ServerMonitoringService(
     IServiceScopeFactory scopeFactory,
     ILogger<ServerMonitoringService> logger) : BackgroundService
 {
+    private static readonly TimeSpan DiskWarningCooldown = TimeSpan.FromHours(1);
+    private const double DiskWarningFreePercent = 10d;
+    private const long DiskWarningFreeBytes = 5L * 1024L * 1024L * 1024L;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -91,12 +95,28 @@ public sealed class ServerMonitoringService(
             }
 
             var rconResponding = await ProbeTcpAsync(server.RconPort, cancellationToken);
+            var serverMetricRows = await dbContext.ServerMetrics
+                .AsNoTracking()
+                .Where(x => x.GameServerId == server.Id)
+                .ToListAsync(cancellationToken);
+            var previousMetric = serverMetricRows
+                .OrderByDescending(x => x.ObservedAt)
+                .FirstOrDefault();
+            AddHealthTransitionEvents(dbContext, server, previousMetric, query.Responding, rconResponding);
+
+            var diskStatus = GetDiskStatus(server);
+            if (diskStatus is not null)
+            {
+                await AddDiskSpaceWarningAsync(dbContext, server, diskStatus, cancellationToken);
+            }
+
             dbContext.ServerMetrics.Add(new ServerMetric
             {
                 GameServerId = server.Id,
                 CpuPercent = snapshot.CpuPercent,
                 MemoryBytes = snapshot.MemoryBytes,
                 ThreadCount = snapshot.ThreadCount,
+                DiskUsedBytes = diskStatus?.UsedBytes ?? 0,
                 PlayerCount = server.CurrentPlayers,
                 QueryResponding = query.Responding,
                 RconResponding = rconResponding
@@ -143,4 +163,141 @@ public sealed class ServerMonitoringService(
             return false;
         }
     }
+
+    private static void AddHealthTransitionEvents(
+        ApplicationDbContext dbContext,
+        GameServer server,
+        ServerMetric? previousMetric,
+        bool queryResponding,
+        bool rconResponding)
+    {
+        if (previousMetric is null)
+        {
+            return;
+        }
+
+        if (previousMetric.QueryResponding != queryResponding)
+        {
+            dbContext.ServerEvents.Add(CreateHealthEvent(
+                server,
+                queryResponding ? "QueryHealthRestored" : "QueryHealthLost",
+                queryResponding ? "Information" : "Warning",
+                queryResponding
+                    ? $"{server.Name} query endpoint is responding again."
+                    : $"{server.Name} query endpoint is unavailable."));
+        }
+
+        if (previousMetric.RconResponding != rconResponding)
+        {
+            dbContext.ServerEvents.Add(CreateHealthEvent(
+                server,
+                rconResponding ? "RconHealthRestored" : "RconHealthLost",
+                rconResponding ? "Information" : "Warning",
+                rconResponding
+                    ? $"{server.Name} RCON endpoint is responding again."
+                    : $"{server.Name} RCON endpoint is unavailable."));
+        }
+    }
+
+    private static ServerEvent CreateHealthEvent(GameServer server, string eventType, string severity, string message) =>
+        new()
+        {
+            GameServerId = server.Id,
+            EventType = eventType,
+            Severity = severity,
+            Message = message
+        };
+
+    private static async Task AddDiskSpaceWarningAsync(
+        ApplicationDbContext dbContext,
+        GameServer server,
+        DiskStatus diskStatus,
+        CancellationToken cancellationToken)
+    {
+        if (diskStatus.FreePercent >= DiskWarningFreePercent && diskStatus.FreeBytes >= DiskWarningFreeBytes)
+        {
+            return;
+        }
+
+        var cutoff = DateTimeOffset.UtcNow - DiskWarningCooldown;
+        var diskWarningRows = await dbContext.ServerEvents
+            .AsNoTracking()
+            .Where(x => x.GameServerId == server.Id && x.EventType == "DiskSpaceWarning")
+            .ToListAsync(cancellationToken);
+        if (diskWarningRows.Any(x => x.CreatedAt >= cutoff))
+        {
+            return;
+        }
+
+        dbContext.ServerEvents.Add(new ServerEvent
+        {
+            GameServerId = server.Id,
+            EventType = "DiskSpaceWarning",
+            Severity = "Warning",
+            Message = $"{server.Name} disk {diskStatus.RootPath} is low on free space: {FormatByteSize(diskStatus.FreeBytes)} free ({diskStatus.FreePercent:0.#}%)."
+        });
+    }
+
+    private static DiskStatus? GetDiskStatus(GameServer server)
+    {
+        var path = new[]
+            {
+                server.InstallationDirectory,
+                server.ProfileDirectory,
+                server.ConfigurationDirectory,
+                server.SteamCmdDirectory
+            }
+            .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            var fullPath = Path.GetFullPath(path);
+            var rootPath = Path.GetPathRoot(fullPath);
+            if (string.IsNullOrWhiteSpace(rootPath))
+            {
+                return null;
+            }
+
+            var drive = new DriveInfo(rootPath);
+            if (!drive.IsReady || drive.TotalSize <= 0)
+            {
+                return null;
+            }
+
+            var freePercent = drive.AvailableFreeSpace / (double)drive.TotalSize * 100d;
+            return new DiskStatus(rootPath, drive.TotalSize - drive.AvailableFreeSpace, drive.AvailableFreeSpace, freePercent);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static string FormatByteSize(long bytes)
+    {
+        string[] units = ["B", "KB", "MB", "GB", "TB"];
+        var value = (double)bytes;
+        var unit = 0;
+        while (value >= 1024 && unit < units.Length - 1)
+        {
+            value /= 1024;
+            unit++;
+        }
+
+        return $"{value:0.##} {units[unit]}";
+    }
+
+    private sealed record DiskStatus(string RootPath, long UsedBytes, long FreeBytes, double FreePercent);
 }

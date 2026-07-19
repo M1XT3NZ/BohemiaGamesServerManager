@@ -120,6 +120,14 @@ public partial class ServerDetail
         new(ModKeySyncMode.WindowsDirectoryJunction, "Windows junctions"),
         new(ModKeySyncMode.DirectFolderReference, "Direct folder reference")
     ];
+    private static readonly HashSet<string> HealthEventTypes =
+    [
+        "QueryHealthLost",
+        "QueryHealthRestored",
+        "RconHealthLost",
+        "RconHealthRestored",
+        "DiskSpaceWarning"
+    ];
 
     private string ConfigurationPath => _server is null ? "" : Path.Combine(_server.ConfigurationDirectory, _server.ConfigurationFileName);
     private bool IsBusy => _server?.RuntimeState is ServerRuntimeState.Starting or ServerRuntimeState.Stopping or ServerRuntimeState.Updating;
@@ -142,6 +150,10 @@ public partial class ServerDetail
     private string MetricChartTimeRangeText => _metricRows.Count == 0
         ? "the selected range"
         : $"{_metricRows.First().ObservedAt.ToLocalTime():g} to {_metricRows.Last().ObservedAt.ToLocalTime():g}";
+    private IEnumerable<ServerEvent> HealthEvents => _events.Where(x => HealthEventTypes.Contains(x.EventType));
+    private int HealthEventCount => HealthEvents.Count();
+    private int DiskWarningEventCount => _events.Count(x => x.EventType == "DiskSpaceWarning");
+    private ServerEvent? LatestHealthEvent => HealthEvents.OrderByDescending(x => x.CreatedAt).FirstOrDefault();
 
     private string? ConsoleFilter
     {
@@ -166,4 +178,31 @@ public partial class ServerDetail
         EnsureConsoleSubscription();
         EnsureServerChangedSubscription();
     }
+
+    private static Color GetEventSeverityColor(string severity) => severity switch
+    {
+        "Error" => Color.Error,
+        "Warning" => Color.Warning,
+        "Information" => Color.Info,
+        _ => Color.Default
+    };
+
+    private static Severity GetEventAlertSeverity(string severity) => severity switch
+    {
+        "Error" => Severity.Error,
+        "Warning" => Severity.Warning,
+        "Information" => Severity.Info,
+        _ => Severity.Normal
+    };
+
+    private static string FormatEventType(string eventType) => eventType switch
+    {
+        "QueryHealthLost" => "Query lost",
+        "QueryHealthRestored" => "Query restored",
+        "RconHealthLost" => "RCON lost",
+        "RconHealthRestored" => "RCON restored",
+        "DiskSpaceWarning" => "Disk warning",
+        "CrashDetected" => "Crash detected",
+        _ => eventType
+    };
 }
