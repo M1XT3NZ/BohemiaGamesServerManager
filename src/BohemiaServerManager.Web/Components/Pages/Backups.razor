@@ -87,7 +87,7 @@
                         <RowTemplate>
                             <MudTd>@context.BackupDefinition?.Name</MudTd>
                             <MudTd>@context.ArchivePath</MudTd>
-                            <MudTd>@FormatBytes(context.SizeBytes)</MudTd>
+                            <MudTd>@DisplayFormatters.FormatByteSize(context.SizeBytes)</MudTd>
                             <MudTd><span class="bsm-grid-status @(context.Verified ? "bsm-status-running" : "bsm-status-transition")"><span class="bsm-status-dot @(context.Verified ? "online" : "busy")"></span>@(context.Verified ? "Verified" : "Unchecked")</span></MudTd>
                             <MudTd>@((context.CompletedAt ?? context.CreatedAt).ToLocalTime().ToString("g"))</MudTd>
                         </RowTemplate>
@@ -209,17 +209,4 @@
         _compress = true;
     }
 
-    private static string FormatBytes(long bytes)
-    {
-        string[] units = ["B", "KB", "MB", "GB", "TB"];
-        var value = (double)bytes;
-        var unit = 0;
-        while (value >= 1024 && unit < units.Length - 1)
-        {
-            value /= 1024;
-            unit++;
-        }
-
-        return $"{value:0.##} {units[unit]}";
-    }
 }

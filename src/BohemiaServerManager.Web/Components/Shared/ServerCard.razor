@@ -17,11 +17,11 @@
                 </div>
                 <div class="bsm-mini-stat">
                     <span class="bsm-mini-stat-label">Memory</span>
-                    <span class="bsm-mini-stat-value">@FormatBytes(Server.MemoryBytes)</span>
+                    <span class="bsm-mini-stat-value">@DisplayFormatters.FormatWholeMegabytes(Server.MemoryBytes)</span>
                 </div>
                 <div class="bsm-mini-stat">
                     <span class="bsm-mini-stat-label">Uptime</span>
-                    <span class="bsm-mini-stat-value">@FormatUptime(Server.Uptime)</span>
+                    <span class="bsm-mini-stat-value">@DisplayFormatters.FormatUptime(Server.Uptime)</span>
                 </div>
                 <div class="bsm-mini-stat">
                     <span class="bsm-mini-stat-label">Build</span>
@@ -90,6 +90,4 @@
         _ => "Offline"
     };
 
-    private static string FormatUptime(TimeSpan? uptime) => uptime is null ? "-" : $"{(int)uptime.Value.TotalHours:00}:{uptime.Value.Minutes:00}:{uptime.Value.Seconds:00}";
-    private static string FormatBytes(long bytes) => bytes <= 0 ? "-" : $"{bytes / 1024d / 1024d:0} MB";
 }

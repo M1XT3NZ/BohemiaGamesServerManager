@@ -31,7 +31,7 @@ else
         <MudBreadcrumbs Items="_breadcrumbs" />
         <div class="bsm-card-banner-wrap bsm-detail-banner">
             <GameBanner Game="@(_server.GameDefinition?.Name ?? "Server")" Branch="@_server.GameDefinition?.Branch.ToString()" Name="@_server.Name" />
-            <span class="bsm-status-ribbon @GetStatusClass(_server.RuntimeState)">@_server.RuntimeState</span>
+            <span class="bsm-status-ribbon @ServerDisplayHelpers.GetStatusClass(_server.RuntimeState)">@_server.RuntimeState</span>
         </div>
 
         <div class="bsm-tile-actions bsm-detail-actions">
@@ -113,7 +113,7 @@ else
                                     <MudItem xs="6"><MudText Typo="Typo.caption">Max players</MudText><MudText>@_server.MaxPlayers</MudText></MudItem>
                                 </MudGrid>
                                 <MudStack Row AlignItems="AlignItems.Center">
-                                    <MudChip T="string" Color="@GetUpdateColor(_server.UpdateStatus)">@_server.UpdateStatus</MudChip>
+                                    <MudChip T="string" Color="@ServerDisplayHelpers.GetUpdateColor(_server.UpdateStatus)">@_server.UpdateStatus</MudChip>
                                     <MudText Typo="Typo.body2">Build: @(_server.InstalledBuildId ?? "unknown")</MudText>
                                 </MudStack>
                                 <MudText Typo="Typo.caption">Last update: @(_latestUpdate?.ResultMessage ?? "No update recorded.")</MudText>
@@ -164,7 +164,7 @@ else
                                 <div class="bsm-card-body-grid">
                                     <RadialGauge Value="@(_latestMetric?.CpuPercent ?? 0)" Label="CPU" Size="84" DecimalPlaces="1" />
                                     <div class="bsm-mini-stats">
-                                        <div class="bsm-mini-stat"><span class="bsm-mini-stat-label">Memory</span><span class="bsm-mini-stat-value">@FormatBytes(_latestMetric?.MemoryBytes ?? 0)</span></div>
+                                        <div class="bsm-mini-stat"><span class="bsm-mini-stat-label">Memory</span><span class="bsm-mini-stat-value">@DisplayFormatters.FormatWholeMegabytes(_latestMetric?.MemoryBytes ?? 0)</span></div>
                                         <div class="bsm-mini-stat"><span class="bsm-mini-stat-label">Players</span><span class="bsm-mini-stat-value">@_server.CurrentPlayers / @_server.MaxPlayers</span></div>
                                         <div class="bsm-mini-stat"><span class="bsm-mini-stat-label">Threads</span><span class="bsm-mini-stat-value">@(_latestMetric?.ThreadCount.ToString() ?? "-")</span></div>
                                         <div class="bsm-mini-stat"><span class="bsm-mini-stat-label">Last sample</span><span class="bsm-mini-stat-value">@(_latestMetric?.ObservedAt.ToLocalTime().ToString("g") ?? "-")</span></div>
@@ -172,9 +172,9 @@ else
                                     </div>
                                 </div>
                                 <MudStack Row AlignItems="AlignItems.Center" Class="flex-wrap gap-2">
-                                    <MudChip T="string" Size="Size.Small" Color="@GetHealthColor(IsProcessHealthy)">Process: @(IsProcessHealthy ? "Running" : "Stopped")</MudChip>
-                                    <MudChip T="string" Size="Size.Small" Color="@GetHealthColor(_latestMetric?.QueryResponding == true)">Query: @((_latestMetric?.QueryResponding == true) ? "Responding" : "Unavailable")</MudChip>
-                                    <MudChip T="string" Size="Size.Small" Color="@GetHealthColor(_latestMetric?.RconResponding == true)">RCON: @((_latestMetric?.RconResponding == true) ? "Responding" : "Unavailable")</MudChip>
+                                    <MudChip T="string" Size="Size.Small" Color="@ServerDisplayHelpers.GetHealthColor(IsProcessHealthy)">Process: @(IsProcessHealthy ? "Running" : "Stopped")</MudChip>
+                                    <MudChip T="string" Size="Size.Small" Color="@ServerDisplayHelpers.GetHealthColor(_latestMetric?.QueryResponding == true)">Query: @((_latestMetric?.QueryResponding == true) ? "Responding" : "Unavailable")</MudChip>
+                                    <MudChip T="string" Size="Size.Small" Color="@ServerDisplayHelpers.GetHealthColor(_latestMetric?.RconResponding == true)">RCON: @((_latestMetric?.RconResponding == true) ? "Responding" : "Unavailable")</MudChip>
                                 </MudStack>
                             </MudStack>
                         </MudPaper>
@@ -274,7 +274,7 @@ else
                                             <MudText Typo="Typo.caption">@context.LastWriteTime.ToLocalTime().ToString("g")</MudText>
                                         </MudStack>
                                     </MudTd>
-                                    <MudTd>@FormatBytes(context.SizeBytes)</MudTd>
+                                    <MudTd>@DisplayFormatters.FormatWholeMegabytes(context.SizeBytes)</MudTd>
                                     <MudTd><MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => ViewLogFileAsync(context.FullPath))">Open</MudButton></MudTd>
                                 </RowTemplate>
                                 <NoRecordsContent><MudText Typo="Typo.body2">No log files found in approved server folders.</MudText></NoRecordsContent>
@@ -307,7 +307,7 @@ else
                             <MudStack Spacing="2">
                                 <MudText Typo="Typo.h6">Update</MudText>
                                 <MudStack Row AlignItems="AlignItems.Center">
-                                    <MudChip T="string" Color="@GetUpdateColor(_server.UpdateStatus)">@_server.UpdateStatus</MudChip>
+                                    <MudChip T="string" Color="@ServerDisplayHelpers.GetUpdateColor(_server.UpdateStatus)">@_server.UpdateStatus</MudChip>
                                     <MudChip T="string" Color="@(_server.RuntimeState == ServerRuntimeState.Updating ? Color.Info : Color.Default)">@_server.RuntimeState</MudChip>
                                 </MudStack>
                                 <MudText Typo="Typo.body2">Installed build: @(_server.InstalledBuildId ?? "unknown")</MudText>
@@ -347,9 +347,9 @@ else
                                         <MudTh>Message</MudTh>
                                     </HeaderContent>
                                     <RowTemplate>
-                                        <MudTd>@GetStageName(context.StageKind)</MudTd>
-                                        <MudTd><MudChip T="string" Size="Size.Small" Color="@GetTaskColor(context.State)">@context.State</MudChip></MudTd>
-                                        <MudTd>@FormatDuration(context.StartedAt, context.FinishedAt)</MudTd>
+                                        <MudTd>@OperationDisplayHelpers.GetStageName(context.StageKind)</MudTd>
+                                        <MudTd><MudChip T="string" Size="Size.Small" Color="@OperationDisplayHelpers.GetTaskColor(context.State)">@context.State</MudChip></MudTd>
+                                        <MudTd>@OperationDisplayHelpers.FormatDuration(context.StartedAt, context.FinishedAt)</MudTd>
                                         <MudTd>@(string.IsNullOrWhiteSpace(context.FailureMessage) ? context.Message : context.FailureMessage)</MudTd>
                                     </RowTemplate>
                                     <NoRecordsContent><MudText Typo="Typo.body2">No operation timeline recorded.</MudText></NoRecordsContent>
@@ -363,10 +363,10 @@ else
                                         <MudTh>Result</MudTh>
                                     </HeaderContent>
                                     <RowTemplate>
-                                        <MudTd><MudChip T="string" Size="Size.Small" Color="@GetTaskColor(context.State)">@context.State</MudChip></MudTd>
+                                        <MudTd><MudChip T="string" Size="Size.Small" Color="@OperationDisplayHelpers.GetTaskColor(context.State)">@context.State</MudChip></MudTd>
                                         <MudTd>@context.ActionKind</MudTd>
                                         <MudTd>@context.StartedAt.ToLocalTime().ToString("g")</MudTd>
-                                        <MudTd>@FormatDuration(context.StartedAt, context.FinishedAt)</MudTd>
+                                        <MudTd>@OperationDisplayHelpers.FormatDuration(context.StartedAt, context.FinishedAt)</MudTd>
                                         <MudTd>@context.ResultMessage</MudTd>
                                     </RowTemplate>
                                     <NoRecordsContent><MudText Typo="Typo.body2">No update history.</MudText></NoRecordsContent>
@@ -870,19 +870,19 @@ else
                                                         }
                                                         @if (!string.IsNullOrWhiteSpace(context.Summary))
                                                         {
-                                                            <MudText Typo="Typo.caption">@TrimSummary(context.Summary)</MudText>
+                                                            <MudText Typo="Typo.caption">@DisplayFormatters.TrimOneLine(context.Summary, 140)</MudText>
                                                         }
                                                         @if (context.Tags.Count > 0)
                                                         {
                                                             <MudText Typo="Typo.caption">@string.Join(", ", context.Tags)</MudText>
                                                         }
-                                                        <MudText Typo="Typo.caption">@context.SubscriberCount subscriber(s), @FormatRating(context.AverageRating)</MudText>
+                                                        <MudText Typo="Typo.caption">@context.SubscriberCount subscriber(s), @DisplayFormatters.FormatRating(context.AverageRating)</MudText>
                                                     </MudStack>
                                                 </MudTd>
                                                 <MudTd>
                                                     <MudStack Spacing="0">
                                                         <MudText Typo="Typo.body2">@(context.Version ?? "-")</MudText>
-                                                        <MudText Typo="Typo.caption">@FormatBytes(context.FileSizeBytes ?? 0)</MudText>
+                                                        <MudText Typo="Typo.caption">@DisplayFormatters.FormatWholeMegabytes(context.FileSizeBytes ?? 0)</MudText>
                                                     </MudStack>
                                                 </MudTd>
                                                 <MudTd>
@@ -916,7 +916,7 @@ else
                                                 <MudTd>@context.SortOrder</MudTd>
                                                 <MudTd>@context.WorkshopId</MudTd>
                                                 <MudTd>
-                                                    <MudChip T="string" Size="Size.Small" Color="@GetCollectionPreviewColor(context)">@GetCollectionPreviewStatus(context)</MudChip>
+                                                    <MudChip T="string" Size="Size.Small" Color="@WorkshopDisplayHelpers.GetCollectionPreviewColor(context)">@WorkshopDisplayHelpers.GetCollectionPreviewStatus(context)</MudChip>
                                                 </MudTd>
                                             </RowTemplate>
                                         </MudTable>
@@ -995,8 +995,8 @@ else
                                         </MudTd>
                                         <MudTd>
                                             <MudStack Spacing="1">
-                                                <MudTooltip Text="@GetModStatusTooltip(context)">
-                                                    <MudChip T="string" Size="Size.Small" Color="@GetModStatusColor(context.UpdateState)">@GetModStatusText(context.UpdateState)</MudChip>
+                                                <MudTooltip Text="@WorkshopDisplayHelpers.GetModStatusTooltip(context)">
+                                                    <MudChip T="string" Size="Size.Small" Color="@WorkshopDisplayHelpers.GetModStatusColor(context.UpdateState)">@WorkshopDisplayHelpers.GetModStatusText(context.UpdateState)</MudChip>
                                                 </MudTooltip>
                                                 @if (context.LastUpdatedAt is not null)
                                                 {
@@ -1046,9 +1046,9 @@ else
                                 </HeaderContent>
                                 <RowTemplate>
                                     <MudTd>@context.ActionKind</MudTd>
-                                    <MudTd><MudChip T="string" Size="Size.Small" Color="@GetTaskColor(context.State)">@context.State</MudChip></MudTd>
+                                    <MudTd><MudChip T="string" Size="Size.Small" Color="@OperationDisplayHelpers.GetTaskColor(context.State)">@context.State</MudChip></MudTd>
                                     <MudTd>@((context.FinishedAt ?? context.StartedAt).ToLocalTime().ToString("g"))</MudTd>
-                                    <MudTd>@FormatDuration(context.StartedAt, context.FinishedAt)</MudTd>
+                                    <MudTd>@OperationDisplayHelpers.FormatDuration(context.StartedAt, context.FinishedAt)</MudTd>
                                 </RowTemplate>
                                 <NoRecordsContent>
                                     <MudText Typo="Typo.body2">No operations recorded.</MudText>
@@ -1196,9 +1196,7 @@ else
     private bool HasFailedMods => _modPreset?.Entries.Any(x => x.UpdateState == WorkshopModUpdateState.Failed) == true;
     private bool HasRunningWorkshopUpdate => _taskExecutions.Any(x => x.ActionKind == ScheduledActionKind.UpdateMods && x.State is TaskExecutionState.Queued or TaskExecutionState.Running);
     private bool LatestOperationNeedsAttention => _latestOperation is not null
-        && (_latestOperation.State is TaskExecutionState.Failed or TaskExecutionState.Cancelled
-            || IsSteamGuardOperation(_latestOperation)
-            || _latestOperation.ResultMessage.Contains("interrupted because the manager stopped", StringComparison.OrdinalIgnoreCase));
+        && OperationDisplayHelpers.RequiresAttention(_latestOperation);
     private bool IsProcessHealthy => _server?.RuntimeState == ServerRuntimeState.Running && _latestMetric is not null;
     private bool UsesGlobalSteamCmd => _server is not null
         && !string.IsNullOrWhiteSpace(_globalSteamCmdDirectory)
@@ -2031,7 +2029,7 @@ else
         {
             var settings = await AppSettings.GetLogRetentionSettingsAsync(CancellationToken.None);
             var result = await LogService.CleanupAsync(Id, settings, CancellationToken.None);
-            Snackbar.Add($"Deleted {result.DeletedFiles} log file(s), {FormatBytes(result.DeletedBytes)}.", result.DeletedFiles == 0 ? Severity.Info : Severity.Success);
+            Snackbar.Add($"Deleted {result.DeletedFiles} log file(s), {DisplayFormatters.FormatWholeMegabytes(result.DeletedBytes)}.", result.DeletedFiles == 0 ? Severity.Info : Severity.Success);
             await LoadLogFilesAsync();
         }
         catch (Exception ex)
@@ -2177,152 +2175,18 @@ else
         }
     }
 
-    private static Color GetStatusColor(ServerRuntimeState state) => state switch
-    {
-        ServerRuntimeState.Running => Color.Success,
-        ServerRuntimeState.Updating => Color.Info,
-        ServerRuntimeState.Crashed => Color.Error,
-        ServerRuntimeState.Starting or ServerRuntimeState.Stopping => Color.Warning,
-        _ => Color.Default
-    };
-
-    private static string GetStatusClass(ServerRuntimeState state) => state switch
-    {
-        ServerRuntimeState.Running => "bsm-status-running",
-        ServerRuntimeState.Updating => "bsm-status-updating",
-        ServerRuntimeState.Crashed => "bsm-status-crashed",
-        ServerRuntimeState.Starting or ServerRuntimeState.Stopping => "bsm-status-transition",
-        _ => "bsm-status-stopped"
-    };
-
-    private static Color GetUpdateColor(ServerUpdateStatus state) => state switch
-    {
-        ServerUpdateStatus.Current => Color.Success,
-        ServerUpdateStatus.Pending => Color.Warning,
-        ServerUpdateStatus.Updating => Color.Info,
-        ServerUpdateStatus.Failed => Color.Error,
-        _ => Color.Default
-    };
-
-    private static Color GetTaskColor(TaskExecutionState state) => state switch
-    {
-        TaskExecutionState.Succeeded => Color.Success,
-        TaskExecutionState.Running or TaskExecutionState.Queued => Color.Info,
-        TaskExecutionState.Failed => Color.Error,
-        TaskExecutionState.Cancelled => Color.Warning,
-        TaskExecutionState.Skipped => Color.Default,
-        _ => Color.Default
-    };
-
-    private static Color GetHealthColor(bool healthy) => healthy ? Color.Success : Color.Warning;
-
-    private static bool IsSteamGuardOperation(TaskExecution operation) =>
-        IsSteamGuardMessage(operation.ResultMessage)
-        || operation.Stages.Any(stage => IsSteamGuardMessage(stage.Message) || IsSteamGuardMessage(stage.FailureMessage));
-
-    private static bool IsSteamGuardMessage(string? message) =>
-        !string.IsNullOrWhiteSpace(message)
-        && SteamCmdOutputClassifier.Classify(message)?.Kind == SteamCmdFailureKind.SteamGuardRequired;
-
-    private string GetLatestOperationAttentionText()
-    {
-        if (_latestOperation is null)
-        {
-            return "";
-        }
-
-        if (IsSteamGuardOperation(_latestOperation))
-        {
-            return "The latest update needs Steam Guard attention.";
-        }
-
-        if (_latestOperation.ResultMessage.Contains("interrupted because the manager stopped", StringComparison.OrdinalIgnoreCase))
-        {
-            return "The latest operation was interrupted when the manager stopped.";
-        }
-
-        return $"The latest operation needs attention: {_latestOperation.ResultMessage}";
-    }
-
-    private static string GetStageName(OperationStageKind stage) => stage switch
-    {
-        OperationStageKind.SteamLogin => "Steam login",
-        OperationStageKind.ServerFileUpdate => "Server file update",
-        OperationStageKind.WorkshopBatchUpdate => "Workshop batch update",
-        OperationStageKind.KeySync => "Key sync",
-        OperationStageKind.ConfigValidation => "Config validation",
-        OperationStageKind.Restart => "Restart",
-        _ => stage.ToString()
-    };
-
-    private static string FormatDuration(DateTimeOffset? startedAt, DateTimeOffset? finishedAt)
-    {
-        if (startedAt is null)
-        {
-            return "-";
-        }
-
-        var duration = (finishedAt ?? DateTimeOffset.UtcNow) - startedAt.Value;
-        return duration.TotalHours >= 1
-            ? duration.ToString(@"h\:mm\:ss")
-            : duration.ToString(@"m\:ss");
-    }
-
-    private static Color GetModStatusColor(WorkshopModUpdateState state) => state switch
-    {
-        WorkshopModUpdateState.Current => Color.Success,
-        WorkshopModUpdateState.UpdateAvailable => Color.Info,
-        WorkshopModUpdateState.Failed => Color.Error,
-        WorkshopModUpdateState.Missing => Color.Warning,
-        _ => Color.Default
-    };
-
-    private static string GetModStatusText(WorkshopModUpdateState state) => state switch
-    {
-        WorkshopModUpdateState.Current => "Downloaded",
-        WorkshopModUpdateState.UpdateAvailable => "Update available",
-        WorkshopModUpdateState.Failed => "Update failed",
-        WorkshopModUpdateState.Missing => "Folder missing",
-        _ => "Needs download"
-    };
-
-    private static string GetModStatusTooltip(ServerModEntryModel entry) =>
-        string.IsNullOrWhiteSpace(entry.LastUpdateMessage)
-            ? GetModStatusText(entry.UpdateState)
-            : entry.LastUpdateMessage;
+    private string GetLatestOperationAttentionText() =>
+        OperationDisplayHelpers.GetAttentionText(_latestOperation);
 
     private int ModCount(WorkshopModUpdateState? state = null) =>
         state is null
             ? _modPreset?.Entries.Count ?? 0
             : _modPreset?.Entries.Count(x => x.UpdateState == state.Value) ?? 0;
 
-    private static Color GetCollectionPreviewColor(WorkshopCollectionPreviewItemModel item) =>
-        item.IsAlreadyAssigned || item.IsDuplicateInCollection ? Color.Warning : Color.Success;
-
-    private static string GetCollectionPreviewStatus(WorkshopCollectionPreviewItemModel item)
-    {
-        if (item.IsAlreadyAssigned)
-        {
-            return "Already assigned";
-        }
-
-        return item.IsDuplicateInCollection ? "Duplicate" : "New";
-    }
-
     private static string GetReforgerScenarioLabel(ReforgerScenarioPresetModel scenario)
     {
         var playerCount = scenario.PlayerCount is null ? "" : $" ({scenario.PlayerCount} players)";
         return $"{scenario.AddonName} - {scenario.Name}{playerCount}";
-    }
-
-    private static string FormatBytes(long bytes) => bytes <= 0 ? "-" : $"{bytes / 1024d / 1024d:0} MB";
-
-    private static string FormatRating(double? rating) => rating is null ? "No rating" : $"{rating.Value:P0} rating";
-
-    private static string TrimSummary(string value)
-    {
-        var clean = value.ReplaceLineEndings(" ").Trim();
-        return clean.Length <= 140 ? clean : $"{clean[..140]}...";
     }
 
     private static string GetModKeySyncModeHelp(ModKeySyncMode mode) => mode switch
@@ -2332,28 +2196,6 @@ else
         ModKeySyncMode.DirectFolderReference => "Sync uses the custom keys directory as the authoritative keys folder. Existing files are left untouched.",
         _ => "Sync copies enabled mod .bikey files into the selected keys folder."
     };
-
-    private sealed class SettingsEditModel
-    {
-        public string Name { get; set; } = "";
-        public string ProfileName { get; set; } = "";
-        public string InstallationDirectory { get; set; } = "";
-        public string SteamCmdDirectory { get; set; } = "";
-        public string ProfileDirectory { get; set; } = "";
-        public string ConfigurationDirectory { get; set; } = "";
-        public int Port { get; set; }
-        public int QueryPort { get; set; }
-        public int RconPort { get; set; }
-        public int MaxPlayers { get; set; }
-        public string? CpuAffinity { get; set; }
-        public string? ProcessPriority { get; set; }
-        public bool AutoRestart { get; set; }
-        public bool AutoUpdate { get; set; }
-        public ModKeySyncMode ModKeySyncMode { get; set; } = ModKeySyncMode.Copy;
-        public string? CustomKeysDirectory { get; set; }
-        public string StartupParameters { get; set; } = "";
-        public bool CreateMissingDirectories { get; set; } = true;
-    }
 
     private sealed class Arma3ConfigurationEditModel
     {
@@ -2664,233 +2506,4 @@ else
         };
     }
 
-    private sealed class MissionParameterEditModel
-    {
-        public string Name { get; set; } = "";
-        public string ValueKind { get; set; } = "Number";
-        public string Value { get; set; } = "";
-
-        public static List<MissionParameterEditModel> ParseMany(string value)
-        {
-            var rows = new List<MissionParameterEditModel>();
-            foreach (var line in value.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
-            {
-                var trimmed = line.Trim();
-                if (string.IsNullOrWhiteSpace(trimmed))
-                {
-                    continue;
-                }
-
-                var match = System.Text.RegularExpressions.Regex.Match(
-                    trimmed,
-                    @"^(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?<value>.*?)\s*;?$",
-                    System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-                if (!match.Success)
-                {
-                    rows.Add(new MissionParameterEditModel { ValueKind = "Raw", Value = trimmed });
-                    continue;
-                }
-
-                var rawValue = match.Groups["value"].Value.Trim();
-                rows.Add(new MissionParameterEditModel
-                {
-                    Name = match.Groups["name"].Value,
-                    ValueKind = InferKind(rawValue),
-                    Value = Unquote(rawValue)
-                });
-            }
-
-            return rows;
-        }
-
-        public string ToCfgAssignment()
-        {
-            if (string.Equals(ValueKind, "Raw", StringComparison.OrdinalIgnoreCase))
-            {
-                var raw = Value.Trim();
-                if (string.IsNullOrWhiteSpace(raw))
-                {
-                    return "";
-                }
-
-                return raw.EndsWith(';') ? raw : raw + ";";
-            }
-
-            var name = SanitizeCfgIdentifier(Name);
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                return "";
-            }
-
-            var value = ValueKind switch
-            {
-                "String" => "\"" + Value.Replace("\"", "\\\"", StringComparison.Ordinal) + "\"",
-                "Boolean" => IsTruthy(Value) ? "1" : "0",
-                _ => string.IsNullOrWhiteSpace(Value) ? "0" : Value.Trim()
-            };
-            return $"{name} = {value};";
-        }
-
-        private static string InferKind(string value)
-        {
-            var trimmed = value.Trim();
-            if (trimmed.StartsWith('"') && trimmed.EndsWith('"'))
-            {
-                return "String";
-            }
-
-            if (trimmed is "true" or "false" or "True" or "False")
-            {
-                return "Boolean";
-            }
-
-            return "Number";
-        }
-
-        private static string Unquote(string value)
-        {
-            var trimmed = value.Trim();
-            return trimmed.Length >= 2 && trimmed.StartsWith('"') && trimmed.EndsWith('"')
-                ? trimmed[1..^1].Replace("\\\"", "\"", StringComparison.Ordinal)
-                : trimmed;
-        }
-
-        private static bool IsTruthy(string value) =>
-            value.Trim().Equals("1", StringComparison.OrdinalIgnoreCase)
-            || value.Trim().Equals("true", StringComparison.OrdinalIgnoreCase)
-            || value.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase);
-
-        private static string SanitizeCfgIdentifier(string value) =>
-            System.Text.RegularExpressions.Regex.Replace(value.Trim(), @"[^A-Za-z0-9_]", "", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-    }
-
-    private sealed record SelectOption<T>(T Value, string Label);
-
-    private sealed class DayZConfigurationEditModel
-    {
-        public string ServerName { get; set; } = "";
-        public string? Password { get; set; }
-        public string? AdminPassword { get; set; }
-        public int MaxPlayers { get; set; } = 32;
-        public int QueryPort { get; set; }
-        public int VerifySignatures { get; set; } = 2;
-        public bool ForceSameBuild { get; set; } = true;
-        public bool VonEnabled { get; set; } = true;
-        public int VonCodecQuality { get; set; } = 20;
-        public bool ThirdPersonEnabled { get; set; } = true;
-        public bool CrosshairEnabled { get; set; } = true;
-        public string ServerTime { get; set; } = "SystemTime";
-        public double ServerTimeAcceleration { get; set; } = 1;
-        public double ServerNightTimeAcceleration { get; set; } = 1;
-        public bool ServerTimePersistent { get; set; }
-        public int LoginQueueConcurrentPlayers { get; set; } = 5;
-        public int LoginQueueMaxPlayers { get; set; } = 500;
-        public int InstanceId { get; set; } = 1;
-        public bool StorageAutoFix { get; set; } = true;
-        public string MissionTemplate { get; set; } = "dayzOffline.chernarusplus";
-
-        public static DayZConfigurationEditModel From(DayZConfigurationModel model) => new()
-        {
-            ServerName = model.ServerName,
-            Password = model.Password,
-            AdminPassword = model.AdminPassword,
-            MaxPlayers = model.MaxPlayers,
-            QueryPort = model.QueryPort,
-            VerifySignatures = model.VerifySignatures,
-            ForceSameBuild = model.ForceSameBuild,
-            VonEnabled = model.VonEnabled,
-            VonCodecQuality = model.VonCodecQuality,
-            ThirdPersonEnabled = model.ThirdPersonEnabled,
-            CrosshairEnabled = model.CrosshairEnabled,
-            ServerTime = model.ServerTime,
-            ServerTimeAcceleration = model.ServerTimeAcceleration,
-            ServerNightTimeAcceleration = model.ServerNightTimeAcceleration,
-            ServerTimePersistent = model.ServerTimePersistent,
-            LoginQueueConcurrentPlayers = model.LoginQueueConcurrentPlayers,
-            LoginQueueMaxPlayers = model.LoginQueueMaxPlayers,
-            InstanceId = model.InstanceId,
-            StorageAutoFix = model.StorageAutoFix,
-            MissionTemplate = model.MissionTemplate
-        };
-
-        public DayZConfigurationModel ToModel() => new(
-            ServerName,
-            Password,
-            AdminPassword,
-            MaxPlayers,
-            QueryPort,
-            VerifySignatures,
-            ForceSameBuild,
-            VonEnabled,
-            VonCodecQuality,
-            ThirdPersonEnabled,
-            CrosshairEnabled,
-            ServerTime,
-            ServerTimeAcceleration,
-            ServerNightTimeAcceleration,
-            ServerTimePersistent,
-            LoginQueueConcurrentPlayers,
-            LoginQueueMaxPlayers,
-            InstanceId,
-            StorageAutoFix,
-            MissionTemplate);
-    }
-
-    private sealed class ReforgerConfigurationEditModel
-    {
-        public string ServerName { get; set; } = "";
-        public string? Password { get; set; }
-        public string? AdminPassword { get; set; }
-        public int MaxPlayers { get; set; } = 32;
-        public string BindAddress { get; set; } = "0.0.0.0";
-        public int BindPort { get; set; }
-        public string PublicAddress { get; set; } = "";
-        public int PublicPort { get; set; }
-        public string QueryAddress { get; set; } = "0.0.0.0";
-        public int QueryPort { get; set; }
-        public string RconAddress { get; set; } = "0.0.0.0";
-        public int RconPort { get; set; }
-        public int RconMaxClients { get; set; } = 1;
-        public string ScenarioId { get; set; } = "";
-        public bool Visible { get; set; } = true;
-        public string SupportedPlatformsCsv { get; set; } = "PLATFORM_PC";
-
-        public static ReforgerConfigurationEditModel From(ReforgerConfigurationModel model) => new()
-        {
-            ServerName = model.ServerName,
-            Password = model.Password,
-            AdminPassword = model.AdminPassword,
-            MaxPlayers = model.MaxPlayers,
-            BindAddress = model.BindAddress,
-            BindPort = model.BindPort,
-            PublicAddress = model.PublicAddress,
-            PublicPort = model.PublicPort,
-            QueryAddress = model.QueryAddress,
-            QueryPort = model.QueryPort,
-            RconAddress = model.RconAddress,
-            RconPort = model.RconPort,
-            RconMaxClients = model.RconMaxClients,
-            ScenarioId = model.ScenarioId,
-            Visible = model.Visible,
-            SupportedPlatformsCsv = model.SupportedPlatformsCsv
-        };
-
-        public ReforgerConfigurationModel ToModel() => new(
-            ServerName,
-            Password,
-            AdminPassword,
-            MaxPlayers,
-            BindAddress,
-            BindPort,
-            PublicAddress,
-            PublicPort,
-            QueryAddress,
-            QueryPort,
-            RconAddress,
-            RconPort,
-            RconMaxClients,
-            ScenarioId,
-            Visible,
-            SupportedPlatformsCsv);
-    }
 }

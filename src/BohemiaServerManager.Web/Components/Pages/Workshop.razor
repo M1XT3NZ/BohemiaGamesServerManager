@@ -239,14 +239,14 @@
 
                                                                 @if (!string.IsNullOrWhiteSpace(result.Summary))
                                                                 {
-                                                                    <MudText Typo="Typo.caption" Class="bsm-workshop-result-summary">@TrimSummary(result.Summary)</MudText>
+                                                                    <MudText Typo="Typo.caption" Class="bsm-workshop-result-summary">@DisplayFormatters.TrimOneLine(result.Summary, 140)</MudText>
                                                                 }
 
                                                                 <MudStack Row Spacing="1" Class="bsm-workshop-result-meta">
                                                                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">v@(result.Version ?? "-")</MudChip>
-                                                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@FormatBytes(result.FileSizeBytes ?? 0)</MudChip>
+                                                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@DisplayFormatters.FormatMegabytes(result.FileSizeBytes ?? 0)</MudChip>
                                                                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@result.SubscriberCount subscriber(s)</MudChip>
-                                                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@FormatRating(result.AverageRating)</MudChip>
+                                                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@DisplayFormatters.FormatRating(result.AverageRating)</MudChip>
                                                                 </MudStack>
 
                                                                 @if (result.Tags.Count > 0)
@@ -824,16 +824,6 @@
         game.Kind is GameKind.DayZ or GameKind.DayZExperimental && game.SteamWorkshopAppId is not null
             ? $"{game.Name} ({game.Branch}, Workshop app {game.SteamWorkshopAppId})"
             : game.Name;
-
-    private static string FormatBytes(long bytes) => bytes <= 0 ? "-" : $"{bytes / 1024d / 1024d:0.##} MB";
-
-    private static string FormatRating(double? rating) => rating is null ? "No rating" : $"{rating.Value:P0} rating";
-
-    private static string TrimSummary(string value)
-    {
-        var clean = value.ReplaceLineEndings(" ").Trim();
-        return clean.Length <= 140 ? clean : $"{clean[..140]}...";
-    }
 
     private static string MakeSafeFileName(string value)
     {

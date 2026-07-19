@@ -47,7 +47,7 @@
             </TemplateColumn>
             <TemplateColumn Title="State">
                 <CellTemplate>
-                    <span class="bsm-grid-status @GetStatusClass(context.Item.RuntimeState)">
+                    <span class="bsm-grid-status @ServerDisplayHelpers.GetStatusClass(context.Item.RuntimeState)">
                         <span class="bsm-status-dot @GetStatusDotClass(context.Item.RuntimeState)"></span>@context.Item.RuntimeState
                     </span>
                 </CellTemplate>
@@ -116,15 +116,6 @@
             Snackbar.Add(ex.Message, Severity.Error);
         }
     }
-
-    private static string GetStatusClass(ServerRuntimeState state) => state switch
-    {
-        ServerRuntimeState.Running => "bsm-status-running",
-        ServerRuntimeState.Updating => "bsm-status-updating",
-        ServerRuntimeState.Crashed => "bsm-status-crashed",
-        ServerRuntimeState.Starting or ServerRuntimeState.Stopping => "bsm-status-transition",
-        _ => "bsm-status-stopped"
-    };
 
     private static string GetStatusDotClass(ServerRuntimeState state) => state switch
     {

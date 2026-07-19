@@ -68,7 +68,7 @@
                                 </MudStack>
                             </MudItem>
                             <MudItem xs="6" md="2">
-                                <MudChip T="string" Size="Size.Small" Color="@GetTaskColor(operation.State)">@operation.State</MudChip>
+                                <MudChip T="string" Size="Size.Small" Color="@OperationDisplayHelpers.GetTaskColor(operation.State)">@operation.State</MudChip>
                                 @if (GetRetryCount(operation) > 0)
                                 {
                                     <MudChip T="string" Size="Size.Small" Color="Color.Warning">Retries: @GetRetryCount(operation)</MudChip>
@@ -76,7 +76,7 @@
                             </MudItem>
                             <MudItem xs="6" md="2">
                                 <MudText Typo="Typo.caption">Current stage</MudText>
-                                <MudText Typo="Typo.body2">@(currentStage is null ? "-" : GetStageName(currentStage.StageKind))</MudText>
+                                <MudText Typo="Typo.body2">@(currentStage is null ? "-" : OperationDisplayHelpers.GetStageName(currentStage.StageKind))</MudText>
                             </MudItem>
                             <MudItem xs="6" md="2">
                                 <MudText Typo="Typo.caption">Progress</MudText>
@@ -86,7 +86,7 @@
                             </MudItem>
                             <MudItem xs="6" md="2">
                                 <MudText Typo="Typo.caption">Duration</MudText>
-                                <MudText Typo="Typo.body2">@FormatDuration(operation.StartedAt, operation.FinishedAt)</MudText>
+                                <MudText Typo="Typo.body2">@OperationDisplayHelpers.FormatDuration(operation.StartedAt, operation.FinishedAt)</MudText>
                             </MudItem>
                             <MudItem xs="6" md="1">
                                 <MudStack Row AlignItems="AlignItems.Center" Justify="Justify.FlexEnd">
@@ -108,13 +108,13 @@
                     </TitleContent>
                     <ChildContent>
                         <MudStack Spacing="2">
-                            @if (WasInterrupted(operation))
+                            @if (OperationDisplayHelpers.WasInterrupted(operation))
                             {
                                 <MudAlert Severity="Severity.Warning" Dense="true">
                                     This operation was interrupted when the manager stopped. Review the last stage, then retry if the server files need to be updated again.
                                 </MudAlert>
                             }
-                            @if (RequiresSteamGuard(operation))
+                            @if (OperationDisplayHelpers.RequiresSteamGuard(operation))
                             {
                                 <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true">
                                     <MudStack Spacing="2">
@@ -140,10 +140,10 @@
                                     <MudTh>Message</MudTh>
                                 </HeaderContent>
                                 <RowTemplate>
-                                    <MudTd>@GetStageName(context.StageKind)</MudTd>
-                                    <MudTd><MudChip T="string" Size="Size.Small" Color="@GetTaskColor(context.State)">@context.State</MudChip></MudTd>
+                                    <MudTd>@OperationDisplayHelpers.GetStageName(context.StageKind)</MudTd>
+                                    <MudTd><MudChip T="string" Size="Size.Small" Color="@OperationDisplayHelpers.GetTaskColor(context.State)">@context.State</MudChip></MudTd>
                                     <MudTd>@(context.StartedAt?.ToLocalTime().ToString("g") ?? "-")</MudTd>
-                                    <MudTd>@FormatDuration(context.StartedAt, context.FinishedAt)</MudTd>
+                                    <MudTd>@OperationDisplayHelpers.FormatDuration(context.StartedAt, context.FinishedAt)</MudTd>
                                     <MudTd>@(string.IsNullOrWhiteSpace(context.FailureMessage) ? context.Message : context.FailureMessage)</MudTd>
                                 </RowTemplate>
                             </MudTable>
@@ -188,7 +188,7 @@
             || (operation.GameServer?.Name ?? "Server deleted").Contains(_serverFilter, StringComparison.OrdinalIgnoreCase))
         .Where(operation => _stateFilter is null || operation.State == _stateFilter)
         .Where(operation => _actionFilter is null || operation.ActionKind == _actionFilter)
-        .Where(operation => !_attentionOnly || RequiresAttention(operation))
+        .Where(operation => !_attentionOnly || OperationDisplayHelpers.RequiresAttention(operation))
         .ToList();
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
@@ -346,22 +346,6 @@
     private void SetSteamGuardCode(Guid operationId, string? code) =>
         _steamGuardCodes[operationId] = code;
 
-    private static bool WasInterrupted(TaskExecution operation) =>
-        operation.ResultMessage.Contains("interrupted because the manager stopped", StringComparison.OrdinalIgnoreCase);
-
-    private static bool RequiresAttention(TaskExecution operation) =>
-        operation.State is TaskExecutionState.Failed or TaskExecutionState.Cancelled
-        || WasInterrupted(operation)
-        || RequiresSteamGuard(operation);
-
-    private static bool RequiresSteamGuard(TaskExecution operation) =>
-        IsSteamGuardMessage(operation.ResultMessage)
-        || operation.Stages.Any(stage => IsSteamGuardMessage(stage.Message) || IsSteamGuardMessage(stage.FailureMessage));
-
-    private static bool IsSteamGuardMessage(string? message) =>
-        !string.IsNullOrWhiteSpace(message)
-        && SteamCmdOutputClassifier.Classify(message)?.Kind == SteamCmdFailureKind.SteamGuardRequired;
-
     private static int GetRetryCount(TaskExecution operation) =>
         operation.Logs.Count(x => x.Line.Contains("Retrying attempt", StringComparison.OrdinalIgnoreCase));
 
@@ -409,37 +393,4 @@
             .Select(x => x.FailureMessage)
             .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
 
-    private static Color GetTaskColor(TaskExecutionState state) => state switch
-    {
-        TaskExecutionState.Succeeded => Color.Success,
-        TaskExecutionState.Running or TaskExecutionState.Queued => Color.Info,
-        TaskExecutionState.Failed => Color.Error,
-        TaskExecutionState.Cancelled => Color.Warning,
-        TaskExecutionState.Skipped => Color.Default,
-        _ => Color.Default
-    };
-
-    private static string GetStageName(OperationStageKind stage) => stage switch
-    {
-        OperationStageKind.SteamLogin => "Steam login",
-        OperationStageKind.ServerFileUpdate => "Server file update",
-        OperationStageKind.WorkshopBatchUpdate => "Workshop batch update",
-        OperationStageKind.KeySync => "Key sync",
-        OperationStageKind.ConfigValidation => "Config validation",
-        OperationStageKind.Restart => "Restart",
-        _ => stage.ToString()
-    };
-
-    private static string FormatDuration(DateTimeOffset? startedAt, DateTimeOffset? finishedAt)
-    {
-        if (startedAt is null)
-        {
-            return "-";
-        }
-
-        var duration = (finishedAt ?? DateTimeOffset.UtcNow) - startedAt.Value;
-        return duration.TotalHours >= 1
-            ? duration.ToString(@"h\:mm\:ss")
-            : duration.ToString(@"m\:ss");
-    }
 }
