@@ -47,33 +47,3 @@
         </PagerContent>
     </MudDataGrid>
 </MudStack>
-
-@code {
-    private List<AuditLogEntry> _entries = [];
-    private string? _search;
-
-    private IEnumerable<AuditLogEntry> FilteredEntries => string.IsNullOrWhiteSpace(_search)
-        ? _entries
-        : _entries.Where(x =>
-            x.UserName.Contains(_search, StringComparison.OrdinalIgnoreCase)
-            || x.Action.Contains(_search, StringComparison.OrdinalIgnoreCase)
-            || x.Target.Contains(_search, StringComparison.OrdinalIgnoreCase)
-            || x.Result.Contains(_search, StringComparison.OrdinalIgnoreCase)
-            || x.IpAddress.Contains(_search, StringComparison.OrdinalIgnoreCase));
-
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadAsync();
-    }
-
-    private async Task LoadAsync()
-    {
-        var entries = await DbContext.AuditLogEntries.ToListAsync();
-        _entries = entries
-            .OrderByDescending(x => x.Timestamp)
-            .Take(500)
-            .ToList();
-    }
-
-    private static bool IsFailure(string result) => result.Contains("fail", StringComparison.OrdinalIgnoreCase);
-}

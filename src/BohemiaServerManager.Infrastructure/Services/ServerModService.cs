@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 
 namespace BohemiaServerManager.Infrastructure.Services;
 
-public sealed class ServerModService(
+public sealed partial class ServerModService(
     ApplicationDbContext dbContext,
     ISteamCmdService steamCmdService,
     ISteamCredentialStore steamCredentialStore,
@@ -522,122 +522,6 @@ public sealed class ServerModService(
         return synchronized;
     }
 
-    private static int CopyKeys(string keysDirectory, IReadOnlyList<ModKeySource> keySources)
-    {
-        var copied = 0;
-        foreach (var key in keySources)
-        {
-            var target = Path.Combine(keysDirectory, Path.GetFileName(key.Path));
-            ReplaceExistingFileSystemEntry(target);
-            File.Copy(key.Path, target, overwrite: true);
-            copied++;
-        }
-
-        return copied;
-    }
-
-    private static int SyncKeySymbolicLinks(string keysDirectory, IReadOnlyList<ModKeySource> keySources)
-    {
-        var linked = 0;
-        foreach (var key in keySources)
-        {
-            var target = Path.Combine(keysDirectory, Path.GetFileName(key.Path));
-            ReplaceExistingFileSystemEntry(target);
-            File.CreateSymbolicLink(target, key.Path);
-            linked++;
-        }
-
-        return linked;
-    }
-
-    private static int SyncKeyDirectoryJunctions(string keysDirectory, IReadOnlyList<ModKeySource> keySources)
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            throw new InvalidOperationException("Windows directory junction key sync is only supported on Windows.");
-        }
-
-        var linkedKeyCount = 0;
-        var sourceDirectories = keySources
-            .GroupBy(x => x.Directory, StringComparer.OrdinalIgnoreCase)
-            .Select((group, index) => new
-            {
-                SourceDirectory = group.Key,
-                KeyCount = group.Count(),
-                LinkDirectory = Path.Combine(keysDirectory, $"mod-keys-{index + 1:000}-{SanitizeFileName(Path.GetFileName(Path.GetDirectoryName(group.Key)) ?? "mod")}")
-            });
-
-        foreach (var source in sourceDirectories)
-        {
-            ReplaceExistingFileSystemEntry(source.LinkDirectory);
-            CreateWindowsJunction(source.LinkDirectory, source.SourceDirectory);
-            linkedKeyCount += source.KeyCount;
-        }
-
-        return linkedKeyCount;
-    }
-
-    private static int CountDirectFolderKeys(string keysDirectory) =>
-        Directory.Exists(keysDirectory)
-            ? Directory.EnumerateFiles(keysDirectory, "*.bikey", SearchOption.AllDirectories).Count()
-            : 0;
-
-    private static string GetKeysDirectory(GameServer server) =>
-        string.IsNullOrWhiteSpace(server.CustomKeysDirectory)
-            ? Path.Combine(server.InstallationDirectory, "keys")
-            : Path.GetFullPath(server.CustomKeysDirectory);
-
-    private static string FormatKeySyncMode(ModKeySyncMode mode) => mode switch
-    {
-        ModKeySyncMode.SymbolicLink => "symbolic links",
-        ModKeySyncMode.WindowsDirectoryJunction => "Windows directory junctions",
-        ModKeySyncMode.DirectFolderReference => "direct folder reference",
-        _ => "copy"
-    };
-
-    private static void ReplaceExistingFileSystemEntry(string path)
-    {
-        if (File.Exists(path))
-        {
-            File.Delete(path);
-            return;
-        }
-
-        if (Directory.Exists(path))
-        {
-            Directory.Delete(path);
-        }
-    }
-
-    private static void CreateWindowsJunction(string linkDirectory, string targetDirectory)
-    {
-        var result = Process.Start(new ProcessStartInfo
-        {
-            FileName = "cmd.exe",
-            ArgumentList = { "/c", $"mklink /J \"{linkDirectory}\" \"{targetDirectory}\"" },
-            CreateNoWindow = true,
-            UseShellExecute = false,
-            RedirectStandardError = true,
-            RedirectStandardOutput = true
-        }) ?? throw new InvalidOperationException("Failed to start mklink.");
-
-        result.WaitForExit();
-        if (result.ExitCode != 0)
-        {
-            var error = result.StandardError.ReadToEnd();
-            var output = result.StandardOutput.ReadToEnd();
-            throw new InvalidOperationException($"Failed to create directory junction: {error}{output}");
-        }
-    }
-
-    private static string SanitizeFileName(string value)
-    {
-        var invalid = Path.GetInvalidFileNameChars();
-        var sanitized = new string(value.Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray()).Trim();
-        return string.IsNullOrWhiteSpace(sanitized) ? "mod" : sanitized;
-    }
-
-    private sealed record ModKeySource(string Path, string Directory);
 
     private async Task<IReadOnlyList<ModPresetEntry>> ResolveEntriesForQueuedUpdateAsync(
         Guid serverId,
@@ -929,65 +813,6 @@ public sealed class ServerModService(
                 StringComparer.Ordinal);
     }
 
-    private static ServerModEntryModel ToModel(ModPresetEntry entry, IReadOnlyDictionary<string, ServerEvent> updateEvents)
-    {
-        var mod = entry.WorkshopMod;
-        var localPath = mod?.LocalPath ?? "";
-        var localPathExists = !string.IsNullOrWhiteSpace(localPath) && Directory.Exists(localPath);
-        var status = GetUpdateState(mod, updateEvents);
-        return new ServerModEntryModel(
-            entry.Id,
-            entry.WorkshopModId,
-            mod?.WorkshopId ?? "",
-            mod?.Title ?? "",
-            localPath,
-            entry.SortOrder,
-            entry.IsEnabled,
-            entry.IsServerSide,
-            entry.IsHeadlessClientSide,
-            mod?.IsClientSide ?? true,
-            localPathExists,
-            status.State,
-            mod?.LastUpdatedAt,
-            mod?.RemoteUpdatedAt,
-            status.Message,
-            status.EventAt);
-    }
-
-    private static (WorkshopModUpdateState State, string? Message, DateTimeOffset? EventAt) GetUpdateState(
-        WorkshopMod? mod,
-        IReadOnlyDictionary<string, ServerEvent> updateEvents)
-    {
-        if (mod is null || string.IsNullOrWhiteSpace(mod.WorkshopId))
-        {
-            return (WorkshopModUpdateState.NotDownloaded, null, null);
-        }
-
-        updateEvents.TryGetValue(mod.WorkshopId, out var lastEvent);
-        var lastEventIsNewer = lastEvent is not null
-            && (mod.LastUpdatedAt is null || lastEvent.CreatedAt >= mod.LastUpdatedAt.Value);
-        if (lastEventIsNewer && lastEvent!.EventType == "ModUpdateFailed")
-        {
-            return (WorkshopModUpdateState.Failed, lastEvent.Message, lastEvent.CreatedAt);
-        }
-
-        if (!string.IsNullOrWhiteSpace(mod.LocalPath) && !Directory.Exists(mod.LocalPath))
-        {
-            return (WorkshopModUpdateState.Missing, "Local mod folder is missing.", lastEvent?.CreatedAt);
-        }
-
-        if (mod.LastUpdatedAt is not null && mod.RemoteUpdatedAt is not null && mod.RemoteUpdatedAt.Value > mod.LastUpdatedAt.Value)
-        {
-            return (WorkshopModUpdateState.UpdateAvailable, "Workshop item has changed since the last successful download.", lastEvent?.CreatedAt);
-        }
-
-        if (mod.LastUpdatedAt is not null || (!string.IsNullOrWhiteSpace(mod.LocalPath) && Directory.Exists(mod.LocalPath)))
-        {
-            return (WorkshopModUpdateState.Current, lastEvent?.Message, lastEvent?.CreatedAt);
-        }
-
-        return (WorkshopModUpdateState.NotDownloaded, lastEvent?.Message, lastEvent?.CreatedAt);
-    }
 
     private async Task<GameServer> LoadServerAsync(Guid serverId, CancellationToken cancellationToken) =>
         await dbContext.GameServers.FirstOrDefaultAsync(x => x.Id == serverId, cancellationToken)
@@ -1007,11 +832,6 @@ public sealed class ServerModService(
             .FirstOrDefaultAsync(x => x.Id == serverId, cancellationToken)
         ?? throw new InvalidOperationException("Server was not found.");
 
-    private static string GetWorkshopDownloadRoot(GameServer server) =>
-        Path.Combine(server.InstallationDirectory, "workshop");
-
-    private static string GetWorkshopItemPath(GameServer server, string workshopId) =>
-        Path.Combine(GetWorkshopDownloadRoot(server), "steamapps", "workshop", "content", server.GameDefinition!.SteamWorkshopAppId!.Value.ToString(), workshopId);
 
     private async Task<IReadOnlyDictionary<string, WorkshopFileMetadata>> ResolveMetadataAsync(
         IReadOnlyList<string> workshopIds,
@@ -1061,147 +881,6 @@ public sealed class ServerModService(
         return changed;
     }
 
-    private static int ApplyMetadata(
-        IReadOnlyList<WorkshopMod> mods,
-        IReadOnlyDictionary<string, WorkshopFileMetadata> metadata)
-    {
-        var changed = 0;
-        foreach (var mod in mods)
-        {
-            if (!metadata.TryGetValue(mod.WorkshopId, out var item))
-            {
-                continue;
-            }
 
-            var before = (mod.Title, mod.InstalledSizeBytes, mod.RemoteUpdatedAt, mod.RemoteVersion);
-            if (ShouldReplaceTitle(mod.Title, mod.WorkshopId, null))
-            {
-                mod.Title = ResolveTitle(mod.WorkshopId, null, metadata);
-            }
 
-            mod.InstalledSizeBytes = item.FileSizeBytes ?? mod.InstalledSizeBytes;
-            mod.RemoteUpdatedAt = item.UpdatedAt ?? mod.RemoteUpdatedAt;
-            mod.RemoteVersion = item.Version ?? mod.RemoteVersion;
-            if (before != (mod.Title, mod.InstalledSizeBytes, mod.RemoteUpdatedAt, mod.RemoteVersion))
-            {
-                changed++;
-            }
-        }
-
-        return changed;
-    }
-
-    private static string ResolveTitle(
-        string workshopId,
-        string? requestedTitle,
-        IReadOnlyDictionary<string, WorkshopFileMetadata>? metadata)
-    {
-        if (!string.IsNullOrWhiteSpace(requestedTitle) && !string.Equals(requestedTitle.Trim(), workshopId, StringComparison.Ordinal))
-        {
-            return requestedTitle.Trim();
-        }
-
-        if (metadata?.TryGetValue(workshopId, out var item) == true && !string.IsNullOrWhiteSpace(item.Title))
-        {
-            return item.Title.Trim();
-        }
-
-        return $"Workshop {workshopId}";
-    }
-
-    private static long? ResolveSize(
-        string workshopId,
-        IReadOnlyDictionary<string, WorkshopFileMetadata>? metadata) =>
-        metadata?.TryGetValue(workshopId, out var item) == true ? item.FileSizeBytes : null;
-
-    private static DateTimeOffset? ResolveRemoteUpdatedAt(
-        string workshopId,
-        IReadOnlyDictionary<string, WorkshopFileMetadata>? metadata) =>
-        metadata?.TryGetValue(workshopId, out var item) == true ? item.UpdatedAt : null;
-
-    private static string? ResolveVersion(
-        string workshopId,
-        IReadOnlyDictionary<string, WorkshopFileMetadata>? metadata) =>
-        metadata?.TryGetValue(workshopId, out var item) == true ? item.Version : null;
-
-    private static bool ShouldReplaceTitle(string currentTitle, string workshopId, string? requestedTitle)
-    {
-        if (!string.IsNullOrWhiteSpace(requestedTitle))
-        {
-            return true;
-        }
-
-        return string.IsNullOrWhiteSpace(currentTitle)
-            || string.Equals(currentTitle, workshopId, StringComparison.Ordinal)
-            || string.Equals(currentTitle, $"Workshop {workshopId}", StringComparison.Ordinal);
-    }
-
-    private static IReadOnlyList<string> ExtractWorkshopIds(string value, bool usesReforgerAddons) =>
-        Regex.Matches(
-                value,
-                usesReforgerAddons ? @"(?<![A-Fa-f0-9])[A-Fa-f0-9]{16}(?![A-Fa-f0-9])" : @"\d{4,}",
-                RegexOptions.CultureInvariant)
-            .Select(x => usesReforgerAddons ? x.Value.ToUpperInvariant() : x.Value)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
-    private static string NormalizeWorkshopId(string workshopId, bool usesReforgerAddons)
-    {
-        workshopId = workshopId.Trim();
-        if (usesReforgerAddons)
-        {
-            if (!Regex.IsMatch(workshopId, @"\A[A-Fa-f0-9]{16}\z", RegexOptions.CultureInvariant))
-            {
-                throw new InvalidOperationException("Reforger add-on ID must be a 16-character hexadecimal value.");
-            }
-
-            return workshopId.ToUpperInvariant();
-        }
-
-        if (string.IsNullOrWhiteSpace(workshopId) || !workshopId.All(char.IsDigit))
-        {
-            throw new InvalidOperationException("Workshop ID must contain digits only.");
-        }
-
-        return workshopId;
-    }
-
-    private static void ThrowIfReforgerAddons(GameServer server)
-    {
-        if (server.GameDefinition?.UsesReforgerAddons == true)
-        {
-            throw new InvalidOperationException("Reforger add-ons are applied through server.json game.mods and are downloaded by Arma Reforger on start; SteamCMD Workshop update actions are not supported.");
-        }
-    }
-
-    private static IReadOnlyList<string> ExtractFailedWorkshopIds(string line) =>
-        Regex.Matches(line, @"(?:item|workshop item)\s+(?<id>\d+).*?(?:failed|failure)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
-            .Select(x => x.Groups["id"].Value)
-            .Where(x => !string.IsNullOrWhiteSpace(x))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
-    private static string? ExtractFirstWorkshopId(string value) =>
-        Regex.Match(value, @"\d+", RegexOptions.CultureInvariant) is { Success: true } match
-            ? match.Value
-            : null;
-
-    private static bool IsSteamGuardRequired(string line) =>
-        line.Contains("steam guard code required", StringComparison.OrdinalIgnoreCase)
-        || line.Contains("two-factor code required", StringComparison.OrdinalIgnoreCase)
-        || line.Contains("2fa code required", StringComparison.OrdinalIgnoreCase);
-
-    private static bool ShouldUseCachedSteamLogin(
-        SteamCredentials credentials,
-        string? steamGuardCode,
-        SteamSessionStatus session,
-        string steamCmdDirectory) =>
-        string.IsNullOrWhiteSpace(steamGuardCode)
-        && !string.Equals(credentials.LoginName, "anonymous", StringComparison.OrdinalIgnoreCase)
-        && session.ValidatedAt is not null
-        && string.Equals(session.LoginName, credentials.LoginName, StringComparison.OrdinalIgnoreCase)
-        && !string.IsNullOrWhiteSpace(session.SteamCmdDirectory)
-        && string.Equals(Path.GetFullPath(session.SteamCmdDirectory), Path.GetFullPath(steamCmdDirectory), StringComparison.OrdinalIgnoreCase);
-
-    private sealed record WorkshopUpdateResult(int UpdatedCount, int FailedCount);
 }
