@@ -334,10 +334,11 @@ else
                                     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadConsole">Refresh</MudButton>
                                 </MudStack>
                                 <MudPaper Class="pa-3 bsm-console" Style="height:360px;overflow:auto">
-                                    <Virtualize @ref="_updateConsoleVirtualize" TItem="SteamCmdOutput" ItemsProvider="LoadRecentConsoleItems" ItemSize="24" Context="line">
+                                    <Virtualize @ref="_updateConsoleVirtualize" TItem="SteamCmdOutput" ItemsProvider="LoadUpdateConsoleItems" ItemSize="24" Context="line">
                                         <div class="@(line.IsError ? "mud-error-text" : "")">[@line.Timestamp.ToLocalTime().ToString("HH:mm:ss")] @line.Line</div>
                                     </Virtualize>
                                 </MudPaper>
+                                <MudText Typo="Typo.caption">Showing newest SteamCMD lines first. @_console.Count buffered line(s).</MudText>
                                 <MudText Typo="Typo.subtitle2">Current Operation Timeline</MudText>
                                 <MudTable Items="@((_latestOperation?.Stages ?? []).OrderBy(x => x.SortOrder))" Dense="true" Hover="true" Elevation="0">
                                     <HeaderContent>
@@ -387,8 +388,22 @@ else
                             <MudSpacer />
                             <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadConfigurationAsync">Reload</MudButton>
                             <MudButton Variant="Variant.Text" Color="Color.Warning" StartIcon="@Icons.Material.Filled.RestorePage" OnClick="@(() => _confirmConfigReset = true)">Reset</MudButton>
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveConfigurationAsync">Save</MudButton>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="@(() => _confirmRawConfigurationSave = true)">Save Raw</MudButton>
                         </MudStack>
+                        <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
+                            The top-right Save Raw button only saves the Raw tab editor. Changes made in the Form tab must be saved with the Save Form button at the bottom of the form.
+                        </MudAlert>
+                        @if (_confirmRawConfigurationSave)
+                        {
+                            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+                                <MudStack Row AlignItems="AlignItems.Center">
+                                    <MudText>Save the raw editor now? This reloads the form from the raw file and discards unsaved form edits.</MudText>
+                                    <MudSpacer />
+                                    <MudButton Color="Color.Warning" Variant="Variant.Filled" OnClick="SaveConfigurationAsync">Save Raw</MudButton>
+                                    <MudButton Variant="Variant.Text" OnClick="@(() => _confirmRawConfigurationSave = false)">Cancel</MudButton>
+                                </MudStack>
+                            </MudAlert>
+                        }
                         @if (_confirmConfigReset)
                         {
                             <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">

@@ -182,6 +182,7 @@ public enum SteamCmdFailureKind
     DiskSpace = 6,
     Permission = 7,
     ProcessStart = 8,
+    BootstrapUpdate = 9,
     Unknown = 99
 }
 

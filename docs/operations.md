@@ -24,6 +24,7 @@ Steam passwords, Steam Guard codes, and tokens are never written to normal logs 
 
 - If a server will not start, verify executable path, working directory, and generated launch preview.
 - If SteamCMD fails, check the live operation output and ensure the service account can write to SteamCMD and installation directories.
+- If SteamCMD exits with code `7` immediately after downloading/updating SteamCMD itself, retry the operation. This is usually a transient bootstrap relaunch from a fresh or deleted SteamCMD folder, not a server-file permission failure.
 - If ports conflict, edit the server ports before starting. During server creation, the manager automatically advances to the next free managed/local TCP/UDP port block when the selected ports are already assigned or bound locally.
 - If the dashboard stops updating, verify SignalR websocket proxy settings.
 - If SQLite cannot open the database, check directory permissions.

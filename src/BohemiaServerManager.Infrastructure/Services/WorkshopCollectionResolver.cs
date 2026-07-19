@@ -6,10 +6,16 @@ using BohemiaServerManager.Core.Abstractions;
 
 namespace BohemiaServerManager.Infrastructure.Services;
 
-public sealed partial class WorkshopCollectionResolver(HttpClient httpClient) : IWorkshopCollectionResolver
+public sealed class WorkshopCollectionResolver(HttpClient httpClient) : IWorkshopCollectionResolver
 {
     private const int MaxSteamApiAttempts = 4;
     private static readonly TimeSpan DefaultRetryDelay = TimeSpan.FromSeconds(1);
+    private static readonly Regex IdPattern = new(
+        @"(?:[?&]id=|^)(\d{4,})",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex WorkshopLinkPattern = new(
+        @"sharedfiles/filedetails/\?id=(\d{4,})",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public async Task<IReadOnlyList<string>> ResolveWorkshopIdsAsync(string collectionIdOrUrl, CancellationToken cancellationToken)
     {
@@ -61,7 +67,7 @@ public sealed partial class WorkshopCollectionResolver(HttpClient httpClient) : 
         response.EnsureSuccessStatusCode();
         var html = await response.Content.ReadAsStringAsync(cancellationToken);
 
-        return WorkshopLinkRegex()
+        return WorkshopLinkPattern
             .Matches(html)
             .Select(x => x.Groups[1].Value)
             .Where(x => !string.Equals(x, collectionId, StringComparison.Ordinal))
@@ -122,15 +128,9 @@ public sealed partial class WorkshopCollectionResolver(HttpClient httpClient) : 
 
     private static string? ExtractFirstId(string value)
     {
-        var match = IdRegex().Match(value);
+        var match = IdPattern.Match(value);
         return match.Success ? match.Groups[1].Value : null;
     }
-
-    [GeneratedRegex(@"(?:[?&]id=|^)(\d{4,})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex IdRegex();
-
-    [GeneratedRegex(@"sharedfiles/filedetails/\?id=(\d{4,})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex WorkshopLinkRegex();
 
     private sealed class CollectionDetailsResponse
     {

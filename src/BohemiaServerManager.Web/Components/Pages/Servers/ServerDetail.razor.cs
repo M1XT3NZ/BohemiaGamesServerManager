@@ -59,6 +59,7 @@ public partial class ServerDetail
     private bool _confirmDelete;
     private string _deleteConfirmation = "";
     private bool _confirmConfigReset;
+    private bool _confirmRawConfigurationSave;
     private List<ServerReadinessItem> _readiness = [];
     private List<ConfigurationRevisionModel> _configurationRevisions = [];
     private SettingsEditModel _settings = new();

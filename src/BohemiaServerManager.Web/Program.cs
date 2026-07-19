@@ -20,11 +20,14 @@ builder.Services.AddWindowsService(options =>
     options.ServiceName = "BohemiaServerManager";
 });
 
+var logsDirectory = Path.Combine(builder.Environment.ContentRootPath, "logs");
+Directory.CreateDirectory(logsDirectory);
+
 Log.Logger = new LoggerConfiguration()
     .ReadFrom.Configuration(builder.Configuration)
     .Enrich.FromLogContext()
     .WriteTo.Console()
-    .WriteTo.File("logs/manager-.log", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14)
+    .WriteTo.File(Path.Combine(logsDirectory, "manager-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14)
     .CreateLogger();
 
 builder.Host.UseSerilog();
@@ -128,7 +131,12 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode();
+    .AddInteractiveServerRenderMode(options =>
+    {
+        // IIS/ARR reverse-proxy deployments can close compressed WebSocket circuits
+        // immediately after upgrade. Disable compression for transport compatibility.
+        options.DisableWebSocketCompression = true;
+    });
 app.MapHub<ServerUpdatesHub>("/hubs/server-updates");
 
 app.MapAdditionalIdentityEndpoints();

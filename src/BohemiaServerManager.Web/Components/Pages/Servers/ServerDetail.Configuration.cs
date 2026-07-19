@@ -82,6 +82,7 @@ public partial class ServerDetail
 
         try
         {
+            _confirmRawConfigurationSave = false;
             await ReadConfigurationEditorTextAsync();
             var result = await ConfigurationService.SaveAsync(Id, _configurationText, null, CancellationToken.None);
             if (!result.IsValid)
@@ -92,9 +93,9 @@ public partial class ServerDetail
                 return;
             }
 
-            Snackbar.Add("Configuration saved.", Severity.Success);
+            Snackbar.Add("Raw configuration saved.", Severity.Success);
             _configurationError = null;
-            var status = $"Configuration saved to {_configurationPath}.";
+            var status = $"Raw configuration saved to {_configurationPath}.";
             await LoadConfigurationAsync();
             _configurationStatus = status;
             await LoadReadinessAsync();

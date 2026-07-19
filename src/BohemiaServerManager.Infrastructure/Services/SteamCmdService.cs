@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Collections.Concurrent;
 using System.Threading.Channels;
 using BohemiaServerManager.Core.Abstractions;
@@ -14,6 +15,7 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
     private static readonly Uri WindowsDownload = new("https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip");
     private static readonly Uri LinuxDownload = new("https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz");
     private static readonly Uri MacOsDownload = new("https://steamcdn-a.akamaihd.net/client/installer/steamcmd_osx.tar.gz");
+    private static readonly TimeSpan OutputHeartbeatInterval = TimeSpan.FromSeconds(30);
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> DirectoryLocks = new(StringComparer.OrdinalIgnoreCase);
 
     public async IAsyncEnumerable<SteamCmdOutput> InstallOrUpdateAsync(
@@ -90,7 +92,7 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
 
                 await process.WaitForExitAsync(cancellationToken);
                 yield return new SteamCmdOutput(DateTimeOffset.UtcNow,
-                    process.ExitCode == 0 ? "SteamCMD operation completed." : $"SteamCMD exited with code {process.ExitCode}.",
+                    process.ExitCode == 0 ? "SteamCMD operation completed." : FormatExitMessage(process.ExitCode),
                     process.ExitCode != 0);
             }
             finally
@@ -205,7 +207,7 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
                     failed
                         ? process.ExitCode == 0
                             ? "SteamCMD workshop operation failed."
-                            : $"SteamCMD exited with code {process.ExitCode}."
+                            : FormatExitMessage(process.ExitCode)
                         : "SteamCMD workshop operation completed.",
                     failed);
             }
@@ -293,7 +295,7 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
                     failed
                         ? process.ExitCode == 0
                             ? "SteamCMD login test failed."
-                            : $"SteamCMD exited with code {process.ExitCode}."
+                            : FormatExitMessage(process.ExitCode)
                         : "SteamCMD login test completed.",
                     failed);
             }
@@ -447,16 +449,19 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
         bool isError,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var buffer = new char[512];
+        var buffer = new byte[256];
+        var decoder = reader.CurrentEncoding.GetDecoder();
+        var chars = new char[reader.CurrentEncoding.GetMaxCharCount(buffer.Length)];
         while (!cancellationToken.IsCancellationRequested)
         {
-            var length = await reader.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
+            var length = await reader.BaseStream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
             if (length == 0)
             {
                 yield break;
             }
 
-            var chunk = new string(buffer, 0, length)
+            var charCount = decoder.GetChars(buffer.AsSpan(0, length), chars, flush: false);
+            var chunk = new string(chars, 0, charCount)
                 .Replace("\r\n", "\n", StringComparison.Ordinal)
                 .Replace('\r', '\n');
 
@@ -484,10 +489,37 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
         _ = Task.Run(() => PumpAsync(left), cancellationToken);
         _ = Task.Run(() => PumpAsync(right), cancellationToken);
 
-        await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken))
+        var lastOutputAt = DateTimeOffset.UtcNow;
+        while (!cancellationToken.IsCancellationRequested)
         {
-            yield return item;
+            var waitForOutput = channel.Reader.WaitToReadAsync(cancellationToken).AsTask();
+            var waitForHeartbeat = Task.Delay(OutputHeartbeatInterval, cancellationToken);
+            var completed = await Task.WhenAny(waitForOutput, waitForHeartbeat);
+            if (completed == waitForHeartbeat)
+            {
+                if (!channel.Reader.Completion.IsCompleted
+                    && DateTimeOffset.UtcNow - lastOutputAt >= OutputHeartbeatInterval)
+                {
+                    lastOutputAt = DateTimeOffset.UtcNow;
+                    yield return new SteamCmdOutput(lastOutputAt, "SteamCMD is still running; waiting for more output.", false);
+                }
+
+                continue;
+            }
+
+            if (!await waitForOutput)
+            {
+                break;
+            }
+
+            while (channel.Reader.TryRead(out var item))
+            {
+                lastOutputAt = item.Timestamp;
+                yield return item;
+            }
         }
+
+        await channel.Reader.Completion.WaitAsync(cancellationToken);
 
         async Task PumpAsync(IAsyncEnumerable<SteamCmdOutput> source)
         {
@@ -556,6 +588,11 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
         || line.Contains(" failed", StringComparison.OrdinalIgnoreCase)
         || line.Contains("failed ", StringComparison.OrdinalIgnoreCase)
         || line.Contains("failure", StringComparison.OrdinalIgnoreCase);
+
+    private static string FormatExitMessage(int exitCode) =>
+        exitCode == 7
+            ? "SteamCMD exited with code 7 after updating or relaunching itself. This is retryable on a fresh SteamCMD folder."
+            : $"SteamCMD exited with code {exitCode}.";
 
     private static string SanitizeLoginName(string loginName) =>
         string.IsNullOrWhiteSpace(loginName) ? "anonymous" : loginName.Trim();

@@ -7,9 +7,15 @@ using BohemiaServerManager.Core.Models;
 
 namespace BohemiaServerManager.Infrastructure.Services;
 
-public sealed partial class ReforgerWorkshopResolver(HttpClient httpClient) : IReforgerWorkshopResolver
+public sealed class ReforgerWorkshopResolver(HttpClient httpClient) : IReforgerWorkshopResolver
 {
     private const string WorkshopBaseUrl = "https://reforger.armaplatform.com/workshop";
+    private static readonly Regex NextDataPattern = new(
+        "<script id=\"__NEXT_DATA__\" type=\"application/json\">(?<json>.*?)</script>",
+        RegexOptions.Singleline | RegexOptions.CultureInvariant);
+    private static readonly Regex AddonIdPattern = new(
+        "(?<![A-Fa-f0-9])[A-Fa-f0-9]{16}(?![A-Fa-f0-9])",
+        RegexOptions.CultureInvariant);
 
     public async Task<ReforgerWorkshopSearchModel> SearchAsync(
         string search,
@@ -190,7 +196,7 @@ public sealed partial class ReforgerWorkshopResolver(HttpClient httpClient) : IR
 
     private static string ExtractNextDataJson(string html)
     {
-        var match = NextDataRegex().Match(html);
+        var match = NextDataPattern.Match(html);
         if (!match.Success)
         {
             throw new InvalidOperationException("Reforger Workshop response did not contain structured page data.");
@@ -204,7 +210,7 @@ public sealed partial class ReforgerWorkshopResolver(HttpClient httpClient) : IR
 
     private static string NormalizeAddonId(string value)
     {
-        var match = AddonIdRegex().Match(value);
+        var match = AddonIdPattern.Match(value);
         if (!match.Success)
         {
             throw new InvalidOperationException("Reforger add-on ID must be a 16-character hexadecimal value.");
@@ -212,10 +218,4 @@ public sealed partial class ReforgerWorkshopResolver(HttpClient httpClient) : IR
 
         return match.Value.ToUpperInvariant();
     }
-
-    [GeneratedRegex("<script id=\"__NEXT_DATA__\" type=\"application/json\">(?<json>.*?)</script>", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
-    private static partial Regex NextDataRegex();
-
-    [GeneratedRegex("(?<![A-Fa-f0-9])[A-Fa-f0-9]{16}(?![A-Fa-f0-9])", RegexOptions.CultureInvariant)]
-    private static partial Regex AddonIdRegex();
 }

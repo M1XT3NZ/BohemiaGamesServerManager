@@ -185,6 +185,22 @@ public partial class ServerDetail
         return ValueTask.FromResult(new ItemsProviderResult<SteamCmdOutput>(items, recent.Count));
     }
 
+    private ValueTask<ItemsProviderResult<SteamCmdOutput>> LoadUpdateConsoleItems(ItemsProviderRequest request)
+    {
+        var recent = _console.Count <= 300
+            ? _console
+            : _console.Skip(_console.Count - 300).ToList();
+        var newestFirst = recent
+            .AsEnumerable()
+            .Reverse()
+            .ToList();
+        var items = newestFirst
+            .Skip(request.StartIndex)
+            .Take(request.Count)
+            .ToArray();
+        return ValueTask.FromResult(new ItemsProviderResult<SteamCmdOutput>(items, newestFirst.Count));
+    }
+
     private void RebuildFilteredConsole()
     {
         _filteredConsole = string.IsNullOrWhiteSpace(_filter)

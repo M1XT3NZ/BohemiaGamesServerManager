@@ -3,8 +3,10 @@ using BohemiaServerManager.Core.Models;
 
 namespace BohemiaServerManager.Infrastructure.Services;
 
-public static partial class SteamCmdProgressParser
+public static class SteamCmdProgressParser
 {
+    private static readonly Regex PercentPattern = new(@"\[\s*(?<percent>\d{1,3})%\]", RegexOptions.CultureInvariant);
+
     public static SteamCmdProgress? Parse(string line)
     {
         if (string.IsNullOrWhiteSpace(line))
@@ -46,7 +48,7 @@ public static partial class SteamCmdProgressParser
 
     private static int? TryParsePercent(string line)
     {
-        var match = PercentRegex().Match(line);
+        var match = PercentPattern.Match(line);
         if (!match.Success || !int.TryParse(match.Groups["percent"].Value, out var percent))
         {
             return null;
@@ -54,7 +56,4 @@ public static partial class SteamCmdProgressParser
 
         return Math.Clamp(percent, 0, 100);
     }
-
-    [GeneratedRegex(@"\[\s*(?<percent>\d{1,3})%\]", RegexOptions.CultureInvariant)]
-    private static partial Regex PercentRegex();
 }

@@ -3,8 +3,12 @@ using BohemiaServerManager.Core.Models;
 
 namespace BohemiaServerManager.Infrastructure.Services;
 
-public static partial class SteamCmdOutputClassifier
+public static class SteamCmdOutputClassifier
 {
+    private static readonly Regex WorkshopFailurePattern = new(
+        @"(?:download\s+item|workshop\s+item|item)\s+(?<id>\d+).*?(?:failed|failure)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     public static SteamCmdFailure? Classify(string line)
     {
         if (string.IsNullOrWhiteSpace(line))
@@ -88,6 +92,14 @@ public static partial class SteamCmdOutputClassifier
                 Retryable: false);
         }
 
+        if (ContainsAny(line, "steamcmd exited with code 7"))
+        {
+            return new SteamCmdFailure(
+                SteamCmdFailureKind.BootstrapUpdate,
+                "SteamCMD exited after updating or relaunching itself. This is usually transient on a fresh SteamCMD folder; retry the operation.",
+                Retryable: true);
+        }
+
         if (ContainsAny(line, "error!", " failed", "failed ", "failure", "exited with code"))
         {
             return new SteamCmdFailure(
@@ -104,10 +116,7 @@ public static partial class SteamCmdOutputClassifier
 
     private static string? ExtractWorkshopFailureId(string line)
     {
-        var match = WorkshopFailureRegex().Match(line);
+        var match = WorkshopFailurePattern.Match(line);
         return match.Success ? match.Groups["id"].Value : null;
     }
-
-    [GeneratedRegex(@"(?:download\s+item|workshop\s+item|item)\s+(?<id>\d+).*?(?:failed|failure)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex WorkshopFailureRegex();
 }
