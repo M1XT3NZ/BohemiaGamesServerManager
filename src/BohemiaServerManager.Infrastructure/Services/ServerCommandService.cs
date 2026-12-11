@@ -75,7 +75,8 @@ public sealed partial class ServerCommandService(
                 arguments,
                 env,
                 server.CpuAffinity,
-                server.ProcessPriority), cancellationToken);
+                server.ProcessPriority,
+                GetLogDirectories(server, workingDirectory)), cancellationToken);
 
             server.RuntimeState = ServerRuntimeState.Running;
             server.ExecutablePath = executablePath;
@@ -210,6 +211,7 @@ public sealed partial class ServerCommandService(
             {
                 failed = false;
                 steamCmdFailure = null;
+                var updateConfirmed = false;
                 await operationTimeline.StartStageAsync(
                     execution.Id,
                     OperationStageKind.ServerFileUpdate,
@@ -221,6 +223,7 @@ public sealed partial class ServerCommandService(
                     steamCmdConsoleBuffer.Append(server.Id, output.Line, output.IsError);
                     await realtimeNotifier.ConsoleLineAsync(server.Id, output, CancellationToken.None);
                     await operationTimeline.AppendOutputAsync(execution.Id, output.Line, output.IsError, SteamCmdProgressParser.Parse(output.Line), CancellationToken.None);
+                    updateConfirmed |= IsAppUpdateConfirmed(output.Line, server.GameDefinition.SteamServerAppId);
                     var failure = SteamCmdOutputClassifier.Classify(output.Line);
                     if (failure is not null && failure.Kind != SteamCmdFailureKind.SteamGuardRequired)
                     {
@@ -259,6 +262,21 @@ public sealed partial class ServerCommandService(
                         && (failure is not null
                             || output.Line.Contains("failed", StringComparison.OrdinalIgnoreCase)
                             || output.Line.Contains("exited with code", StringComparison.OrdinalIgnoreCase));
+                }
+
+                // Exit code 0 alone proves nothing: SteamCMD also exits cleanly after a failed login.
+                // Only its own success line confirms the files are installed and current.
+                if (!failed && !steamGuardRequired && !updateConfirmed)
+                {
+                    failed = true;
+                    steamCmdFailure ??= new SteamCmdFailure(
+                        SteamCmdFailureKind.Unknown,
+                        "SteamCMD finished without confirming the update. Check the SteamCMD output for the reason.",
+                        Retryable: true);
+                    var unconfirmed = new SteamCmdOutput(DateTimeOffset.UtcNow, steamCmdFailure.Message, true);
+                    steamCmdConsoleBuffer.Append(server.Id, unconfirmed.Line, unconfirmed.IsError);
+                    await realtimeNotifier.ConsoleLineAsync(server.Id, unconfirmed, CancellationToken.None);
+                    await operationTimeline.AppendOutputAsync(execution.Id, unconfirmed.Line, unconfirmed.IsError, null, CancellationToken.None);
                 }
 
                 if (!SteamCmdRetryPolicy.ShouldRetry(failed, steamCmdFailure, attempt, retrySettings))
@@ -640,4 +658,14 @@ public sealed partial class ServerCommandService(
             .FirstOrDefaultAsync(x => x.Id == serverId, cancellationToken)
         ?? throw new InvalidOperationException("Server was not found.");
 
+
+    private static IReadOnlyList<string> GetLogDirectories(GameServer server, string workingDirectory) =>
+        new[] { server.ProfileDirectory, workingDirectory }
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .ToArray();
+
+    // "Success! App '233780' fully installed." or "Success! App '233780' already up to date."
+    private static bool IsAppUpdateConfirmed(string line, int appId) =>
+        line.Contains("Success!", StringComparison.OrdinalIgnoreCase)
+        && line.Contains($"'{appId}'", StringComparison.Ordinal);
 }

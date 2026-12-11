@@ -1,10 +1,10 @@
-@* Bento-style stat tile: oversized number, icon badge, HUD corner accent. *@
+@* Stat tile: label with a tinted icon, large tabular value. *@
 
 <MudPaper Class="pa-4 bsm-metric-card bsm-bento-tile" Elevation="0">
-    <div class="bsm-bento-icon @ColorClass">
-        <MudIcon Icon="@Icon" Size="Size.Small" />
+    <div class="bsm-bento-head">
+        <span class="bsm-bento-icon @ColorClass" aria-hidden="true"><MudIcon Icon="@Icon" /></span>
+        <span class="bsm-stat-label">@Title</span>
     </div>
-    <span class="bsm-stat-label">@Title</span>
     <span class="bsm-stat-value">@Value</span>
 </MudPaper>
 
@@ -16,4 +16,3 @@
 
     private string ColorClass => $"bsm-bento-icon-{Color.ToString().ToLowerInvariant()}";
 }
-

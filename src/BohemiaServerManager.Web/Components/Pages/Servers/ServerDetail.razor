@@ -16,6 +16,8 @@
 @inject ISteamCredentialStore SteamCredentialStore
 @inject IRealtimeNotifier RealtimeNotifier
 @inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject BrowserTimeService BrowserTime
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @implements IAsyncDisposable
@@ -32,32 +34,16 @@ else
         <MudBreadcrumbs Items="_breadcrumbs" />
         <div class="bsm-card-banner-wrap bsm-detail-banner">
             <GameBanner Game="@(_server.GameDefinition?.Name ?? "Server")" Branch="@_server.GameDefinition?.Branch.ToString()" Name="@_server.Name" />
-            <span class="bsm-status-ribbon @ServerDisplayHelpers.GetStatusClass(_server.RuntimeState)">@_server.RuntimeState</span>
+            <span class="bsm-status-ribbon @ServerDisplayHelpers.GetStatusClass(_server.RuntimeState)">@DisplayNames.Of(_server.RuntimeState)</span>
         </div>
 
         <div class="bsm-tile-actions bsm-detail-actions">
-            <MudTooltip Text="Start">
-                <button type="button" class="bsm-tile-btn bsm-tile-start" disabled="@(!CanStart)" @onclick="@(() => Run(() => Commands.StartAsync(Id, null, CancellationToken.None)))">
-                    <MudIcon Icon="@Icons.Material.Filled.PlayArrow" Size="Size.Small" />
-                </button>
-            </MudTooltip>
-            <MudTooltip Text="Stop">
-                <button type="button" class="bsm-tile-btn bsm-tile-stop" disabled="@(!CanStop)" @onclick="@(() => Run(() => Commands.StopAsync(Id, null, CancellationToken.None)))">
-                    <MudIcon Icon="@Icons.Material.Filled.Stop" Size="Size.Small" />
-                </button>
-            </MudTooltip>
-            <MudTooltip Text="Restart">
-                <button type="button" class="bsm-tile-btn bsm-tile-restart" disabled="@(!CanRestart)" @onclick="@(() => Run(() => Commands.RestartAsync(Id, null, CancellationToken.None)))">
-                    <MudIcon Icon="@Icons.Material.Filled.RestartAlt" Size="Size.Small" />
-                </button>
-            </MudTooltip>
-            <MudTooltip Text="Update">
-                <button type="button" class="bsm-tile-btn bsm-tile-update" disabled="@(!CanUpdate)" @onclick="@(() => Run(() => Commands.UpdateAsync(Id, null, CancellationToken.None)))">
-                    <MudIcon Icon="@Icons.Material.Filled.SystemUpdateAlt" Size="Size.Small" />
-                </button>
-            </MudTooltip>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" Disabled="@(!CanStart)" OnClick="@(() => Run(() => Commands.StartAsync(Id, null, CancellationToken.None)))">Start</MudButton>
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Stop" Disabled="@(!CanStop)" OnClick="@(() => Run(() => Commands.StopAsync(Id, null, CancellationToken.None)))">Stop</MudButton>
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.RestartAlt" Disabled="@(!CanRestart)" OnClick="@(() => Run(() => Commands.RestartAsync(Id, null, CancellationToken.None)))">Restart</MudButton>
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.SystemUpdateAlt" Disabled="@(!CanUpdate)" OnClick="@(() => Run(() => Commands.UpdateAsync(Id, null, CancellationToken.None)))">Update</MudButton>
             <MudSpacer />
-            <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Sync" OnClick="@(() => Run(() => Commands.ReconcileStateAsync(Id, null, CancellationToken.None)))">Refresh State</MudButton>
+            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Sync" OnClick="@(() => Run(() => Commands.ReconcileStateAsync(Id, null, CancellationToken.None)))">Refresh State</MudButton>
             <MudButton Color="Color.Error" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => _confirmDelete = true)">Delete</MudButton>
         </div>
 
@@ -79,7 +65,7 @@ else
                     <MudText>Delete this managed server and its owned files?</MudText>
                     <MudText Typo="Typo.caption">This removes the server record, installation, profile, configuration, owned SteamCMD directory, owned mod preset, and related task/history rows. Shared paths used by another server are kept.</MudText>
                     <MudText Typo="Typo.caption">Type @_server.Name to confirm deletion.</MudText>
-                    <MudTextField @bind-Value="_deleteConfirmation" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudTextField @bind-Value="_deleteConfirmation" Label="Server name" Variant="Variant.Outlined" Margin="Margin.Dense" AutoFocus="true" />
                     <MudStack Row AlignItems="AlignItems.Center">
                         <MudSpacer />
                         <MudButton Color="Color.Error" Disabled="@(!CanConfirmDelete)" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">Delete</MudButton>
@@ -89,11 +75,11 @@ else
             </MudAlert>
         }
 
-        <MudTabs Elevation="1" Rounded="true">
+        <MudTabs Elevation="0" Rounded="true">
             <MudTabPanel Text="Overview">
                 <MudGrid Class="mt-3">
                     <MudItem xs="12" md="6">
-                        <MudPaper Class="pa-4">
+                        <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                             <MudStack Spacing="1">
                                 <MudText Typo="Typo.subtitle2">Paths</MudText>
                                 <MudTextField T="string" Label="Installation" Value="@_server.InstallationDirectory" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
@@ -104,7 +90,7 @@ else
                         </MudPaper>
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudPaper Class="pa-4">
+                        <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                             <MudStack Spacing="2">
                                 <MudText Typo="Typo.subtitle2">Runtime</MudText>
                                 <MudGrid>
@@ -114,7 +100,7 @@ else
                                     <MudItem xs="6"><MudText Typo="Typo.caption">Max players</MudText><MudText>@_server.MaxPlayers</MudText></MudItem>
                                 </MudGrid>
                                 <MudStack Row AlignItems="AlignItems.Center">
-                                    <MudChip T="string" Color="@ServerDisplayHelpers.GetUpdateColor(_server.UpdateStatus)">@_server.UpdateStatus</MudChip>
+                                    <MudChip T="string" Color="@ServerDisplayHelpers.GetUpdateColor(_server.UpdateStatus)">@DisplayNames.Of(_server.UpdateStatus)</MudChip>
                                     <MudText Typo="Typo.body2">Build: @(_server.InstalledBuildId ?? "unknown")</MudText>
                                 </MudStack>
                                 <MudText Typo="Typo.caption">Last update: @(_latestUpdate?.ResultMessage ?? "No update recorded.")</MudText>
@@ -122,19 +108,19 @@ else
                         </MudPaper>
                     </MudItem>
                     <MudItem xs="12">
-                        <MudPaper Class="pa-4">
+                        <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                             <MudStack Spacing="2">
                                 <MudStack Row AlignItems="AlignItems.Center">
                                     <MudText Typo="Typo.subtitle2">Launch Preview</MudText>
                                     <MudSpacer />
-                                    <MudTooltip Text="Copy command"><MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" OnClick="@(() => CopyAsync(_launchPreview))" /></MudTooltip>
+                                    <MudTooltip Text="Copy command"><MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" aria-label="Copy launch command" OnClick="@(() => CopyAsync(_launchPreview))" /></MudTooltip>
                                 </MudStack>
-                                <MudTextField T="string" Value="@_launchPreview" ReadOnly="true" Lines="3" Variant="Variant.Outlined" Margin="Margin.Dense" Style="font-family:Consolas,monospace" />
+                                <pre class="bsm-console bsm-launch-preview" tabindex="0" role="region" aria-label="Launch command">@_launchPreview</pre>
                             </MudStack>
                         </MudPaper>
                     </MudItem>
                     <MudItem xs="12">
-                        <MudPaper Class="pa-4">
+                        <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                             <MudStack Spacing="2">
                                 <MudStack Row AlignItems="AlignItems.Center">
                                     <MudText Typo="Typo.subtitle2">Start Readiness</MudText>
@@ -159,7 +145,7 @@ else
                         </MudPaper>
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudPaper Class="pa-4">
+                        <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                             <MudStack Spacing="2">
                                 <MudText Typo="Typo.subtitle2">Monitoring</MudText>
                                 <div class="bsm-card-body-grid">
@@ -168,7 +154,7 @@ else
                                         <div class="bsm-mini-stat"><span class="bsm-mini-stat-label">Memory</span><span class="bsm-mini-stat-value">@DisplayFormatters.FormatWholeMegabytes(_latestMetric?.MemoryBytes ?? 0)</span></div>
                                         <div class="bsm-mini-stat"><span class="bsm-mini-stat-label">Players</span><span class="bsm-mini-stat-value">@_server.CurrentPlayers / @_server.MaxPlayers</span></div>
                                         <div class="bsm-mini-stat"><span class="bsm-mini-stat-label">Threads</span><span class="bsm-mini-stat-value">@(_latestMetric?.ThreadCount.ToString() ?? "-")</span></div>
-                                        <div class="bsm-mini-stat"><span class="bsm-mini-stat-label">Last sample</span><span class="bsm-mini-stat-value">@(_latestMetric?.ObservedAt.ToLocalTime().ToString("g") ?? "-")</span></div>
+                                        <div class="bsm-mini-stat"><span class="bsm-mini-stat-label">Last sample</span><span class="bsm-mini-stat-value"><LocalTime Value="@_latestMetric?.ObservedAt" /></span></div>
                                         <div class="bsm-mini-stat bsm-card-map"><span class="bsm-mini-stat-label">Mission / Map</span><span class="bsm-mini-stat-value">@(_server.CurrentMapOrMission ?? "-")</span></div>
                                     </div>
                                 </div>
@@ -181,7 +167,7 @@ else
                         </MudPaper>
                     </MudItem>
                     <MudItem xs="12">
-                        <MudPaper Class="pa-4">
+                        <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                             <MudStack Spacing="3">
                                 <MudStack Row AlignItems="AlignItems.Center">
                                     <MudText Typo="Typo.subtitle2">Historical Metrics</MudText>
@@ -199,23 +185,35 @@ else
                                 }
                                 else
                                 {
-                                    <MudText Typo="Typo.caption">Showing @_metricRows.Count sample(s) from @MetricChartTimeRangeText.</MudText>
+                                    <MudText Typo="Typo.caption">Showing @DisplayNames.Count(_metricRows.Count, "sample") from @MetricChartTimeRangeText.</MudText>
                                     <MudGrid>
                                         <MudItem xs="12" md="6">
                                             <MudText Typo="Typo.caption">CPU %</MudText>
-                                            <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@_cpuChartSeries" Height="220px" />
+                                            <MudText Typo="Typo.caption" Class="bsm-muted d-block">@CpuSummary</MudText>
+                                            <div role="img" aria-label="@($"CPU % chart. {CpuSummary}")">
+                                                <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@_cpuChartSeries" Height="220px" />
+                                            </div>
                                         </MudItem>
                                         <MudItem xs="12" md="6">
                                             <MudText Typo="Typo.caption">Memory MB</MudText>
-                                            <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@_memoryChartSeries" Height="220px" />
+                                            <MudText Typo="Typo.caption" Class="bsm-muted d-block">@MemorySummary</MudText>
+                                            <div role="img" aria-label="@($"Memory MB chart. {MemorySummary}")">
+                                                <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@_memoryChartSeries" Height="220px" />
+                                            </div>
                                         </MudItem>
                                         <MudItem xs="12" md="6">
                                             <MudText Typo="Typo.caption">Players</MudText>
-                                            <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@_playerChartSeries" Height="220px" />
+                                            <MudText Typo="Typo.caption" Class="bsm-muted d-block">@PlayerSummary</MudText>
+                                            <div role="img" aria-label="@($"Players chart. {PlayerSummary}")">
+                                                <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@_playerChartSeries" Height="220px" />
+                                            </div>
                                         </MudItem>
                                         <MudItem xs="12" md="6">
-                                            <MudText Typo="Typo.caption">Query and RCON health</MudText>
-                                            <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@_healthChartSeries" Height="220px" />
+                                            <MudText Typo="Typo.caption">Query and RCON Health</MudText>
+                                            <MudText Typo="Typo.caption" Class="bsm-muted d-block">@HealthSummary</MudText>
+                                            <div role="img" aria-label="@($"Query and RCON Health chart. {HealthSummary}")">
+                                                <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@_healthChartSeries" Height="220px" />
+                                            </div>
                                         </MudItem>
                                     </MudGrid>
                                 }
@@ -227,7 +225,7 @@ else
             <MudTabPanel Text="Console">
                 <MudStack Class="mt-3">
                     <MudStack Row>
-                        <MudTextField @bind-Value="ConsoleFilter" Placeholder="Filter" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" DebounceInterval="200" />
+                        <MudTextField @bind-Value="ConsoleFilter" Label="Filter console" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" DebounceInterval="200" />
                         <MudSelect T="int" Value="@_consoleLimit" ValueChanged="SetConsoleLimitAsync" Label="Lines" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:140px">
                             <MudSelectItem T="int" Value="500">500</MudSelectItem>
                             <MudSelectItem T="int" Value="1000">1000</MudSelectItem>
@@ -241,23 +239,27 @@ else
                         <MudSpacer />
                         <MudButton StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadConsole">Refresh</MudButton>
                     </MudStack>
-                    <MudPaper Class="pa-3 bsm-console" Style="height:480px;overflow:auto">
+                    <MudPaper Class="pa-3 bsm-console" Style="height:480px;overflow:auto" tabindex="0" role="region" aria-label="Server console">
+                        @if (_console.Count == 0)
+                        {
+                            <div class="bsm-console-empty">No console output yet. Output appears here while the server runs.</div>
+                        }
                         <Virtualize @ref="_consoleVirtualize" TItem="SteamCmdOutput" ItemsProvider="LoadConsoleItems" ItemSize="24" Context="line">
-                            <div class="@(line.IsError ? "mud-error-text" : "")">[@line.Timestamp.ToLocalTime().ToString("HH:mm:ss")] @line.Line</div>
+                            <div class="@(line.IsError ? "mud-error-text" : "")">[<LocalTime Value="@line.Timestamp" Format="HH:mm:ss" />] @(line.IsError ? "ERROR " : "")@line.Line</div>
                         </Virtualize>
                     </MudPaper>
-                    <MudText Typo="Typo.caption">@_filteredConsole.Count visible line(s) from @_console.Count buffered line(s).</MudText>
+                    <MudText Typo="Typo.caption">@DisplayNames.Count(_filteredConsole.Count, "visible line") from @DisplayNames.Count(_console.Count, "buffered line").</MudText>
                     @if (_latestUpdate is not null)
                     {
                         <MudAlert Severity="@(_latestUpdate.State == TaskExecutionState.Failed ? Severity.Error : Severity.Info)">
-                            Last update @_latestUpdate.State.ToString().ToLowerInvariant(): @_latestUpdate.ResultMessage
+                            Last update @DisplayNames.Of(_latestUpdate.State).ToLowerInvariant(): @_latestUpdate.ResultMessage
                         </MudAlert>
                     }
                     <MudDivider />
                     <MudStack Row AlignItems="AlignItems.Center">
                         <MudText Typo="Typo.h6">Log Files</MudText>
                         <MudSpacer />
-                        <MudButton Variant="Variant.Text" Color="Color.Warning" StartIcon="@Icons.Material.Filled.CleaningServices" OnClick="CleanupLogsAsync">Cleanup</MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.CleaningServices" OnClick="CleanupLogsAsync">Delete Old Logs</MudButton>
                         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadLogFilesAsync">Refresh Logs</MudButton>
                     </MudStack>
                     <MudGrid>
@@ -272,7 +274,7 @@ else
                                     <MudTd>
                                         <MudStack Spacing="0">
                                             <MudText Typo="Typo.body2">@context.DisplayPath</MudText>
-                                            <MudText Typo="Typo.caption">@context.LastWriteTime.ToLocalTime().ToString("g")</MudText>
+                                            <MudText Typo="Typo.caption"><LocalTime Value="@context.LastWriteTime" /></MudText>
                                         </MudStack>
                                     </MudTd>
                                     <MudTd>@DisplayFormatters.FormatWholeMegabytes(context.SizeBytes)</MudTd>
@@ -282,7 +284,7 @@ else
                             </MudTable>
                         </MudItem>
                         <MudItem xs="12" md="7">
-                            <MudPaper Class="pa-3 bsm-console" Style="height:360px;overflow:auto">
+                            <MudPaper Class="pa-3 bsm-console" Style="height:360px;overflow:auto" tabindex="0" role="region" aria-label="Log file contents">
                                 @if (string.IsNullOrWhiteSpace(_selectedLogText))
                                 {
                                     <MudText Typo="Typo.body2">Select a log file.</MudText>
@@ -304,12 +306,12 @@ else
             <MudTabPanel Text="Update">
                 <MudGrid Class="mt-3">
                     <MudItem xs="12" md="5">
-                        <MudPaper Class="pa-4">
+                        <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                             <MudStack Spacing="2">
                                 <MudText Typo="Typo.h6">Update</MudText>
                                 <MudStack Row AlignItems="AlignItems.Center">
-                                    <MudChip T="string" Color="@ServerDisplayHelpers.GetUpdateColor(_server.UpdateStatus)">@_server.UpdateStatus</MudChip>
-                                    <MudChip T="string" Color="@(_server.RuntimeState == ServerRuntimeState.Updating ? Color.Info : Color.Default)">@_server.RuntimeState</MudChip>
+                                    <MudChip T="string" Color="@ServerDisplayHelpers.GetUpdateColor(_server.UpdateStatus)">@DisplayNames.Of(_server.UpdateStatus)</MudChip>
+                                    <MudChip T="string" Color="@(_server.RuntimeState == ServerRuntimeState.Updating ? Color.Info : Color.Default)">@DisplayNames.Of(_server.RuntimeState)</MudChip>
                                 </MudStack>
                                 <MudText Typo="Typo.body2">Installed build: @(_server.InstalledBuildId ?? "unknown")</MudText>
                                 <MudText Typo="Typo.caption">Last result: @(_latestUpdate?.ResultMessage ?? "No update recorded.")</MudText>
@@ -320,26 +322,26 @@ else
                                 <MudStack Row>
                                     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveSteamGuardCodeAsync">Save Code</MudButton>
                                     <MudSpacer />
-                                    <MudButton Color="Color.Info" Disabled="@(!CanUpdate)" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Replay" OnClick="@(() => Run(() => Commands.UpdateAsync(Id, null, CancellationToken.None)))">Retry Update</MudButton>
-                                    <MudButton Color="Color.Warning" Disabled="@(_server.RuntimeState != ServerRuntimeState.Updating)" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Cancel" OnClick="CancelUpdateAsync">Cancel</MudButton>
+                                    <MudButton Color="Color.Primary" Disabled="@(!CanUpdate)" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Replay" OnClick="@(() => Run(() => Commands.UpdateAsync(Id, null, CancellationToken.None)))">Retry Update</MudButton>
+                                    <MudButton Disabled="@(_server.RuntimeState != ServerRuntimeState.Updating)" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Cancel" OnClick="CancelUpdateAsync">Cancel</MudButton>
                                 </MudStack>
                             </MudStack>
                         </MudPaper>
                     </MudItem>
                     <MudItem xs="12" md="7">
-                        <MudPaper Class="pa-4">
+                        <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                             <MudStack Spacing="2">
                                 <MudStack Row AlignItems="AlignItems.Center">
                                     <MudText Typo="Typo.h6">SteamCMD Output</MudText>
                                     <MudSpacer />
                                     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadSteamCmdConsole">Refresh</MudButton>
                                 </MudStack>
-                                <MudPaper Class="pa-3 bsm-console" Style="height:360px;overflow:auto">
+                                <MudPaper Class="pa-3 bsm-console" Style="height:360px;overflow:auto" tabindex="0" role="region" aria-label="SteamCMD output">
                                     <Virtualize @ref="_updateConsoleVirtualize" TItem="SteamCmdOutput" ItemsProvider="LoadUpdateConsoleItems" ItemSize="24" Context="line">
-                                        <div class="@(line.IsError ? "mud-error-text" : "")">[@line.Timestamp.ToLocalTime().ToString("HH:mm:ss")] @line.Line</div>
+                                        <div class="@(line.IsError ? "mud-error-text" : "")">[<LocalTime Value="@line.Timestamp" Format="HH:mm:ss" />] @(line.IsError ? "ERROR " : "")@line.Line</div>
                                     </Virtualize>
                                 </MudPaper>
-                                <MudText Typo="Typo.caption">Showing newest SteamCMD lines first. @_steamCmdConsole.Count buffered line(s).</MudText>
+                                <MudText Typo="Typo.caption">Showing newest SteamCMD lines first. @DisplayNames.Count(_steamCmdConsole.Count, "buffered line").</MudText>
                                 <MudText Typo="Typo.subtitle2">Current Operation Timeline</MudText>
                                 <MudTable Items="@((_latestOperation?.Stages ?? []).OrderBy(x => x.SortOrder))" Dense="true" Hover="true" Elevation="0">
                                     <HeaderContent>
@@ -350,7 +352,7 @@ else
                                     </HeaderContent>
                                     <RowTemplate>
                                         <MudTd>@OperationDisplayHelpers.GetStageName(context.StageKind)</MudTd>
-                                        <MudTd><MudChip T="string" Size="Size.Small" Color="@OperationDisplayHelpers.GetTaskColor(context.State)">@context.State</MudChip></MudTd>
+                                        <MudTd><MudChip T="string" Size="Size.Small" Color="@OperationDisplayHelpers.GetTaskColor(context.State)">@DisplayNames.Of(context.State)</MudChip></MudTd>
                                         <MudTd>@OperationDisplayHelpers.FormatDuration(context.StartedAt, context.FinishedAt)</MudTd>
                                         <MudTd>@(string.IsNullOrWhiteSpace(context.FailureMessage) ? context.Message : context.FailureMessage)</MudTd>
                                     </RowTemplate>
@@ -365,9 +367,9 @@ else
                                         <MudTh>Result</MudTh>
                                     </HeaderContent>
                                     <RowTemplate>
-                                        <MudTd><MudChip T="string" Size="Size.Small" Color="@OperationDisplayHelpers.GetTaskColor(context.State)">@context.State</MudChip></MudTd>
-                                        <MudTd>@context.ActionKind</MudTd>
-                                        <MudTd>@context.StartedAt.ToLocalTime().ToString("g")</MudTd>
+                                        <MudTd><MudChip T="string" Size="Size.Small" Color="@OperationDisplayHelpers.GetTaskColor(context.State)">@DisplayNames.Of(context.State)</MudChip></MudTd>
+                                        <MudTd>@DisplayNames.Of(context.ActionKind)</MudTd>
+                                        <MudTd><LocalTime Value="@context.StartedAt" /></MudTd>
                                         <MudTd>@OperationDisplayHelpers.FormatDuration(context.StartedAt, context.FinishedAt)</MudTd>
                                         <MudTd>@context.ResultMessage</MudTd>
                                     </RowTemplate>
@@ -379,7 +381,7 @@ else
                 </MudGrid>
             </MudTabPanel>
             <MudTabPanel Text="Configuration">
-                <MudPaper Class="pa-4 mt-3" Elevation="1">
+                <MudPaper Class="pa-4 mt-3 bsm-metric-card" Elevation="0">
                     <MudStack Spacing="3">
                         <MudStack Row AlignItems="AlignItems.Center">
                             <MudStack Spacing="0">
@@ -388,34 +390,8 @@ else
                             </MudStack>
                             <MudSpacer />
                             <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadConfigurationAsync">Reload</MudButton>
-                            <MudButton Variant="Variant.Text" Color="Color.Warning" StartIcon="@Icons.Material.Filled.RestorePage" OnClick="@(() => _confirmConfigReset = true)">Reset</MudButton>
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="@(() => _confirmRawConfigurationSave = true)">Save Raw</MudButton>
+                            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.RestorePage" OnClick="RequestConfigurationResetAsync">Reset</MudButton>
                         </MudStack>
-                        <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
-                            The top-right Save Raw button only saves the Raw tab editor. Changes made in the Form tab must be saved with the Save Form button at the bottom of the form.
-                        </MudAlert>
-                        @if (_confirmRawConfigurationSave)
-                        {
-                            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
-                                <MudStack Row AlignItems="AlignItems.Center">
-                                    <MudText>Save the raw editor now? This reloads the form from the raw file and discards unsaved form edits.</MudText>
-                                    <MudSpacer />
-                                    <MudButton Color="Color.Warning" Variant="Variant.Filled" OnClick="SaveConfigurationAsync">Save Raw</MudButton>
-                                    <MudButton Variant="Variant.Text" OnClick="@(() => _confirmRawConfigurationSave = false)">Cancel</MudButton>
-                                </MudStack>
-                            </MudAlert>
-                        }
-                        @if (_confirmConfigReset)
-                        {
-                            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
-                                <MudStack Row AlignItems="AlignItems.Center">
-                                    <MudText>Reset this configuration from the default template?</MudText>
-                                    <MudSpacer />
-                                    <MudButton Color="Color.Warning" Variant="Variant.Filled" OnClick="ResetConfigurationAsync">Reset</MudButton>
-                                    <MudButton Variant="Variant.Text" OnClick="@(() => _confirmConfigReset = false)">Cancel</MudButton>
-                                </MudStack>
-                            </MudAlert>
-                        }
                         @if (!string.IsNullOrWhiteSpace(_configurationError))
                         {
                             <MudAlert Severity="Severity.Error">@_configurationError</MudAlert>
@@ -581,7 +557,7 @@ else
                                                 }
                                             </MudStack>
                                         </MudExpansionPanel>
-                                        <MudExpansionPanel Text="Security And Access">
+                                        <MudExpansionPanel Text="Security and Access">
                                             <MudGrid>
                                                 <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.BattleEye" Color="Color.Primary" Label="BattlEye" /></MudItem>
                                                 <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.KickDuplicate" Color="Color.Primary" Label="Kick duplicate IDs" /></MudItem>
@@ -618,7 +594,7 @@ else
                                                 <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.Netlog" Color="Color.Primary" Label="Network logging" /></MudItem>
                                             </MudGrid>
                                         </MudExpansionPanel>
-                                        <MudExpansionPanel Text="Voting And Timeouts">
+                                        <MudExpansionPanel Text="Voting and Timeouts">
                                             <MudGrid>
                                                 <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.VoteMissionPlayers" Label="Vote mission players" Min="0" Max="64" Variant="Variant.Outlined" /></MudItem>
                                                 <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.VoteThreshold" Label="Vote threshold" Min="0" Max="1" Variant="Variant.Outlined" /></MudItem>
@@ -629,7 +605,7 @@ else
                                                 <MudItem xs="12" md="3"><MudNumericField @bind-Value="_arma3Configuration.LobbyIdleTimeout" Label="Lobby idle timeout" Min="0" Max="86400" Variant="Variant.Outlined" /></MudItem>
                                             </MudGrid>
                                         </MudExpansionPanel>
-                                        <MudExpansionPanel Text="Voice, Messages, And Visibility">
+                                        <MudExpansionPanel Text="Voice, Messages, and Visibility">
                                             <MudGrid>
                                                 <MudItem xs="12" md="4"><MudSwitch @bind-Value="_arma3Configuration.VonEnabled" Color="Color.Primary" Label="Voice enabled" /></MudItem>
                                                 <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.VonCodecQuality" Label="Voice quality" Min="1" Max="30" Variant="Variant.Outlined" /></MudItem>
@@ -639,7 +615,7 @@ else
                                                 <MudItem xs="12" md="4"><MudNumericField @bind-Value="_arma3Configuration.MotdInterval" Label="MOTD interval" Min="1" Max="3600" Variant="Variant.Outlined" /></MudItem>
                                             </MudGrid>
                                         </MudExpansionPanel>
-                                        <MudExpansionPanel Text="Missions And Headless Clients">
+                                        <MudExpansionPanel Text="Missions and Headless Clients">
                                             <MudGrid>
                                                 <MudItem xs="12">
                                                     <MudStack Spacing="2">
@@ -661,9 +637,9 @@ else
                                                                     <MudStack Row AlignItems="AlignItems.Center">
                                                                         <MudText Typo="Typo.subtitle2">@mission.ClassName</MudText>
                                                                         <MudSpacer />
-                                                                        <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" Disabled="@(missionIndex == 0)" OnClick="@(() => MoveArma3Mission(mission, -1))" />
-                                                                        <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" Disabled="@(missionIndex == _arma3Configuration.Missions.Count - 1)" OnClick="@(() => MoveArma3Mission(mission, 1))" />
-                                                                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => RemoveArma3Mission(mission))" />
+                                                                        <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" aria-label="@($"Move {mission.ClassName} up")" Disabled="@(missionIndex == 0)" OnClick="@(() => MoveArma3Mission(mission, -1))" />
+                                                                        <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" aria-label="@($"Move {mission.ClassName} down")" Disabled="@(missionIndex == _arma3Configuration.Missions.Count - 1)" OnClick="@(() => MoveArma3Mission(mission, 1))" />
+                                                                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" aria-label="@($"Remove mission {mission.ClassName}")" OnClick="@(() => RemoveArma3Mission(mission))" />
                                                                     </MudStack>
                                                                     <MudGrid Spacing="2">
                                                                         <MudItem xs="12" md="4"><MudTextField @bind-Value="mission.ClassName" Label="Mission class" HelperText="Usually Mission1." Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
@@ -694,13 +670,8 @@ else
                                                                                 </MudAlert>
                                                                             </MudItem>
                                                                             <MudItem xs="12" md="8">
-                                                                                <MudSelect T="string" Value="@mission.AntistasiMapTemplate" ValueChanged="@(value => SetAntistasiMapTemplateAsync(mission, value))" Label="Antistasi map template" HelperText="Selecting a map fills the mission template above. Keep the template field for custom/new maps." Variant="Variant.Outlined" Margin="Margin.Dense">
-                                                                                    @if (!string.IsNullOrWhiteSpace(mission.Template)
-                                                                                        && !AntistasiMapTemplateOptions.Any(x => string.Equals(x.Value, mission.Template, StringComparison.OrdinalIgnoreCase)))
-                                                                                    {
-                                                                                        <MudSelectItem T="string" Value="@mission.Template">Current custom: @mission.Template</MudSelectItem>
-                                                                                    }
-                                                                                    @foreach (var option in AntistasiMapTemplateOptions)
+                                                                                <MudSelect T="string" Value="@mission.AntistasiMapTemplate" ValueChanged="@(value => SetAntistasiMapTemplateAsync(mission, value))" Label="Antistasi map template" HelperText="Filtered to maps detected from enabled mods/CDLCs. Keep the template field for custom/new maps." Variant="Variant.Outlined" Margin="Margin.Dense">
+                                                                                    @foreach (var option in GetAntistasiMapTemplateOptions(mission))
                                                                                     {
                                                                                         <MudSelectItem T="string" Value="@option.Value">@option.Label - @option.Value</MudSelectItem>
                                                                                     }
@@ -755,7 +726,7 @@ else
                                                                             </MudItem>
                                                                             <MudItem xs="12" md="5"><MudTextField @bind-Value="parameter.Value" Label="Value" HelperText="For Raw, enter the full assignment line." Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
                                                                             <MudItem xs="12" md="1" Class="d-flex align-center">
-                                                                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => RemoveArma3MissionParameter(mission, parameter))" />
+                                                                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" aria-label="@($"Remove parameter {parameter.Name}")" OnClick="@(() => RemoveArma3MissionParameter(mission, parameter))" />
                                                                             </MudItem>
                                                                         </MudGrid>
                                                                     }
@@ -790,12 +761,13 @@ else
                                     <MudPaper Elevation="0" Class="bsm-config-editor-shell">
                                         <MudStack Row AlignItems="AlignItems.Center" Class="bsm-config-editor-toolbar">
                                             <MudStack Spacing="0">
-                                                <MudText Typo="Typo.subtitle2">Editable raw configuration</MudText>
-                                                <MudText Typo="Typo.caption">Line-numbered raw editor. Click in the editor to edit; Tab inserts spaces.</MudText>
+                                                <MudText Typo="Typo.subtitle2">Editable Raw Configuration</MudText>
+                                                <MudText Typo="Typo.caption">Tab inserts spaces. Press Esc, then Tab, to move focus out of the editor.</MudText>
                                             </MudStack>
                                             <MudSpacer />
                                             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@ConfigurationEditorLanguage.ToUpperInvariant()</MudChip>
                                             <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Search" OnClick="OpenConfigurationEditorSearchAsync">Find</MudButton>
+                                            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="RequestRawConfigurationSaveAsync">Save Raw</MudButton>
                                         </MudStack>
                                     </MudPaper>
                                     @if (!string.IsNullOrWhiteSpace(_configurationEditorError))
@@ -821,7 +793,7 @@ else
                                     </HeaderContent>
                                     <RowTemplate>
                                         <MudTd>@context.RevisionNumber</MudTd>
-                                        <MudTd>@context.CreatedAt.ToLocalTime().ToString("g")</MudTd>
+                                        <MudTd><LocalTime Value="@context.CreatedAt" /></MudTd>
                                         <MudTd>@context.ChangeSummary</MudTd>
                                         <MudTd><MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => RestoreConfigurationRevisionAsync(context.Id))">Restore</MudButton></MudTd>
                                     </RowTemplate>
@@ -833,7 +805,7 @@ else
                 </MudPaper>
             </MudTabPanel>
             <MudTabPanel Text="Settings">
-                <MudPaper Class="pa-4 mt-3" Elevation="1">
+                <MudPaper Class="pa-4 mt-3 bsm-metric-card" Elevation="0">
                     <MudStack Spacing="3">
                         <MudStack Row AlignItems="AlignItems.Center">
                             <MudText Typo="Typo.h6">Server Settings</MudText>
@@ -843,7 +815,13 @@ else
                         </MudStack>
                         @if (IsBusy)
                         {
-                            <MudAlert Severity="Severity.Warning">Settings cannot be changed while an operation is running.</MudAlert>
+                            <MudAlert Severity="Severity.Warning">
+                                <MudStack Row AlignItems="AlignItems.Center">
+                                    <MudText Typo="Typo.body2">An operation is running on this server. Settings unlock when it finishes or is cancelled.</MudText>
+                                    <MudSpacer />
+                                    <MudButton Variant="Variant.Text" Href="operations">Open Operations</MudButton>
+                                </MudStack>
+                            </MudAlert>
                         }
                         else if (_server.RuntimeState == ServerRuntimeState.Running)
                         {
@@ -881,7 +859,7 @@ else
                                 <MudStack Row AlignItems="AlignItems.Center">
                                     <MudText Typo="Typo.body2">This server uses a different SteamCMD folder than the global setting. Steam login cache may not be shared.</MudText>
                                     <MudSpacer />
-                                    <MudButton Variant="Variant.Filled" Color="Color.Warning" Size="Size.Small" Disabled="@IsBusy" StartIcon="@Icons.Material.Filled.FolderShared" OnClick="UseGlobalSteamCmdDirectoryAsync">Use Global Folder</MudButton>
+                                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@IsBusy" StartIcon="@Icons.Material.Filled.FolderShared" OnClick="UseGlobalSteamCmdDirectoryAsync">Use Global Folder</MudButton>
                                 </MudStack>
                             </MudAlert>
                         }
@@ -909,7 +887,7 @@ else
             <MudTabPanel Text="Mods">
                 <MudGrid Class="mt-3">
                     <MudItem xs="12" md="4">
-                        <MudPaper Class="pa-4">
+                        <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                             <MudStack Spacing="3">
                                 <MudText Typo="Typo.h6">@(IsReforger ? "Add Reforger Add-on" : "Add Workshop Mod")</MudText>
                                 <MudTextField @bind-Value="_newWorkshopId" Label="@(IsReforger ? "Add-on ID" : "Workshop ID")" Required="true" Variant="Variant.Outlined" />
@@ -951,7 +929,7 @@ else
                                     @if (_reforgerSearchResults.Count > 0)
                                     {
                                         <MudStack Row AlignItems="AlignItems.Center">
-                                            <MudText Typo="Typo.caption">@_reforgerSearchTotalCount result(s) found. Page @_reforgerSearchPage, showing @_reforgerSearchResults.Count.</MudText>
+                                            <MudText Typo="Typo.caption">@DisplayNames.Count(_reforgerSearchTotalCount, "result") found. Page @_reforgerSearchPage, showing @_reforgerSearchResults.Count.</MudText>
                                             <MudSpacer />
                                             <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="@(_reforgerSearchBusy || _reforgerSearchPage <= 1)" OnClick="@(() => LoadReforgerWorkshopPageAsync(_reforgerSearchPage - 1))">Previous</MudButton>
                                             <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="@(_reforgerSearchBusy || !HasNextReforgerSearchPage)" OnClick="@(() => LoadReforgerWorkshopPageAsync(_reforgerSearchPage + 1))">Next</MudButton>
@@ -973,13 +951,13 @@ else
                                                         }
                                                         @if (!string.IsNullOrWhiteSpace(context.Summary))
                                                         {
-                                                            <MudText Typo="Typo.caption">@DisplayFormatters.TrimOneLine(context.Summary, 140)</MudText>
+                                                            <MudText Typo="Typo.caption">@context.Summary</MudText>
                                                         }
                                                         @if (context.Tags.Count > 0)
                                                         {
                                                             <MudText Typo="Typo.caption">@string.Join(", ", context.Tags)</MudText>
                                                         }
-                                                        <MudText Typo="Typo.caption">@context.SubscriberCount subscriber(s), @DisplayFormatters.FormatRating(context.AverageRating)</MudText>
+                                                        <MudText Typo="Typo.caption">@DisplayNames.Count(context.SubscriberCount, "subscriber"), @DisplayFormatters.FormatRating(context.AverageRating)</MudText>
                                                     </MudStack>
                                                 </MudTd>
                                                 <MudTd>
@@ -989,7 +967,7 @@ else
                                                     </MudStack>
                                                 </MudTd>
                                                 <MudTd>
-                                                    <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => AddReforgerWorkshopResultAsync(context))">Add</MudButton>
+                                                    <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => AddReforgerWorkshopResultAsync(context))">Add</MudButton>
                                                 </MudTd>
                                             </RowTemplate>
                                         </MudTable>
@@ -1007,7 +985,7 @@ else
                                     @if (_collectionPreview is not null)
                                     {
                                         <MudAlert Severity="Severity.Info" Dense="true">
-                                            @_collectionPreview.TotalItems item(s), @_collectionPreview.NewItems new, @_collectionPreview.DuplicateItems duplicate.
+                                            @DisplayNames.Count(_collectionPreview.TotalItems, "item"), @_collectionPreview.NewItems new, @_collectionPreview.DuplicateItems duplicate.
                                         </MudAlert>
                                         <MudTable Items="@_collectionPreview.Items" Dense="true" Hover="true" Elevation="0">
                                             <HeaderContent>
@@ -1033,20 +1011,29 @@ else
                         </MudPaper>
                     </MudItem>
                     <MudItem xs="12" md="8">
-                        <MudPaper Class="pa-4">
+                        <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                             <MudStack Spacing="2">
                                 <MudStack Row AlignItems="AlignItems.Center">
                                     <MudText Typo="Typo.h6">@(_modPreset?.PresetName ?? "Mods")</MudText>
                                     <MudSpacer />
                                     @if (!IsReforger)
                                     {
-                                        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Replay" Disabled="@(!HasFailedMods || HasRunningWorkshopUpdate)" OnClick="RetryFailedModsAsync">Retry Failed</MudButton>
-                                        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ManageSearch" OnClick="CheckModUpdatesAsync">Check Updates</MudButton>
-                                        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Download" Disabled="@(SelectedModCount == 0 || HasRunningWorkshopUpdate)" OnClick="UpdateSelectedModsAsync">Update Selected (@SelectedModCount)</MudButton>
+                                        @if (SelectedModCount > 0)
+                                        {
+                                            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Download" Disabled="@HasRunningWorkshopUpdate" OnClick="UpdateSelectedModsAsync">Update Selected (@SelectedModCount)</MudButton>
+                                        }
                                         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.SystemUpdateAlt" Disabled="@HasRunningWorkshopUpdate" OnClick="UpdateEnabledModsAsync">Update Enabled</MudButton>
-                                        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.VpnKey" OnClick="SyncModKeysAsync">Sync Keys</MudButton>
+                                        <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="More mod actions">
+                                            <MudMenuItem Icon="@Icons.Material.Filled.ManageSearch" OnClick="CheckModUpdatesAsync">Check Updates</MudMenuItem>
+                                            <MudMenuItem Icon="@Icons.Material.Filled.Replay" Disabled="@(!HasFailedMods || HasRunningWorkshopUpdate)" OnClick="RetryFailedModsAsync">Retry Failed</MudMenuItem>
+                                            <MudMenuItem Icon="@Icons.Material.Filled.VpnKey" OnClick="SyncModKeysAsync">Sync Keys</MudMenuItem>
+                                            <MudMenuItem Icon="@Icons.Material.Filled.Refresh" OnClick="LoadModsAsync">Refresh</MudMenuItem>
+                                        </MudMenu>
                                     }
-                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadModsAsync">Refresh</MudButton>
+                                    else
+                                    {
+                                        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadModsAsync">Refresh</MudButton>
+                                    }
                                 </MudStack>
                                 @if (IsReforger)
                                 {
@@ -1056,50 +1043,51 @@ else
                                 {
                                     <MudProgressLinear Indeterminate="true" Color="Color.Info" />
                                 }
-                                <MudGrid>
-                                    <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Total</MudText><MudText Typo="Typo.h6">@ModCount()</MudText></MudPaper></MudItem>
-                                    <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Downloaded</MudText><MudText Typo="Typo.h6">@ModCount(WorkshopModUpdateState.Current)</MudText></MudPaper></MudItem>
-                                    <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Needs download</MudText><MudText Typo="Typo.h6">@ModCount(WorkshopModUpdateState.NotDownloaded)</MudText></MudPaper></MudItem>
-                                    <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Updates</MudText><MudText Typo="Typo.h6">@ModCount(WorkshopModUpdateState.UpdateAvailable)</MudText></MudPaper></MudItem>
-                                    <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Missing</MudText><MudText Typo="Typo.h6">@ModCount(WorkshopModUpdateState.Missing)</MudText></MudPaper></MudItem>
-                                    <MudItem xs="6" sm="4" md="2"><MudPaper Class="pa-2" Elevation="0"><MudText Typo="Typo.caption">Failed</MudText><MudText Typo="Typo.h6">@ModCount(WorkshopModUpdateState.Failed)</MudText></MudPaper></MudItem>
-                                </MudGrid>
+                                <div class="bsm-mod-stats">
+                                    <div class="bsm-mod-stat-tile"><span class="bsm-stat-label">Total</span><span class="bsm-stat-value">@ModCount()</span></div>
+                                    <div class="bsm-mod-stat-tile bsm-mod-stat-success"><span class="bsm-stat-label">Downloaded</span><span class="bsm-stat-value">@ModCount(WorkshopModUpdateState.Current)</span></div>
+                                    <div class="bsm-mod-stat-tile bsm-mod-stat-warning"><span class="bsm-stat-label">Needs download</span><span class="bsm-stat-value">@ModCount(WorkshopModUpdateState.NotDownloaded)</span></div>
+                                    <div class="bsm-mod-stat-tile bsm-mod-stat-info"><span class="bsm-stat-label">Updates</span><span class="bsm-stat-value">@ModCount(WorkshopModUpdateState.UpdateAvailable)</span></div>
+                                    <div class="bsm-mod-stat-tile bsm-mod-stat-warning"><span class="bsm-stat-label">Missing</span><span class="bsm-stat-value">@ModCount(WorkshopModUpdateState.Missing)</span></div>
+                                    <div class="bsm-mod-stat-tile bsm-mod-stat-error"><span class="bsm-stat-label">Failed</span><span class="bsm-stat-value">@ModCount(WorkshopModUpdateState.Failed)</span></div>
+                                </div>
                                 <MudTable Items="@(_modPreset?.Entries ?? [])" Dense="true" Hover="true" Elevation="0">
                                     <HeaderContent>
-                                        <MudTh><MudCheckBox T="bool" Value="@AreAllModsSelected" ValueChanged="SetAllModsSelected" Color="Color.Primary" Dense="true" /></MudTh>
+                                        <MudTh><MudCheckBox T="bool" Value="@AreAllModsSelected" ValueChanged="SetAllModsSelected" Color="Color.Primary" Dense="true" AriaLabel="Select all mods" /></MudTh>
                                         <MudTh>Enabled</MudTh>
                                         <MudTh>Mod</MudTh>
                                         <MudTh>Type</MudTh>
                                         <MudTh>Status</MudTh>
-                                        <MudTh>Path</MudTh>
-                                        <MudTh></MudTh>
+                                        <MudTh><span class="d-sr-only">Actions</span></MudTh>
                                     </HeaderContent>
                                     <RowTemplate>
-                                        <MudTd><MudCheckBox T="bool" Value="@IsModSelected(context.EntryId)" ValueChanged="@((bool value) => ToggleModSelection(context.EntryId, value))" Color="Color.Primary" Dense="true" /></MudTd>
-                                        <MudTd><MudSwitch Value="@context.IsEnabled" ValueChanged="@((bool value) => ToggleModAsync(context.EntryId, value))" Color="Color.Primary" /></MudTd>
-                                        <MudTd>
-                                            <MudStack Spacing="0">
-                                                <MudText Typo="Typo.body2">@context.Title</MudText>
-                                                <MudText Typo="Typo.caption">@context.WorkshopId</MudText>
-                                            </MudStack>
+                                        <MudTd><MudCheckBox T="bool" Value="@IsModSelected(context.EntryId)" ValueChanged="@((bool value) => ToggleModSelection(context.EntryId, value))" Color="Color.Primary" Dense="true" AriaLabel="@($"Select {context.Title}")" /></MudTd>
+                                        <MudTd><MudSwitch Value="@context.IsEnabled" ValueChanged="@((bool value) => ToggleModAsync(context.EntryId, value))" Color="Color.Primary" AriaLabel="@($"Enable {context.Title}")" /></MudTd>
+                                        <MudTd Class="bsm-mod-cell">
+                                            <span class="bsm-mod-title">@context.Title</span>
+                                            <span class="bsm-mod-meta">@context.WorkshopId</span>
+                                            @if (!string.IsNullOrWhiteSpace(context.LocalPath))
+                                            {
+                                                <span class="bsm-mod-path">@context.LocalPath</span>
+                                            }
                                         </MudTd>
                                         <MudTd>
                                             <MudStack Row Spacing="1">
                                                 @if (context.IsServerSide)
                                                 {
-                                                    <MudChip T="string" Size="Size.Small" Color="Color.Warning">Server</MudChip>
+                                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Server</MudChip>
                                                 }
                                                 @if (context.IsClientSide)
                                                 {
-                                                    <MudChip T="string" Size="Size.Small" Color="Color.Primary">Client</MudChip>
+                                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Client</MudChip>
                                                 }
                                                 @if (context.IsHeadlessClientSide)
                                                 {
-                                                    <MudChip T="string" Size="Size.Small" Color="Color.Info">Headless</MudChip>
+                                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Headless</MudChip>
                                                 }
                                                 @if (!context.IsServerSide && !context.IsClientSide && !context.IsHeadlessClientSide)
                                                 {
-                                                    <MudChip T="string" Size="Size.Small" Color="Color.Secondary">Keys only</MudChip>
+                                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Keys only</MudChip>
                                                 }
                                             </MudStack>
                                         </MudTd>
@@ -1110,29 +1098,23 @@ else
                                                 </MudTooltip>
                                                 @if (context.LastUpdatedAt is not null)
                                                 {
-                                                    <MudText Typo="Typo.caption">Local: @context.LastUpdatedAt.Value.ToLocalTime().ToString("g")</MudText>
+                                                    <span class="bsm-mod-meta">Downloaded <LocalTime Value="@context.LastUpdatedAt" /></span>
                                                 }
                                                 @if (context.RemoteUpdatedAt is not null)
                                                 {
-                                                    <MudText Typo="Typo.caption">Workshop: @context.RemoteUpdatedAt.Value.ToLocalTime().ToString("g")</MudText>
+                                                    <span class="bsm-mod-meta">Workshop <LocalTime Value="@context.RemoteUpdatedAt" /></span>
                                                 }
                                             </MudStack>
                                         </MudTd>
-                                        <MudTd>
-                                            <MudStack Spacing="0">
-                                                <MudText Typo="Typo.caption">@context.LocalPath</MudText>
-                                                <MudChip T="string" Size="Size.Small" Color="@(context.LocalPathExists ? Color.Success : Color.Error)">@(context.LocalPathExists ? "Found" : "Missing")</MudChip>
-                                            </MudStack>
-                                        </MudTd>
-                                        <MudTd>
-                                            <MudIconButton Icon="@Icons.Material.Filled.SystemUpdateAlt" Color="Color.Info" Size="Size.Small" Disabled="@HasRunningWorkshopUpdate" OnClick="@(() => UpdateModAsync(context.EntryId))" />
+                                        <MudTd Class="bsm-row-actions">
+                                            <MudIconButton Icon="@Icons.Material.Filled.SystemUpdateAlt" Size="Size.Small" aria-label="@($"Update {context.Title}")" Disabled="@HasRunningWorkshopUpdate" OnClick="@(() => UpdateModAsync(context.EntryId))" />
                                             @if (!string.IsNullOrWhiteSpace(context.LastUpdateMessage))
                                             {
                                                 <MudTooltip Text="Copy last update message">
-                                                    <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Color="Color.Default" Size="Size.Small" OnClick="@(() => CopyAsync(context.LastUpdateMessage!))" />
+                                                    <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Color="Color.Default" Size="Size.Small" aria-label="@($"Copy last update message for {context.Title}")" OnClick="@(() => CopyAsync(context.LastUpdateMessage!))" />
                                                 </MudTooltip>
                                             }
-                                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => RemoveModAsync(context.EntryId))" />
+                                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" aria-label="@($"Remove {context.Title}")" OnClick="@(() => RemoveModAsync(context.EntryId))" />
                                         </MudTd>
                                     </RowTemplate>
                                     <NoRecordsContent><MudText Typo="Typo.body2">No mods assigned.</MudText></NoRecordsContent>
@@ -1140,12 +1122,23 @@ else
                             </MudStack>
                         </MudPaper>
                     </MudItem>
+                    @if (!IsReforger && _server?.GameDefinition?.SteamWorkshopAppId is { } serverWorkshopAppId)
+                    {
+                        <MudItem xs="12">
+                            <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
+                                <SteamWorkshopBrowserPanel WorkshopAppId="serverWorkshopAppId"
+                                                           Hint="@($"{_server.GameDefinition.Name} Workshop. Mods are added with the launch roles set in Add Workshop Mod.")"
+                                                           IsAdded="IsServerModInstalled"
+                                                           OnAdd="AddSteamWorkshopModAsync" />
+                            </MudPaper>
+                        </MudItem>
+                    }
                 </MudGrid>
             </MudTabPanel>
             <MudTabPanel Text="History">
                 <MudGrid Class="mt-3">
                     <MudItem xs="12" md="6">
-                        <MudPaper Class="pa-4">
+                        <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                             <MudText Typo="Typo.h6" Class="mb-2">Recent Operations</MudText>
                             <MudTable Items="_taskExecutions" Dense="true" Hover="true" Elevation="0">
                                 <HeaderContent>
@@ -1155,9 +1148,9 @@ else
                                     <MudTh>Duration</MudTh>
                                 </HeaderContent>
                                 <RowTemplate>
-                                    <MudTd>@context.ActionKind</MudTd>
-                                    <MudTd><MudChip T="string" Size="Size.Small" Color="@OperationDisplayHelpers.GetTaskColor(context.State)">@context.State</MudChip></MudTd>
-                                    <MudTd>@((context.FinishedAt ?? context.StartedAt).ToLocalTime().ToString("g"))</MudTd>
+                                    <MudTd>@DisplayNames.Of(context.ActionKind)</MudTd>
+                                    <MudTd><MudChip T="string" Size="Size.Small" Color="@OperationDisplayHelpers.GetTaskColor(context.State)">@DisplayNames.Of(context.State)</MudChip></MudTd>
+                                    <MudTd><LocalTime Value="@(context.FinishedAt ?? context.StartedAt)" /></MudTd>
                                     <MudTd>@OperationDisplayHelpers.FormatDuration(context.StartedAt, context.FinishedAt)</MudTd>
                                 </RowTemplate>
                                 <NoRecordsContent>
@@ -1167,11 +1160,11 @@ else
                         </MudPaper>
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudPaper Class="pa-4">
+                        <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                             <MudStack Row AlignItems="AlignItems.Center" Class="mb-2 flex-wrap gap-2">
                                 <MudText Typo="Typo.h6">Recent Events</MudText>
                                 <MudSpacer />
-                                <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">Health @HealthEventCount</MudChip>
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Health @HealthEventCount</MudChip>
                                 <MudChip T="string" Size="Size.Small" Color="@(DiskWarningEventCount > 0 ? Color.Warning : Color.Default)" Variant="Variant.Outlined">Disk @DiskWarningEventCount</MudChip>
                             </MudStack>
                             @if (LatestHealthEvent is not null)
@@ -1189,9 +1182,9 @@ else
                                 </HeaderContent>
                                 <RowTemplate>
                                     <MudTd>@FormatEventType(context.EventType)</MudTd>
-                                    <MudTd><MudChip T="string" Size="Size.Small" Color="@GetEventSeverityColor(context.Severity)">@context.Severity</MudChip></MudTd>
+                                    <MudTd><MudChip T="string" Size="Size.Small" Color="@GetEventSeverityColor(context.Severity)">@DisplayNames.Of(context.Severity)</MudChip></MudTd>
                                     <MudTd>@context.Message</MudTd>
-                                    <MudTd>@context.CreatedAt.ToLocalTime().ToString("g")</MudTd>
+                                    <MudTd><LocalTime Value="@context.CreatedAt" /></MudTd>
                                 </RowTemplate>
                                 <NoRecordsContent>
                                     <MudText Typo="Typo.body2">No events recorded.</MudText>

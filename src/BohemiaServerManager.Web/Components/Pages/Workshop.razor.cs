@@ -1,3 +1,4 @@
+using BohemiaServerManager.Web.Components.Shared;
 using BohemiaServerManager.Core.Entities;
 using BohemiaServerManager.Core.Enums;
 using BohemiaServerManager.Core.Models;
@@ -23,6 +24,7 @@ public partial class Workshop
     private string _importNameOverride = "";
     private string _workshopIds = "";
     private string _collectionIdOrUrl = "";
+    private Guid _copySourcePresetId;
     private string _reforgerSearch = "";
     private string? _reforgerSearchError;
     private int _reforgerSearchTotalCount;
@@ -32,7 +34,6 @@ public partial class Workshop
     private bool _addServerSide;
     private bool _addClientSide = true;
     private bool _addHeadlessClientSide;
-    private bool _confirmDelete;
     private readonly HashSet<Guid> _selectedServerIds = [];
     private List<ReforgerWorkshopSearchResultModel> _reforgerSearchResults = [];
 
@@ -71,6 +72,7 @@ public partial class Workshop
     {
         _detail = await PresetService.GetAsync(presetId, CancellationToken.None);
         _renamePresetName = _detail.Name;
+        EnsureCopySourcePresetSelection();
         _selectedServerIds.Clear();
         foreach (var server in _detail.Servers.Where(x => x.IsAssigned))
         {
@@ -90,7 +92,7 @@ public partial class Workshop
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -109,7 +111,7 @@ public partial class Workshop
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -129,7 +131,7 @@ public partial class Workshop
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -143,12 +145,12 @@ public partial class Workshop
         try
         {
             var changed = await PresetService.CheckForUpdatesAsync(_detail.Id, CancellationToken.None);
-            Snackbar.Add($"Checked Workshop metadata; refreshed {changed} mod record(s).", Severity.Success);
+            Snackbar.Add($"Checked Workshop metadata; refreshed {DisplayNames.Count(changed, "mod record")}.", Severity.Success);
             await LoadAsync();
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -168,7 +170,26 @@ public partial class Workshop
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
+        }
+    }
+
+    private async Task CopyModsFromPresetAsync()
+    {
+        if (_detail is null || _copySourcePresetId == Guid.Empty)
+        {
+            return;
+        }
+
+        try
+        {
+            var copied = await PresetService.CopyEntriesAsync(_detail.Id, _copySourcePresetId, CancellationToken.None);
+            Snackbar.Add($"Copied {DisplayNames.Count(copied, "mod")} from source preset.", copied == 0 ? Severity.Info : Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -188,7 +209,7 @@ public partial class Workshop
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -206,14 +227,28 @@ public partial class Workshop
             var content = await reader.ReadToEndAsync();
             var result = await PresetService.ImportAsync(file.Name, content, _importNameOverride, CancellationToken.None);
             _importNameOverride = "";
-            Snackbar.Add($"Imported \"{result.PresetName}\" with {result.ImportedMods} mod(s).", Severity.Success);
+            Snackbar.Add($"Imported \"{result.PresetName}\" with {DisplayNames.Count(result.ImportedMods, "mod")}.", Severity.Success);
             await LoadAsync();
             await SelectPresetAsync(result.PresetId);
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
+    }
+
+    private async Task RequestDeletePresetAsync()
+    {
+        if (_detail is null
+            || !await DialogService.ConfirmAsync(
+                $"Delete preset \"{_detail.Name}\"?",
+                "Servers using this preset lose their mod assignment. Downloaded Workshop folders stay on disk.",
+                "Delete Preset"))
+        {
+            return;
+        }
+
+        await DeletePresetAsync();
     }
 
     private async Task DeletePresetAsync()
@@ -226,14 +261,13 @@ public partial class Workshop
         try
         {
             await PresetService.DeleteAsync(_detail.Id, CancellationToken.None);
-            _confirmDelete = false;
             _detail = null;
             Snackbar.Add("Preset deleted.", Severity.Success);
             await LoadAsync();
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -248,12 +282,34 @@ public partial class Workshop
         {
             var added = await PresetService.AddManyAsync(_detail.Id, _workshopIds, _addServerSide, _addClientSide, CancellationToken.None, _addHeadlessClientSide);
             _workshopIds = "";
-            Snackbar.Add($"Added {added} mod(s).", added == 0 ? Severity.Info : Severity.Success);
+            Snackbar.Add($"Added {DisplayNames.Count(added, "mod")}.", added == 0 ? Severity.Info : Severity.Success);
             await LoadAsync();
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
+        }
+    }
+
+    private int? PresetWorkshopAppId =>
+        _detail is null ? null : _gameDefinitions.FirstOrDefault(x => x.Id == _detail.GameDefinitionId)?.SteamWorkshopAppId;
+
+    private async Task AddSteamWorkshopResultAsync(SteamWorkshopSearchResultModel result)
+    {
+        if (_detail is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var added = await PresetService.AddManyAsync(_detail.Id, result.WorkshopId, _addServerSide, _addClientSide, CancellationToken.None, _addHeadlessClientSide);
+            Snackbar.Add(added == 0 ? $"{result.Title} is already in this preset." : $"Added {result.Title}.", added == 0 ? Severity.Info : Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -324,12 +380,12 @@ public partial class Workshop
                 isServerSide: false,
                 isClientSide: true,
                 CancellationToken.None);
-            Snackbar.Add($"Added {added} Reforger add-on(s), including dependencies.", added == 0 ? Severity.Info : Severity.Success);
+            Snackbar.Add($"Added {DisplayNames.Count(added, "Reforger add-on")}, including dependencies.", added == 0 ? Severity.Info : Severity.Success);
             await LoadAsync();
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -352,12 +408,12 @@ public partial class Workshop
         {
             var added = await PresetService.ImportCollectionAsync(_detail.Id, _collectionIdOrUrl, _addServerSide, _addClientSide, CancellationToken.None, _addHeadlessClientSide);
             _collectionIdOrUrl = "";
-            Snackbar.Add($"Imported {added} collection item(s).", added == 0 ? Severity.Info : Severity.Success);
+            Snackbar.Add($"Imported {DisplayNames.Count(added, "collection item")}.", added == 0 ? Severity.Info : Severity.Success);
             await LoadAsync();
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -367,10 +423,37 @@ public partial class Workshop
         await LoadAsync();
     }
 
-    private async Task RemoveModAsync(Guid entryId)
+    private Task RemoveModAsync(Guid entryId)
     {
-        await PresetService.RemoveEntryAsync(entryId, CancellationToken.None);
-        await LoadAsync();
+        var entry = _detail?.Entries.FirstOrDefault(x => x.EntryId == entryId);
+        if (_detail is null || entry is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        // Hide now, delete when the undo window closes.
+        _detail = _detail with { Entries = _detail.Entries.Where(x => x.EntryId != entryId).ToList() };
+        Snackbar.AddUndo(
+            $"Removed {entry.Title}.",
+            undo: () => InvokeAsync(async () =>
+            {
+                await LoadAsync();
+                StateHasChanged();
+            }),
+            commit: () => InvokeAsync(async () =>
+            {
+                try
+                {
+                    await PresetService.RemoveEntryAsync(entryId, CancellationToken.None);
+                    await LoadAsync();
+                    StateHasChanged();
+                }
+                catch (Exception ex)
+                {
+                    Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
+                }
+            }));
+        return Task.CompletedTask;
     }
 
     private async Task AssignPresetAsync()
@@ -383,12 +466,12 @@ public partial class Workshop
         try
         {
             await PresetService.AssignAsync(_detail.Id, _selectedServerIds.ToArray(), CancellationToken.None);
-            Snackbar.Add($"Assigned preset to {_selectedServerIds.Count} server(s).", Severity.Success);
+            Snackbar.Add($"Assigned preset to {DisplayNames.Count(_selectedServerIds.Count, "server")}.", Severity.Success);
             await LoadAsync();
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -397,14 +480,31 @@ public partial class Workshop
     private bool IsWorkshopEntryInPreset(string workshopId) =>
         _detail?.Entries.Any(x => string.Equals(x.WorkshopId, workshopId, StringComparison.OrdinalIgnoreCase)) == true;
 
+    private List<ModPresetSummaryModel> CompatibleCopySourcePresets =>
+        _detail is null
+            ? []
+            : _presets
+                .Where(x => x.Id != _detail.Id && x.GameDefinitionId == _detail.GameDefinitionId)
+                .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+    private void EnsureCopySourcePresetSelection()
+    {
+        var compatible = CompatibleCopySourcePresets;
+        if (compatible.Count == 0)
+        {
+            _copySourcePresetId = Guid.Empty;
+            return;
+        }
+
+        if (!compatible.Any(x => x.Id == _copySourcePresetId))
+        {
+            _copySourcePresetId = compatible[0].Id;
+        }
+    }
+
     private string GetPresetRowClass(ModPresetSummaryModel preset, int rowNumber) =>
         _detail?.Id == preset.Id ? "bsm-selected-row" : string.Empty;
-
-    private Variant GetPresetSelectVariant(Guid presetId) =>
-        _detail?.Id == presetId ? Variant.Filled : Variant.Outlined;
-
-    private string GetPresetSelectText(Guid presetId) =>
-        _detail?.Id == presetId ? "Selected" : "Open";
 
     private void ToggleServerSelection(Guid serverId, bool selected)
     {
@@ -417,24 +517,6 @@ public partial class Workshop
             _selectedServerIds.Remove(serverId);
         }
     }
-
-    private static Color GetModStatusColor(WorkshopModUpdateState state) => state switch
-    {
-        WorkshopModUpdateState.Current => Color.Success,
-        WorkshopModUpdateState.UpdateAvailable => Color.Info,
-        WorkshopModUpdateState.Missing => Color.Warning,
-        WorkshopModUpdateState.Failed => Color.Error,
-        _ => Color.Default
-    };
-
-    private static string GetModStatusText(WorkshopModUpdateState state) => state switch
-    {
-        WorkshopModUpdateState.Current => "Downloaded",
-        WorkshopModUpdateState.UpdateAvailable => "Update available",
-        WorkshopModUpdateState.Missing => "Folder missing",
-        WorkshopModUpdateState.Failed => "Update failed",
-        _ => "Needs download"
-    };
 
     private int ModCount(WorkshopModUpdateState? state = null) =>
         state is null

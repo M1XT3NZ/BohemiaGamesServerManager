@@ -131,6 +131,34 @@ public sealed class SteamCredentialStore(
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<string?> GetWebApiKeyAsync(CancellationToken cancellationToken)
+    {
+        var protectedKey = await GetValueAsync(WebApiKeyKey, cancellationToken);
+        return string.IsNullOrWhiteSpace(protectedKey)
+            ? null
+            : await UnprotectOrDiscardAsync(WebApiKeyKey, protectedKey, invalidateSession: false, cancellationToken);
+    }
+
+    public async Task SetWebApiKeyAsync(string? webApiKey, CancellationToken cancellationToken)
+    {
+        var trimmed = webApiKey?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            await DeleteAsync(WebApiKeyKey, cancellationToken);
+        }
+        else
+        {
+            if (trimmed.Length != 32 || !trimmed.All(Uri.IsHexDigit))
+            {
+                throw new InvalidOperationException("A Steam Web API key is 32 characters of 0-9 and A-F. Copy it from steamcommunity.com/dev/apikey.");
+            }
+
+            await UpsertAsync(WebApiKeyKey, _protector.Protect(trimmed), isSecret: true, cancellationToken);
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
     private async Task<string?> GetValueAsync(string key, CancellationToken cancellationToken) =>
         await dbContext.ApplicationSettings
             .Where(x => x.Key == key)
@@ -191,4 +219,5 @@ public sealed class SteamCredentialStore(
     private const string SessionLoginKey = "steamcmd:session-login";
     private const string SessionDirectoryKey = "steamcmd:session-directory";
     private const string SessionValidatedAtKey = "steamcmd:session-validated-at";
+    private const string WebApiKeyKey = "steam:web-api-key";
 }

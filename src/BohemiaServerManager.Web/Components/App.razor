@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
     <ResourcePreloader />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="@Assets["_content/MudBlazor/MudBlazor.min.css"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["BohemiaServerManager.Web.styles.css"]" />
@@ -19,6 +19,10 @@
     <Routes @rendermode="PageRenderMode" />
     <ReconnectModal />
     <script>
+        window.bsmBrowserTime = () => ({
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            locale: navigator.language
+        });
         window.bsmPrefersDark = () => window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
         window.BlazorDownloadText = (fileName, contentType, content) => {
             const blob = new Blob([content], { type: contentType || 'text/plain' });

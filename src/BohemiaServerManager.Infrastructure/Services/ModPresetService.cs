@@ -144,6 +144,55 @@ public sealed partial class ModPresetService(
         return copy.Id;
     }
 
+    public async Task<int> CopyEntriesAsync(Guid targetPresetId, Guid sourcePresetId, CancellationToken cancellationToken)
+    {
+        if (targetPresetId == sourcePresetId)
+        {
+            throw new InvalidOperationException("Select a different source preset.");
+        }
+
+        var target = await dbContext.ModPresets
+            .Include(x => x.Entries)
+            .FirstOrDefaultAsync(x => x.Id == targetPresetId, cancellationToken)
+            ?? throw new InvalidOperationException("Target mod preset was not found.");
+        var source = await dbContext.ModPresets
+            .Include(x => x.Entries)
+            .FirstOrDefaultAsync(x => x.Id == sourcePresetId, cancellationToken)
+            ?? throw new InvalidOperationException("Source mod preset was not found.");
+
+        if (target.GameDefinitionId != source.GameDefinitionId)
+        {
+            throw new InvalidOperationException("Mods can only be copied between presets for the same game branch.");
+        }
+
+        var existingModIds = target.Entries.Select(x => x.WorkshopModId).ToHashSet();
+        var nextSort = target.Entries.Select(x => (int?)x.SortOrder).Max() ?? 0;
+        var copied = 0;
+        foreach (var entry in source.Entries.OrderBy(x => x.SortOrder))
+        {
+            if (!existingModIds.Add(entry.WorkshopModId))
+            {
+                continue;
+            }
+
+            nextSort += 10;
+            dbContext.ModPresetEntries.Add(new ModPresetEntry
+            {
+                ModPresetId = target.Id,
+                WorkshopModId = entry.WorkshopModId,
+                SortOrder = nextSort,
+                IsEnabled = entry.IsEnabled,
+                IsServerSide = entry.IsServerSide,
+                IsHeadlessClientSide = entry.IsHeadlessClientSide
+            });
+            copied++;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await SyncKeysAndNotifyPresetServersChangedAsync(target.Id, cancellationToken);
+        return copied;
+    }
+
     public async Task DeleteAsync(Guid presetId, CancellationToken cancellationToken)
     {
         var preset = await dbContext.ModPresets.FirstOrDefaultAsync(x => x.Id == presetId, cancellationToken)

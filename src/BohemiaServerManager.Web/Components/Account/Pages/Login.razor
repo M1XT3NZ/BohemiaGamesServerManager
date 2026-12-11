@@ -9,26 +9,26 @@
 @inject ILogger<Login> Logger
 @inject IdentityRedirectManager RedirectManager
 
-<PageTitle>Log in</PageTitle>
+<PageTitle>Log In</PageTitle>
 
 <MudGrid Justify="Justify.Center">
     <MudItem xs="12" sm="8" md="5" lg="4">
         <MudPaper Class="pa-6 bsm-auth-card" Elevation="1">
             <MudStack Spacing="3">
-                <MudText Typo="Typo.h4">Log in</MudText>
+                <MudText Typo="Typo.h4">Log In</MudText>
                 <StatusMessage Message="@errorMessage" />
                 <EditForm EditContext="editContext" method="post" OnSubmit="LoginUser" FormName="login">
                     <DataAnnotationsValidator />
                     <MudStack Spacing="3">
-                        <MudStaticTextField For="@(() => Input.UserName)" @bind-Value="Input.UserName"
+                        <MudStaticTextField Variant="Variant.Outlined" For="@(() => Input.UserName)" @bind-Value="Input.UserName"
                                             Label="Username" Placeholder="admin"
                                             UserAttributes="@(new() { { "autocomplete", "username" }, { "aria-required", "true" } } )" />
-                        <MudStaticTextField For="@(() => Input.Password)" @bind-Value="Input.Password"
-                                            Label="Password" InputType="InputType.Password" Placeholder="password"
+                        <MudStaticTextField Variant="Variant.Outlined" For="@(() => Input.Password)" @bind-Value="Input.Password"
+                                            Label="Password" InputType="InputType.Password"
                                             UserAttributes="@(new() { { "autocomplete", "current-password" }, { "aria-required", "true" } } )" />
                         <MudStaticCheckBox For="@(() => Input.RememberMe)" @bind-Value="Input.RememberMe">Remember me</MudStaticCheckBox>
-                        <MudStaticButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" FormAction="FormAction.Submit">Log in</MudStaticButton>
-                        <MudButton Href="Account/Register" Variant="Variant.Text" FullWidth="true">Create account</MudButton>
+                        <MudStaticButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" FormAction="FormAction.Submit">Log In</MudStaticButton>
+                        <MudButton Href="Account/Register" Variant="Variant.Text" FullWidth="true">Create Account</MudButton>
                     </MudStack>
                 </EditForm>
             </MudStack>

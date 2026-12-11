@@ -41,11 +41,11 @@
                             <MudTh>Message</MudTh>
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd>@context.CreatedAt.ToLocalTime().ToString("g")</MudTd>
+                            <MudTd><LocalTime Value="@context.CreatedAt" /></MudTd>
                             <MudTd>@context.GameServer?.Name</MudTd>
                             <MudTd>
                                 <span class="bsm-grid-status @GetSeverityClass(context.Severity)">
-                                    <span class="bsm-status-dot @GetSeverityDotClass(context.Severity)"></span>@context.Severity
+                                    <span class="bsm-status-dot @GetSeverityDotClass(context.Severity)"></span>@DisplayNames.Of(context.Severity)
                                 </span>
                             </MudTd>
                             <MudTd>
@@ -67,7 +67,7 @@
                             <MudTh>Line</MudTh>
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd>@context.Timestamp.ToLocalTime().ToString("g")</MudTd>
+                            <MudTd><LocalTime Value="@context.Timestamp" /></MudTd>
                             <MudTd>@context.TaskExecution?.ActionKind</MudTd>
                             <MudTd>
                                 <span class="bsm-grid-status @(context.IsError ? "bsm-status-crashed" : "bsm-status-stopped")">

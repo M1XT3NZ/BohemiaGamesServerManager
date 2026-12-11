@@ -70,7 +70,7 @@ public partial class Home
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 

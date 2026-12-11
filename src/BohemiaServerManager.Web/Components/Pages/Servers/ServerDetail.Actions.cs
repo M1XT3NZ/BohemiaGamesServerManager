@@ -17,7 +17,7 @@ public partial class ServerDetail
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -31,7 +31,7 @@ public partial class ServerDetail
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -45,7 +45,7 @@ public partial class ServerDetail
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -59,7 +59,7 @@ public partial class ServerDetail
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -78,7 +78,7 @@ public partial class ServerDetail
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Copy failed: {ex.Message}", Severity.Error);
+            Snackbar.Add($"Copy failed: {ex.Message}", Severity.Error, options => options.RequireInteraction = true);
         }
     }
 

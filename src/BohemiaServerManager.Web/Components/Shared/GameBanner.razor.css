@@ -1,67 +1,61 @@
 .bsm-banner {
-    position: relative;
-    overflow: hidden;
-    padding: 14px 16px 12px;
-    min-height: 78px;
     display: flex;
-    align-items: flex-end;
-    border-bottom: 2px solid rgba(255, 255, 255, 0.08);
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
 }
 
-.bsm-banner-pattern {
-    position: absolute;
-    inset: 0;
-    background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0, rgba(255, 255, 255, 0.06) 2px, transparent 2px, transparent 14px);
-    opacity: 0.6;
+/* Identity tints are low-chroma on purpose so they never read as a status color. */
+.bsm-banner-mark {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 6px;
+    border: 1px solid;
+    font-family: "Barlow Semi Condensed", "Inter", sans-serif;
+    font-weight: 700;
+    font-size: 1rem;
+    letter-spacing: 0.02em;
 }
 
-.bsm-banner-icon {
-    position: absolute !important;
-    right: -14px;
-    top: -18px;
-    font-size: 118px !important;
-    width: 118px !important;
-    height: 118px !important;
-    opacity: 0.16;
-    transform: rotate(-14deg);
-}
+.bsm-banner-arma3 { color: #d9c79c; background: #2a2618; border-color: #4a4229; }
+.bsm-banner-reforger { color: #aac3d6; background: #1a232b; border-color: #2f4050; }
+.bsm-banner-dayz { color: #b6c9a2; background: #1d2618; border-color: #36452b; }
+.bsm-banner-default { color: #c4c6be; background: #1e201a; border-color: #41433c; }
 
 .bsm-banner-text {
-    position: relative;
-    z-index: 1;
     display: flex;
     flex-direction: column;
-    gap: 2px;
-}
-
-.bsm-banner-eyebrow {
-    font-size: 0.65rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 1.4px;
-    color: rgba(255, 255, 255, 0.75);
+    gap: 1px;
+    min-width: 0;
 }
 
 .bsm-banner-title {
-    font-size: 1.4rem;
-    font-weight: 800;
-    line-height: 1.1;
-    color: #fff;
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+    font-family: "Inter", "Segoe UI", sans-serif;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: #eeefeb;
+    overflow-wrap: anywhere;
 }
 
-.bsm-banner-arma3 {
-    background: linear-gradient(135deg, #2b2416 0%, #4d3c1f 55%, #8b5cf6 130%);
+.bsm-banner-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 0.8125rem;
+    color: #aaaca4;
 }
 
-.bsm-banner-dayz {
-    background: linear-gradient(135deg, #131d13 0%, #22331f 55%, #22c55e 140%);
-}
-
-.bsm-banner-reforger {
-    background: linear-gradient(135deg, #101a23 0%, #1f3242 55%, #22d3ee 140%);
-}
-
-.bsm-banner-default {
-    background: linear-gradient(135deg, #201b29 0%, #35294a 55%, #8b5cf6 140%);
+.bsm-banner-branch {
+    padding: 0 6px;
+    border: 1px solid #41433c;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: #aaaca4;
 }

@@ -12,6 +12,7 @@ internal static class WorkshopDisplayHelpers
         WorkshopModUpdateState.UpdateAvailable => Color.Info,
         WorkshopModUpdateState.Failed => Color.Error,
         WorkshopModUpdateState.Missing => Color.Warning,
+        WorkshopModUpdateState.NotDownloaded => Color.Warning,
         _ => Color.Default
     };
 

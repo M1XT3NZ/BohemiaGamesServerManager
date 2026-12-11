@@ -1,19 +1,17 @@
-@* Original stylized per-game banner: gradient identity + abstract icon + bold wordmark.
-   No copyrighted game art/screenshots are used here. *@
+@* Game identity: a small typographic mark per game plus the server name. Original artwork only;
+   no game logos or screenshots. *@
 
-<div class="bsm-banner @AccentClass">
-    <div class="bsm-banner-pattern" aria-hidden="true"></div>
-    <MudIcon Icon="@GameIcon" Class="bsm-banner-icon" aria-hidden="true" />
+<div class="bsm-banner">
+    <span class="bsm-banner-mark @AccentClass" aria-hidden="true">@Monogram</span>
     <div class="bsm-banner-text">
-        @if (!string.IsNullOrWhiteSpace(Branch))
-        {
-            <span class="bsm-banner-eyebrow">@Game &middot; @Branch</span>
-        }
-        else
-        {
-            <span class="bsm-banner-eyebrow">@Game</span>
-        }
         <span class="bsm-banner-title">@Name</span>
+        <span class="bsm-banner-eyebrow">
+            @Game
+            @if (!string.IsNullOrWhiteSpace(Branch))
+            {
+                <span class="bsm-banner-branch">@Branch</span>
+            }
+        </span>
     </div>
 </div>
 
@@ -22,7 +20,9 @@
     [Parameter] public string? Branch { get; set; }
     [Parameter, EditorRequired] public string Name { get; set; } = "";
 
-    private string AccentClass => Game.ToLowerInvariant() switch
+    private string Key => Game.ToLowerInvariant();
+
+    private string AccentClass => Key switch
     {
         var g when g.Contains("dayz") => "bsm-banner-dayz",
         var g when g.Contains("reforger") => "bsm-banner-reforger",
@@ -30,11 +30,11 @@
         _ => "bsm-banner-default"
     };
 
-    private string GameIcon => Game.ToLowerInvariant() switch
+    private string Monogram => Key switch
     {
-        var g when g.Contains("dayz") => Icons.Material.Filled.Coronavirus,
-        var g when g.Contains("reforger") => Icons.Material.Filled.Terrain,
-        var g when g.Contains("arma") => Icons.Material.Filled.MilitaryTech,
-        _ => Icons.Material.Filled.Dns
+        var g when g.Contains("dayz") => "DZ",
+        var g when g.Contains("reforger") => "AR",
+        var g when g.Contains("arma") => "A3",
+        _ => "SV"
     };
 }

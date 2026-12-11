@@ -1,11 +1,11 @@
 <MudCard Class="@($"bsm-server-card {StatusClass}")" Elevation="0">
     <div class="bsm-card-banner-wrap">
         <GameBanner Game="@Server.Game" Branch="@Server.Branch.ToString()" Name="@Server.Name" />
-        <span class="bsm-status-ribbon @StatusClass">@StatusLabel</span>
+        <span class="bsm-status-ribbon @StatusClass" role="status">@StatusLabel</span>
     </div>
     <MudCardContent>
         <div class="bsm-card-body-grid">
-            <RadialGauge Value="@Server.CpuPercent" Label="CPU" Size="76" />
+            <RadialGauge Value="@Server.CpuPercent" Label="CPU" DecimalPlaces="1" />
             <div class="bsm-mini-stats">
                 <div class="bsm-mini-stat">
                     <span class="bsm-mini-stat-label">Players</span>
@@ -40,27 +40,27 @@
     </MudCardContent>
     <div class="bsm-tile-actions">
         <MudTooltip Text="Start">
-            <button type="button" class="bsm-tile-btn bsm-tile-start" @onclick="@(() => OnStart.InvokeAsync(Server.Id))">
+            <button type="button" class="bsm-tile-btn bsm-tile-start" aria-label="@($"Start {Server.Name}")" @onclick="@(() => OnStart.InvokeAsync(Server.Id))">
                 <MudIcon Icon="@Icons.Material.Filled.PlayArrow" Size="Size.Small" />
             </button>
         </MudTooltip>
         <MudTooltip Text="Stop">
-            <button type="button" class="bsm-tile-btn bsm-tile-stop" @onclick="@(() => OnStop.InvokeAsync(Server.Id))">
+            <button type="button" class="bsm-tile-btn bsm-tile-stop" aria-label="@($"Stop {Server.Name}")" @onclick="@(() => OnStop.InvokeAsync(Server.Id))">
                 <MudIcon Icon="@Icons.Material.Filled.Stop" Size="Size.Small" />
             </button>
         </MudTooltip>
         <MudTooltip Text="Restart">
-            <button type="button" class="bsm-tile-btn bsm-tile-restart" @onclick="@(() => OnRestart.InvokeAsync(Server.Id))">
+            <button type="button" class="bsm-tile-btn bsm-tile-restart" aria-label="@($"Restart {Server.Name}")" @onclick="@(() => OnRestart.InvokeAsync(Server.Id))">
                 <MudIcon Icon="@Icons.Material.Filled.RestartAlt" Size="Size.Small" />
             </button>
         </MudTooltip>
         <MudTooltip Text="Update">
-            <button type="button" class="bsm-tile-btn bsm-tile-update" @onclick="@(() => OnUpdate.InvokeAsync(Server.Id))">
+            <button type="button" class="bsm-tile-btn bsm-tile-update" aria-label="@($"Update {Server.Name}")" @onclick="@(() => OnUpdate.InvokeAsync(Server.Id))">
                 <MudIcon Icon="@Icons.Material.Filled.SystemUpdateAlt" Size="Size.Small" />
             </button>
         </MudTooltip>
         <MudSpacer />
-        <a href="@($"servers/{Server.Id}")" class="bsm-tile-open">Open</a>
+        <a href="@($"servers/{Server.Id}")" class="bsm-tile-open" aria-label="@($"Open {Server.Name}")">Open<MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" /></a>
     </div>
 </MudCard>
 
@@ -76,18 +76,10 @@
         ServerRuntimeState.Running => "bsm-status-running",
         ServerRuntimeState.Updating => "bsm-status-updating",
         ServerRuntimeState.Crashed => "bsm-status-crashed",
-        ServerRuntimeState.Starting or ServerRuntimeState.Stopping => "bsm-status-transition",
+        ServerRuntimeState.Starting or ServerRuntimeState.Stopping or ServerRuntimeState.Unresponsive => "bsm-status-transition",
         _ => "bsm-status-stopped"
     };
 
-    private string StatusLabel => Server.RuntimeState switch
-    {
-        ServerRuntimeState.Running => "Online",
-        ServerRuntimeState.Updating => "Updating",
-        ServerRuntimeState.Crashed => "Crashed",
-        ServerRuntimeState.Starting => "Starting",
-        ServerRuntimeState.Stopping => "Stopping",
-        _ => "Offline"
-    };
+    private string StatusLabel => DisplayNames.Of(Server.RuntimeState);
 
 }

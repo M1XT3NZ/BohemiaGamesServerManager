@@ -18,7 +18,7 @@
 
     <MudGrid>
         <MudItem xs="12" md="4">
-            <MudPaper Class="pa-4 bsm-metric-card">
+            <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                 <MudStack Spacing="3">
                     <MudText Typo="Typo.h6">New Schedule</MudText>
                     <MudTextField @bind-Value="_model.Name" Label="Name" Variant="Variant.Outlined" HelperText="Optional. A name will be generated if this is left empty." />
@@ -31,7 +31,7 @@
                     <MudSelect T="ScheduledActionKind" @bind-Value="_model.ActionKind" Label="Action" Variant="Variant.Outlined">
                         @foreach (var action in _allowedActions)
                         {
-                            <MudSelectItem T="ScheduledActionKind" Value="@action">@action</MudSelectItem>
+                            <MudSelectItem T="ScheduledActionKind" Value="@action">@DisplayNames.Of(action)</MudSelectItem>
                         }
                     </MudSelect>
                     <MudSelect T="ScheduleTemplate" @bind-Value="_scheduleTemplate" Label="When" Variant="Variant.Outlined">
@@ -82,7 +82,7 @@
             </MudPaper>
         </MudItem>
         <MudItem xs="12" md="8">
-            <MudPaper Class="pa-4 bsm-metric-card">
+            <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                 <MudTable Items="_tasks" Dense="true" Hover="true" Elevation="0">
                     <HeaderContent>
                         <MudTh>Name</MudTh>
@@ -97,27 +97,27 @@
                     <RowTemplate>
                         <MudTd>@context.Name</MudTd>
                         <MudTd>@(context.GameServer?.Name ?? "Global")</MudTd>
-                        <MudTd>@context.ActionKind</MudTd>
+                        <MudTd>@DisplayNames.Of(context.ActionKind)</MudTd>
                         <MudTd>
                             <MudStack Spacing="0">
                                 <MudText Typo="Typo.body2">@DescribeCron(context.CronExpression)</MudText>
                                 <MudText Typo="Typo.caption">Cron: @context.CronExpression · @context.TimeZoneId</MudText>
                             </MudStack>
                         </MudTd>
-                        <MudTd>@FormatDateTime(context.NextRunAt)</MudTd>
+                        <MudTd><LocalTime Value="@context.NextRunAt" /></MudTd>
                         <MudTd>
                             <MudStack Spacing="0">
                                 <MudText Typo="Typo.body2">@(!string.IsNullOrWhiteSpace(context.LastResult) ? context.LastResult : "-")</MudText>
                                 @if (context.LastRunAt is not null)
                                 {
-                                    <MudText Typo="Typo.caption">@FormatDateTime(context.LastRunAt)</MudText>
+                                    <MudText Typo="Typo.caption"><LocalTime Value="@context.LastRunAt" /></MudText>
                                 }
                             </MudStack>
                         </MudTd>
                         <MudTd><span class="bsm-grid-status @(context.IsEnabled ? "bsm-status-running" : "bsm-status-stopped")"><span class="bsm-status-dot @(context.IsEnabled ? "online" : "offline")"></span>@(context.IsEnabled ? "Enabled" : "Disabled")</span></MudTd>
                         <MudTd>
-                            <MudIconButton Icon="@(context.IsEnabled ? Icons.Material.Filled.Pause : Icons.Material.Filled.PlayArrow)" Size="Size.Small" OnClick="@(() => ToggleAsync(context))" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteAsync(context.Id))" />
+                            <MudIconButton Icon="@(context.IsEnabled ? Icons.Material.Filled.Pause : Icons.Material.Filled.PlayArrow)" Size="Size.Small" aria-label="@($"{(context.IsEnabled ? "Pause" : "Resume")} {context.Name}")" OnClick="@(() => ToggleAsync(context))" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" aria-label="@($"Delete {context.Name}")" OnClick="@(() => DeleteAsync(context))" />
                         </MudTd>
                     </RowTemplate>
                     <NoRecordsContent>

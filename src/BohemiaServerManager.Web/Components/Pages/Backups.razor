@@ -2,6 +2,7 @@
 @attribute [Authorize(Policy = "ManageServers")]
 @inject ApplicationDbContext DbContext
 @inject ISnackbar Snackbar
+@inject IDialogService DialogService
 
 <PageTitle>Backups</PageTitle>
 
@@ -15,24 +16,12 @@
         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadAsync">Refresh</MudButton>
     </MudStack>
 
-    @if (_pendingDelete is not null)
-    {
-        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
-            <MudStack Row AlignItems="AlignItems.Center">
-                <MudText>Delete backup policy "@_pendingDelete.Name" and its records? Existing archive files are not removed from disk.</MudText>
-                <MudSpacer />
-                <MudButton Color="Color.Error" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Delete" OnClick="ConfirmDeleteAsync">Delete</MudButton>
-                <MudButton Variant="Variant.Text" OnClick="@(() => _pendingDelete = null)">Cancel</MudButton>
-            </MudStack>
-        </MudAlert>
-    }
-
     <MudGrid>
         <MudItem xs="12" md="4">
             <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                 <MudStack Spacing="3">
                     <MudText Typo="Typo.h6">@(_editingId is null ? "Create Backup Policy" : "Edit Backup Policy")</MudText>
-                    <MudAlert Severity="Severity.Info" Dense="true">Backup execution is part of the Phase 2 scheduler pipeline. These policies are saved now and will be used by that worker.</MudAlert>
+                    <MudAlert Severity="Severity.Info" Dense="true">Policies are saved now. Backups don't run automatically yet.</MudAlert>
                     <MudSelect T="Guid" @bind-Value="_serverId" Label="Server" Variant="Variant.Outlined">
                         @foreach (var server in _servers)
                         {
@@ -65,11 +54,11 @@
                         <RowTemplate>
                             <MudTd>@context.Name</MudTd>
                             <MudTd>@context.GameServer?.Name</MudTd>
-                            <MudTd>@context.RetentionDays day(s)</MudTd>
+                            <MudTd>@DisplayNames.Count(context.RetentionDays, "day")</MudTd>
                             <MudTd><span class="bsm-grid-status @(context.Compress ? "bsm-status-running" : "bsm-status-stopped")"><span class="bsm-status-dot @(context.Compress ? "online" : "offline")"></span>@(context.Compress ? "Yes" : "No")</span></MudTd>
                             <MudTd>
-                                <MudTooltip Text="Edit"><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => Edit(context))" /></MudTooltip>
-                                <MudTooltip Text="Delete"><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => _pendingDelete = context)" /></MudTooltip>
+                                <MudTooltip Text="Edit"><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" aria-label="@($"Edit {context.Name}")" OnClick="@(() => Edit(context))" /></MudTooltip>
+                                <MudTooltip Text="Delete"><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" aria-label="@($"Delete {context.Name}")" OnClick="@(() => RequestDeleteAsync(context))" /></MudTooltip>
                             </MudTd>
                         </RowTemplate>
                         <NoRecordsContent><MudText Typo="Typo.body2">No backup policies configured.</MudText></NoRecordsContent>
@@ -89,7 +78,7 @@
                             <MudTd>@context.ArchivePath</MudTd>
                             <MudTd>@DisplayFormatters.FormatByteSize(context.SizeBytes)</MudTd>
                             <MudTd><span class="bsm-grid-status @(context.Verified ? "bsm-status-running" : "bsm-status-transition")"><span class="bsm-status-dot @(context.Verified ? "online" : "busy")"></span>@(context.Verified ? "Verified" : "Unchecked")</span></MudTd>
-                            <MudTd>@((context.CompletedAt ?? context.CreatedAt).ToLocalTime().ToString("g"))</MudTd>
+                            <MudTd><LocalTime Value="@(context.CompletedAt ?? context.CreatedAt)" /></MudTd>
                         </RowTemplate>
                         <NoRecordsContent><MudText Typo="Typo.body2">No backup records yet.</MudText></NoRecordsContent>
                     </MudTable>

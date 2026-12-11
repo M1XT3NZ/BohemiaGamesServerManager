@@ -29,6 +29,27 @@ public partial class ServerDetail
 
     private sealed record SelectOption<T>(T Value, string Label);
 
+    private sealed record AntistasiMapTemplateOption
+    {
+        public AntistasiMapTemplateOption(string value, string label, params string[] matchTokens)
+            : this(value, label, false, matchTokens)
+        {
+        }
+
+        public AntistasiMapTemplateOption(string value, string label, bool alwaysAvailable, params string[] matchTokens)
+        {
+            Value = value;
+            Label = label;
+            AlwaysAvailable = alwaysAvailable;
+            MatchTokens = matchTokens;
+        }
+
+        public string Value { get; }
+        public string Label { get; }
+        public bool AlwaysAvailable { get; }
+        public string[] MatchTokens { get; }
+    }
+
     private sealed class DayZConfigurationEditModel
     {
         public string ServerName { get; set; } = "";

@@ -17,7 +17,7 @@
 }
 
     #components-reconnect-modal::backdrop {
-        background: rgba(10, 16, 28, 0.5);
+        background: rgba(5, 6, 4, 0.72);
     }
 
     #components-reconnect-modal.components-reconnect-show,
@@ -40,7 +40,7 @@
     align-items: center;
     justify-content: center;
     padding: 24px;
-    background: radial-gradient(90% 60% at 80% 0%, color-mix(in srgb, var(--mud-palette-primary, #594AE2) 12%, transparent), transparent 60%), radial-gradient(80% 55% at 0% 100%, color-mix(in srgb, var(--mud-palette-info, #2196f3) 16%, transparent), transparent 62%), rgba(8, 12, 20, 0.5);
+    background: rgba(5, 6, 4, 0.72);
 }
 
 .components-reconnect-surface {
@@ -192,16 +192,18 @@ dialog[open].components-resume-failed .components-resume-failed-visible {
     border: 1px solid transparent;
     border-radius: 999px;
     background-color: var(--mud-palette-primary, #594AE2);
-    color: #fff;
+    color: var(--mud-palette-primary-text, #0e0f0b);
     font-size: 0.875rem;
     font-weight: 600;
     line-height: 1.2;
     transition: filter 140ms ease, transform 140ms ease;
 }
 
-    #components-reconnect-button:hover,
-    #components-resume-button:hover {
-        filter: brightness(0.95);
+    @media (hover: hover) {
+        #components-reconnect-button:hover,
+        #components-resume-button:hover {
+            filter: brightness(0.95);
+        }
     }
 
     #components-reconnect-button:active,

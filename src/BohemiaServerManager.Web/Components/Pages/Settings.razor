@@ -22,7 +22,7 @@
             <MudText Typo="Typo.h6">SteamCMD</MudText>
             <PathField Label="Global SteamCMD folder" @bind-Value="_steamCmdDirectory" />
             <MudStack Row AlignItems="AlignItems.Center" Class="flex-wrap gap-2">
-                <span class="bsm-count-chip bsm-count-chip-primary">Login: @SteamLoginStatus</span>
+                <span class="bsm-count-chip">Login: @SteamLoginStatus</span>
                 <span class="bsm-count-chip @(_passwordConfigured ? "bsm-count-chip-success" : "bsm-count-chip-warning")">Password: @(_passwordConfigured ? "Configured" : "Not configured")</span>
                 <span class="bsm-count-chip @(_sessionValidatedAt is null ? "bsm-count-chip-warning" : "bsm-count-chip-success")">Session: @SteamSessionStatusText</span>
             </MudStack>
@@ -46,9 +46,9 @@
             {
                 <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
                     <MudStack Row AlignItems="AlignItems.Center">
-                        <MudText Typo="Typo.body2">@_serversUsingDifferentSteamCmd server(s) use a different SteamCMD folder and may not share the cached login.</MudText>
+                        <MudText Typo="Typo.body2">@(_serversUsingDifferentSteamCmd == 1 ? "1 server uses" : $"{_serversUsingDifferentSteamCmd} servers use") a different SteamCMD folder and may not share the cached login.</MudText>
                         <MudSpacer />
-                        <MudButton Variant="Variant.Filled" Color="Color.Warning" Size="Size.Small" StartIcon="@Icons.Material.Filled.FolderShared" OnClick="UseGlobalSteamCmdForAllAsync">Move All to Global Folder</MudButton>
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.FolderShared" OnClick="UseGlobalSteamCmdForAllAsync">Move All to Global Folder</MudButton>
                     </MudStack>
                 </MudAlert>
             }
@@ -69,11 +69,11 @@
                             <MudTextField @bind-Value="_steamGuardCode" Label="Steam Guard code" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" />
                             @if (_testingSteamLogin)
                             {
-                                <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Send" OnClick="SubmitSteamGuardCodeToRunningTestAsync">Submit Code</MudButton>
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Send" OnClick="SubmitSteamGuardCodeToRunningTestAsync">Submit Code</MudButton>
                             }
                             else
                             {
-                                <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Filled.VerifiedUser" OnClick="TestSteamLoginAsync">Test With Code</MudButton>
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.VerifiedUser" OnClick="TestSteamLoginAsync">Test With Code</MudButton>
                             }
                         </MudStack>
                     </MudStack>
@@ -86,7 +86,7 @@
                         <MudStack Spacing="1">
                             @foreach (var line in _steamTestLines)
                             {
-                                <MudText Typo="Typo.caption" Color="@(line.IsError ? Color.Error : Color.Default)">@line.Line</MudText>
+                                <MudText Typo="Typo.caption" Color="@(line.IsError ? Color.Error : Color.Default)">@(line.IsError ? "ERROR " : "")@line.Line</MudText>
                             }
                         </MudStack>
                     </MudExpansionPanel>
@@ -99,7 +99,7 @@
         <MudStack Spacing="3">
             <MudStack Spacing="0">
                 <MudText Typo="Typo.h6">Notifications</MudText>
-                <MudText Typo="Typo.body2" Class="bsm-muted">Start with Discord webhook delivery. Operation/event wiring can be expanded after the provider shape is stable.</MudText>
+                <MudText Typo="Typo.body2" Class="bsm-muted">Send server and operation alerts to a Discord channel through a webhook.</MudText>
             </MudStack>
             <MudGrid>
                 <MudItem xs="12" md="4">
@@ -122,7 +122,33 @@
                 }
                 <MudSpacer />
                 <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Send" OnClick="TestDiscordNotificationAsync" Disabled="@_testingDiscordNotification">Save and Test Discord</MudButton>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveDiscordNotificationsAsync" Disabled="@_testingDiscordNotification">Save Notifications</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveDiscordNotificationsAsync" Disabled="@_testingDiscordNotification">Save Notifications</MudButton>
+            </MudStack>
+        </MudStack>
+    </MudPaper>
+
+    <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
+        <MudStack Spacing="3">
+            <MudStack Spacing="0">
+                <MudText Typo="Typo.h6">Steam Workshop Browser</MudText>
+                <MudText Typo="Typo.body2" Class="bsm-muted">
+                    Search Arma 3 and DayZ mods from the Workshop page. Steam requires a free Web API key for Workshop search; create one at
+                    <MudLink Href="https://steamcommunity.com/dev/apikey" Target="_blank" Typo="Typo.body2">steamcommunity.com/dev/apikey</MudLink>.
+                    Arma Reforger add-ons need no key.
+                </MudText>
+            </MudStack>
+            <MudStack Row AlignItems="AlignItems.Center">
+                <span class="bsm-count-chip">@(_webApiKeyConfigured ? "Key: Configured" : "Key: Not set")</span>
+            </MudStack>
+            <MudTextField @bind-Value="_webApiKey" Label="@(_webApiKeyConfigured ? "New Steam Web API key" : "Steam Web API key")" InputType="InputType.Password" Variant="Variant.Outlined"
+                          HelperText="@(_webApiKeyConfigured ? "Leave blank to keep the saved key. Stored encrypted." : "32 characters. Stored encrypted.")" autocomplete="off" />
+            <MudStack Row AlignItems="AlignItems.Center">
+                <MudSpacer />
+                @if (_webApiKeyConfigured)
+                {
+                    <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.KeyOff" OnClick="RemoveWebApiKeyAsync">Remove Key</MudButton>
+                }
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveWebApiKeyAsync">Save Key</MudButton>
             </MudStack>
         </MudStack>
     </MudPaper>
@@ -137,7 +163,7 @@
             <MudStack Row AlignItems="AlignItems.Center">
                 <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Restore" OnClick="ResetServerRoot">Use Platform Defaults</MudButton>
                 <MudSpacer />
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveServerRootAsync">Save Storage Settings</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveServerRootAsync">Save Storage Settings</MudButton>
             </MudStack>
         </MudStack>
     </MudPaper>
@@ -158,7 +184,7 @@
             </MudGrid>
             <MudStack Row AlignItems="AlignItems.Center">
                 <MudSpacer />
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveLogRetentionAsync">Save Log Settings</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveLogRetentionAsync">Save Log Settings</MudButton>
             </MudStack>
         </MudStack>
     </MudPaper>
@@ -178,7 +204,7 @@
                             <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => CopyAsync(WindowsServiceInstallCommand))">Copy Install</MudButton>
                             <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => CopyAsync(WindowsServiceUninstallCommand))">Copy Uninstall</MudButton>
                         </MudStack>
-                        <MudTextField T="string" Value="@WindowsServiceUninstallCommand" Label="Uninstall command" ReadOnly="true" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" />
+                        <MudTextField T="string" Value="@WindowsServiceUninstallCommand" Label="Uninstall command" ReadOnly="true" Lines="2" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" />
                     </MudStack>
                 </MudTabPanel>
                 <MudTabPanel Text="Linux">

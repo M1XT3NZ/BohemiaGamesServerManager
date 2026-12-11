@@ -11,42 +11,40 @@
 
 <PageTitle>Two-factor authentication</PageTitle>
 
-<h1>Two-factor authentication</h1>
-<MudDivider />
-<StatusMessage Message="@message" />
-<p>Your login is protected with an authenticator app. Enter your authenticator code below.</p>
-<div class="row">
-    <div class="col-md-4">
-        <EditForm Model="Input" FormName="login-with-2fa" OnValidSubmit="OnValidSubmitAsync" method="post">
-            <input type="hidden" name="ReturnUrl" value="@ReturnUrl" />
-            <input type="hidden" name="RememberMe" value="@RememberMe" />
-            <DataAnnotationsValidator />
-            <ValidationSummary class="text-danger" role="alert" />
-            <div class="form-floating mb-3">
-                <InputText @bind-Value="Input.TwoFactorCode" id="Input.TwoFactorCode" class="form-control" autocomplete="off" />
-                <label for="Input.TwoFactorCode" class="form-label">Authenticator code</label>
-                <ValidationMessage For="() => Input.TwoFactorCode" class="text-danger" />
-            </div>
-            <div class="checkbox mb-3">
-                <label for="remember-machine" class="form-label">
-                    <InputCheckbox @bind-Value="Input.RememberMachine" />
-                    Remember this machine
-                </label>
-            </div>
-            <div>
-                <button type="submit" class="w-100 btn btn-lg btn-primary">Log in</button>
-            </div>
-        </EditForm>
-    </div>
-</div>
-<p>
-    Don't have access to your authenticator device? You can
-    <a class="mud-link mud-primary-text mud-link-underline-hover" href="Account/LoginWithRecoveryCode?ReturnUrl=@ReturnUrl">log in with a recovery code</a>.
-</p>
+<MudGrid Justify="Justify.Center">
+    <MudItem xs="12" sm="8" md="5" lg="4">
+        <MudPaper Class="pa-6 bsm-auth-card" Elevation="1">
+            <MudStack Spacing="3">
+                <MudText Typo="Typo.h4">Two-factor authentication</MudText>
+                <StatusMessage Message="@message" />
+                <MudText Typo="Typo.body2" Class="bsm-muted">Enter the code from your authenticator app.</MudText>
+                <EditForm Model="Input" FormName="login-with-2fa" OnValidSubmit="OnValidSubmitAsync" method="post">
+                    <input type="hidden" name="ReturnUrl" value="@ReturnUrl" />
+                    <input type="hidden" name="RememberMe" value="@RememberMe" />
+                    <DataAnnotationsValidator />
+                    <MudStack Spacing="3">
+                        <MudStaticTextField Variant="Variant.Outlined" For="@(() => Input.TwoFactorCode)" @bind-Value="Input.TwoFactorCode"
+                                            Label="Authenticator code" Placeholder="123456"
+                                            UserAttributes="@(new() { { "autocomplete", "one-time-code" }, { "inputmode", "numeric" }, { "aria-required", "true" } } )" />
+                        <MudStaticCheckBox For="@(() => Input.RememberMachine)" @bind-Value="Input.RememberMachine">Remember this machine</MudStaticCheckBox>
+                        <MudStaticButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" FormAction="FormAction.Submit">Log In</MudStaticButton>
+                    </MudStack>
+                </EditForm>
+                <MudText Typo="Typo.body2">
+                    No access to your authenticator app?
+                    <MudLink Href="@($"Account/LoginWithRecoveryCode?ReturnUrl={ReturnUrl}")">Log in with a recovery code</MudLink>
+                </MudText>
+            </MudStack>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
 
 @code {
     private string? message;
     private ApplicationUser user = default!;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
 
     [SupplyParameterFromForm]
     private InputModel Input { get; set; } = default!;
@@ -61,8 +59,14 @@
     {
         Input ??= new();
         // Ensure the user has gone through the username & password screen first
-        user = await SignInManager.GetTwoFactorAuthenticationUserAsync() ??
-            throw new InvalidOperationException("Unable to load two-factor authentication user.");
+        var twoFactorUser = await SignInManager.GetTwoFactorAuthenticationUserAsync();
+        if (twoFactorUser is null)
+        {
+            RedirectManager.RedirectToWithStatus("Account/Login", "Your sign-in step expired. Log in again to continue.", HttpContext);
+            return;
+        }
+
+        user = twoFactorUser;
     }
 
     private async Task OnValidSubmitAsync()

@@ -2,6 +2,7 @@
 @attribute [Authorize(Policy = "ManageServers")]
 @inject ApplicationDbContext DbContext
 @inject ISnackbar Snackbar
+@inject IDialogService DialogService
 
 <PageTitle>Profiles</PageTitle>
 
@@ -14,18 +15,6 @@
         <MudSpacer />
         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadAsync">Refresh</MudButton>
     </MudStack>
-
-    @if (_pendingDelete is not null)
-    {
-        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
-            <MudStack Row AlignItems="AlignItems.Center">
-                <MudText>Delete profile "@_pendingDelete.Name" and its revision history?</MudText>
-                <MudSpacer />
-                <MudButton Color="Color.Error" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Delete" OnClick="ConfirmDeleteAsync">Delete</MudButton>
-                <MudButton Variant="Variant.Text" OnClick="@(() => _pendingDelete = null)">Cancel</MudButton>
-            </MudStack>
-        </MudAlert>
-    }
 
     <MudGrid>
         <MudItem xs="12" md="4">
@@ -52,9 +41,9 @@
         <MudItem xs="12" md="8">
             <MudPaper Class="pa-3 bsm-metric-card bsm-filter-bar" Elevation="0">
                 <MudStack Row AlignItems="AlignItems.Center">
-                    <MudTextField @bind-Value="_search" Placeholder="Search profiles..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="bsm-search-input" />
+                    <MudTextField @bind-Value="_search" Label="Search profiles" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="bsm-search-input" />
                     <MudSpacer />
-                    <span class="bsm-count-chip bsm-count-chip-primary">@FilteredProfiles.Count() shown</span>
+                    <span class="bsm-count-chip">@FilteredProfiles.Count() shown</span>
                 </MudStack>
             </MudPaper>
 
@@ -75,11 +64,11 @@
                     </MudTd>
                     <MudTd><MudChip T="string" Size="Size.Small" Color="Color.Info">@GetKindName(context.Kind)</MudChip></MudTd>
                     <MudTd>@context.Revisions.Count</MudTd>
-                    <MudTd>@context.UpdatedAt.ToLocalTime().ToString("g")</MudTd>
+                    <MudTd><LocalTime Value="@context.UpdatedAt" /></MudTd>
                     <MudTd>
-                        <MudTooltip Text="Edit"><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => Edit(context))" /></MudTooltip>
-                        <MudTooltip Text="Duplicate"><MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" OnClick="@(() => DuplicateAsync(context))" /></MudTooltip>
-                        <MudTooltip Text="Delete"><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => _pendingDelete = context)" /></MudTooltip>
+                        <MudTooltip Text="Edit"><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" aria-label="@($"Edit {context.Name}")" OnClick="@(() => Edit(context))" /></MudTooltip>
+                        <MudTooltip Text="Duplicate"><MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" aria-label="@($"Duplicate {context.Name}")" OnClick="@(() => DuplicateAsync(context))" /></MudTooltip>
+                        <MudTooltip Text="Delete"><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" aria-label="@($"Delete {context.Name}")" OnClick="@(() => RequestDeleteAsync(context))" /></MudTooltip>
                     </MudTd>
                 </RowTemplate>
                 <NoRecordsContent>

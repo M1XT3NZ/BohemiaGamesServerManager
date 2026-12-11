@@ -7,6 +7,7 @@
 @inject ISteamCredentialStore SteamCredentialStore
 @inject IRealtimeNotifier RealtimeNotifier
 @inject ISnackbar Snackbar
+@inject IDialogService DialogService
 @inject IJSRuntime JS
 
 <PageTitle>Operations</PageTitle>
@@ -18,8 +19,8 @@
             <MudText Typo="Typo.caption" Class="bsm-muted">Persistent update timelines and retry actions.</MudText>
         </MudStack>
         <MudSpacer />
-        <MudButton Variant="Variant.Text" Color="Color.Success" StartIcon="@Icons.Material.Filled.DoneAll" OnClick="ClearSucceededAsync">Clear Succeeded</MudButton>
-        <MudButton Variant="Variant.Text" Color="Color.Warning" StartIcon="@Icons.Material.Filled.FilterAltOff" OnClick="ClearFilteredCompletedAsync">Clear Filtered Completed</MudButton>
+        <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.DoneAll" OnClick="ClearSucceededAsync">Clear Succeeded</MudButton>
+        <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.FilterAltOff" OnClick="ClearFilteredCompletedAsync">Clear Filtered Completed</MudButton>
         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="LoadAsync">Refresh</MudButton>
     </MudStack>
 
@@ -32,14 +33,14 @@
                 <MudSelect T="TaskExecutionState?" @bind-Value="_stateFilter" Label="State" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
                     @foreach (var state in Enum.GetValues<TaskExecutionState>())
                     {
-                        <MudSelectItem T="TaskExecutionState?" Value="@state">@state</MudSelectItem>
+                        <MudSelectItem T="TaskExecutionState?" Value="@state">@DisplayNames.Of(state)</MudSelectItem>
                     }
                 </MudSelect>
             </MudItem>
             <MudItem xs="12" md="3">
                 <MudSelect T="ScheduledActionKind?" @bind-Value="_actionFilter" Label="Action" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
-                    <MudSelectItem T="ScheduledActionKind?" Value="ScheduledActionKind.UpdateServer">UpdateServer</MudSelectItem>
-                    <MudSelectItem T="ScheduledActionKind?" Value="ScheduledActionKind.UpdateMods">UpdateMods</MudSelectItem>
+                    <MudSelectItem T="ScheduledActionKind?" Value="ScheduledActionKind.UpdateServer">Update server</MudSelectItem>
+                    <MudSelectItem T="ScheduledActionKind?" Value="ScheduledActionKind.UpdateMods">Update mods</MudSelectItem>
                 </MudSelect>
             </MudItem>
             <MudItem xs="12" md="3">
@@ -65,12 +66,12 @@
                         <MudGrid>
                             <MudItem xs="12" md="3">
                                 <MudStack Spacing="0">
-                                    <MudText Typo="Typo.subtitle2">@operation.ActionKind</MudText>
+                                    <MudText Typo="Typo.subtitle2">@DisplayNames.Of(operation.ActionKind)</MudText>
                                     <MudText Typo="Typo.caption">@(operation.GameServer?.Name ?? "Server deleted")</MudText>
                                 </MudStack>
                             </MudItem>
                             <MudItem xs="6" md="2">
-                                <MudChip T="string" Size="Size.Small" Color="@OperationDisplayHelpers.GetTaskColor(operation.State)">@operation.State</MudChip>
+                                <MudChip T="string" Size="Size.Small" Color="@OperationDisplayHelpers.GetTaskColor(operation.State)">@DisplayNames.Of(operation.State)</MudChip>
                                 @if (GetRetryCount(operation) > 0)
                                 {
                                     <MudChip T="string" Size="Size.Small" Color="Color.Warning">Retries: @GetRetryCount(operation)</MudChip>
@@ -94,15 +95,15 @@
                                 <MudStack Row AlignItems="AlignItems.Center" Justify="Justify.FlexEnd">
                                     @if (operation.State is TaskExecutionState.Running or TaskExecutionState.Queued)
                                     {
-                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Cancel" OnClick="@(() => CancelAsync(operation))">Cancel</MudButton>
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Cancel" OnClick="@(() => CancelAsync(operation))">Cancel</MudButton>
                                     }
                             else if (CanRetry(operation))
                             {
-                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info" StartIcon="@Icons.Material.Filled.Replay" OnClick="@(() => RetryAsync(operation))">Retry</MudButton>
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Replay" OnClick="@(() => RetryAsync(operation))">Retry</MudButton>
                             }
                             @if (operation.State is not (TaskExecutionState.Running or TaskExecutionState.Queued))
                             {
-                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Default" StartIcon="@Icons.Material.Filled.Clear" OnClick="@(() => ClearAsync(operation))">Clear</MudButton>
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.Clear" OnClick="@(() => ClearAsync(operation))">Clear</MudButton>
                             }
                         </MudStack>
                     </MudItem>
@@ -123,7 +124,7 @@
                                         <MudText Typo="Typo.body2">Steam Guard is required for this operation. Enter the emailed code, then save it and retry.</MudText>
                                         <MudStack Row AlignItems="AlignItems.Center">
                                             <MudTextField Value="@GetSteamGuardCode(operation.Id)" ValueChanged="@((string? value) => SetSteamGuardCode(operation.Id, value))" Label="Steam Guard code" Variant="Variant.Outlined" Margin="Margin.Dense" InputType="InputType.Password" />
-                                            <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Filled.VerifiedUser" OnClick="@(() => SaveSteamGuardAndRetryAsync(operation))" Disabled="@(!CanRetry(operation))">Save Code and Retry</MudButton>
+                                            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.VerifiedUser" OnClick="@(() => SaveSteamGuardAndRetryAsync(operation))" Disabled="@(!CanRetry(operation))">Save Code and Retry</MudButton>
                                         </MudStack>
                                     </MudStack>
                                 </MudAlert>
@@ -143,8 +144,8 @@
                                 </HeaderContent>
                                 <RowTemplate>
                                     <MudTd>@OperationDisplayHelpers.GetStageName(context.StageKind)</MudTd>
-                                    <MudTd><MudChip T="string" Size="Size.Small" Color="@OperationDisplayHelpers.GetTaskColor(context.State)">@context.State</MudChip></MudTd>
-                                    <MudTd>@(context.StartedAt?.ToLocalTime().ToString("g") ?? "-")</MudTd>
+                                    <MudTd><MudChip T="string" Size="Size.Small" Color="@OperationDisplayHelpers.GetTaskColor(context.State)">@DisplayNames.Of(context.State)</MudChip></MudTd>
+                                    <MudTd><LocalTime Value="@context.StartedAt" /></MudTd>
                                     <MudTd>@OperationDisplayHelpers.FormatDuration(context.StartedAt, context.FinishedAt)</MudTd>
                                     <MudTd>@(string.IsNullOrWhiteSpace(context.FailureMessage) ? context.Message : context.FailureMessage)</MudTd>
                                 </RowTemplate>
@@ -162,7 +163,7 @@
                                             @foreach (var line in operation.Logs.OrderBy(x => x.Sequence).TakeLast(120))
                                             {
                                                 <MudText Typo="Typo.caption" Color="@(line.IsError ? Color.Error : Color.Default)">
-                                                    @line.Timestamp.ToLocalTime().ToString("T") @line.Line
+                                                    <LocalTime Value="@line.Timestamp" Format="T" /> @(line.IsError ? "ERROR " : "")@line.Line
                                                 </MudText>
                                             }
                                         </MudStack>

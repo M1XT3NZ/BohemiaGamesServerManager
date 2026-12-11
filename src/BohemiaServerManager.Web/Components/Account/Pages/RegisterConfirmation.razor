@@ -10,13 +10,13 @@
 @inject NavigationManager NavigationManager
 @inject IdentityRedirectManager RedirectManager
 
-<PageTitle>Register confirmation</PageTitle>
+<PageTitle>Registration Confirmed</PageTitle>
 
 <MudGrid Justify="Justify.Center">
     <MudItem xs="12" sm="8" md="5" lg="4">
         <MudPaper Class="pa-6 bsm-auth-card" Elevation="1">
             <MudStack Spacing="3">
-                <MudText Typo="Typo.h4">Register confirmation</MudText>
+                <MudText Typo="Typo.h4">Registration Confirmed</MudText>
                 <StatusMessage Message="@statusMessage" />
 
                 @if (emailConfirmationLink is not null)

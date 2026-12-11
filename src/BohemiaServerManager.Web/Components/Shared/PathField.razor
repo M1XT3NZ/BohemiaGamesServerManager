@@ -7,10 +7,10 @@
                   Variant="Variant.Outlined"
                   Margin="Margin.Dense"
                   Adornment="Adornment.End"
-                  AdornmentIcon="@Icons.Material.Filled.Folder" />
+                  AdornmentIcon="@Icons.Material.Filled.Folder"
+                  HelperText="@HelperText" />
     <div class="bsm-path-status">
-        <span class="bsm-status-dot @StateDotClass"></span>
-        <MudChip T="string" Size="Size.Small" Color="@StateColor" Variant="Variant.Filled">@StateText</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="@StateColor" Variant="Variant.Text">@StateText</MudChip>
     </div>
 </MudStack>
 
@@ -25,24 +25,22 @@
         {
             if (!Path.IsPathRooted(Value))
             {
-                return "Invalid path";
+                return "Enter a full path";
             }
 
             return Directory.Exists(Value) ? "Existing folder" : "Will be created";
         }
     }
 
+    private string? HelperText => StateText == "Enter a full path"
+        ? (OperatingSystem.IsWindows() ? "Start with a drive letter, such as D:\\Servers\\Arma3." : "Start with /, such as /srv/arma3.")
+        : null;
+
     private Color StateColor => StateText switch
     {
-        "Existing folder" => Color.Info,
-        "Will be created" => Color.Success,
+        "Existing folder" => Color.Success,
+        "Will be created" => Color.Info,
         _ => Color.Error
     };
 
-    private string StateDotClass => StateText switch
-    {
-        "Existing folder" => "online",
-        "Will be created" => "busy",
-        _ => "error"
-    };
 }

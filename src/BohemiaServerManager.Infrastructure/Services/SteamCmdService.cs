@@ -45,7 +45,8 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
 
             startInfo.ArgumentList.Add("+force_install_dir");
             startInfo.ArgumentList.Add(request.InstallationDirectory);
-            AddLoginArguments(startInfo, request.LoginName, request.Password, request.SteamGuardCode, request.PreferCachedLogin);
+            var useCachedLogin = ResolveCachedLogin(request.SteamCmdDirectory, request.LoginName, request.Password, request.PreferCachedLogin);
+            AddLoginArguments(startInfo, request.LoginName, request.Password, request.SteamGuardCode, useCachedLogin);
 
             startInfo.ArgumentList.Add("+app_update");
             startInfo.ArgumentList.Add(request.AppId.ToString());
@@ -70,17 +71,25 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
             using var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
             logger.LogInformation("Starting SteamCMD update for app {AppId} into {InstallationDirectory}", request.AppId, request.InstallationDirectory);
 
+            var consoleLogOffset = GetConsoleLogLength(request.SteamCmdDirectory);
             if (!process.Start())
             {
                 yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "SteamCMD failed to start.", true);
                 yield break;
             }
 
+            if (request.PreferCachedLogin && !useCachedLogin)
+            {
+                yield return new SteamCmdOutput(DateTimeOffset.UtcNow, CachedLoginMissingMessage, false);
+            }
+
+            CloseInputIfUnused(process, request.SteamGuardCode);
             var stdout = ReadLinesAsync(process.StandardOutput, false, cancellationToken);
             var stderr = ReadLinesAsync(process.StandardError, true, cancellationToken);
+            var live = TailConsoleLogAsync(request.SteamCmdDirectory, consoleLogOffset, process, cancellationToken);
             try
             {
-                await foreach (var line in MergeAsync(stdout, stderr, cancellationToken))
+                await foreach (var line in MergeAsync(stdout, stderr, live, cancellationToken))
                 {
                     if (!string.IsNullOrWhiteSpace(request.SteamGuardCode) && RequestsSteamGuardCode(line.Line))
                     {
@@ -156,7 +165,8 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
 
             startInfo.ArgumentList.Add("+force_install_dir");
             startInfo.ArgumentList.Add(request.DownloadDirectory);
-            AddLoginArguments(startInfo, request.LoginName, request.Password, request.SteamGuardCode, request.PreferCachedLogin);
+            var useCachedLogin = ResolveCachedLogin(request.SteamCmdDirectory, request.LoginName, request.Password, request.PreferCachedLogin);
+            AddLoginArguments(startInfo, request.LoginName, request.Password, request.SteamGuardCode, useCachedLogin);
 
             foreach (var workshopId in request.WorkshopIds.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal))
             {
@@ -179,18 +189,26 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
                 request.WorkshopAppId,
                 request.WorkshopIds.Count);
 
+            var consoleLogOffset = GetConsoleLogLength(request.SteamCmdDirectory);
             if (!process.Start())
             {
                 yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "SteamCMD failed to start.", true);
                 yield break;
             }
 
+            if (request.PreferCachedLogin && !useCachedLogin)
+            {
+                yield return new SteamCmdOutput(DateTimeOffset.UtcNow, CachedLoginMissingMessage, false);
+            }
+
+            CloseInputIfUnused(process, request.SteamGuardCode);
             try
             {
                 var stdout = ReadLinesAsync(process.StandardOutput, false, cancellationToken);
                 var stderr = ReadLinesAsync(process.StandardError, true, cancellationToken);
+                var live = TailConsoleLogAsync(request.SteamCmdDirectory, consoleLogOffset, process, cancellationToken);
                 var failed = false;
-                await foreach (var line in MergeAsync(stdout, stderr, cancellationToken))
+                await foreach (var line in MergeAsync(stdout, stderr, live, cancellationToken))
                 {
                     if (!string.IsNullOrWhiteSpace(request.SteamGuardCode) && RequestsSteamGuardCode(line.Line))
                     {
@@ -254,6 +272,7 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
             using var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
             logger.LogInformation("Testing SteamCMD login for {LoginName}", SanitizeLoginName(request.LoginName));
 
+            var consoleLogOffset = GetConsoleLogLength(request.SteamCmdDirectory);
             if (!process.Start())
             {
                 yield return new SteamCmdOutput(DateTimeOffset.UtcNow, "SteamCMD failed to start.", true);
@@ -264,6 +283,7 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
             {
                 var stdout = ReadLinesAsync(process.StandardOutput, false, cancellationToken);
                 var stderr = ReadLinesAsync(process.StandardError, true, cancellationToken);
+                var live = TailConsoleLogAsync(request.SteamCmdDirectory, consoleLogOffset, process, cancellationToken);
                 var failed = false;
                 using var steamGuardCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 var steamGuardSubmission = request.SteamGuardCodeProvider is null
@@ -272,7 +292,7 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
                         process,
                         request.SteamGuardCodeProvider,
                         steamGuardCancellation.Token);
-                await foreach (var line in MergeAsync(stdout, stderr, cancellationToken))
+                await foreach (var line in MergeAsync(stdout, stderr, live, cancellationToken))
                 {
                     if (!string.IsNullOrWhiteSpace(request.SteamGuardCode) && RequestsSteamGuardCode(line.Line))
                     {
@@ -419,6 +439,58 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
     private static SemaphoreSlim GetDirectoryLock(string directory) =>
         DirectoryLocks.GetOrAdd(Path.GetFullPath(directory), _ => new SemaphoreSlim(1, 1));
 
+    private const string CachedLoginMissingMessage =
+        "SteamCMD has no saved login in this folder; signing in with the stored password instead.";
+
+    /// <summary>
+    /// A cached login only works while SteamCMD still holds the token in config/config.vdf.
+    /// SteamCMD drops it on its own (self-updates, expired tokens); without it, "+login user"
+    /// makes SteamCMD prompt for a password on the console and wait forever.
+    /// </summary>
+    private static bool ResolveCachedLogin(string steamCmdDirectory, string loginName, string? password, bool preferCachedLogin)
+    {
+        if (!preferCachedLogin)
+        {
+            return false;
+        }
+
+        return HasCachedLogin(steamCmdDirectory) || string.IsNullOrWhiteSpace(password);
+    }
+
+    private static bool HasCachedLogin(string steamCmdDirectory)
+    {
+        try
+        {
+            var config = Path.Combine(steamCmdDirectory, "config", "config.vdf");
+            return File.Exists(config)
+                && File.ReadAllText(config).Contains("\"ConnectCache\"", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (IOException)
+        {
+            return true; // Locked or unreadable: keep the caller's choice.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    // With nothing to type, close stdin: a password prompt or a failed login then ends SteamCMD
+    // (it drops to its interactive "Steam>" prompt on failure) instead of hanging the operation.
+    private static void CloseInputIfUnused(Process process, string? steamGuardCode)
+    {
+        if (string.IsNullOrWhiteSpace(steamGuardCode))
+        {
+            try
+            {
+                process.StandardInput.Close();
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
     private static void AddLoginArguments(
         ProcessStartInfo startInfo,
         string loginName,
@@ -452,42 +524,213 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
         var buffer = new byte[256];
         var decoder = reader.CurrentEncoding.GetDecoder();
         var chars = new char[reader.CurrentEncoding.GetMaxCharCount(buffer.Length)];
+        var pending = new StringBuilder();
         while (!cancellationToken.IsCancellationRequested)
         {
             var length = await reader.BaseStream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
             if (length == 0)
             {
+                if (pending.Length > 0)
+                {
+                    yield return CreateLine(pending.ToString(), isError);
+                }
+
                 yield break;
             }
 
             var charCount = decoder.GetChars(buffer.AsSpan(0, length), chars, flush: false);
-            var chunk = new string(chars, 0, charCount)
+            pending.Append(chars, 0, charCount);
+            var text = pending.ToString()
                 .Replace("\r\n", "\n", StringComparison.Ordinal)
                 .Replace('\r', '\n');
+            pending.Clear();
 
-            foreach (var line in chunk.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            // Reads arrive in arbitrary chunks; only complete lines are emitted, so a line such as
+            // "Success! App '233780' fully installed." is never split in two.
+            var parts = text.Split('\n');
+            for (var i = 0; i < parts.Length - 1; i++)
             {
-                var failed = IsSteamCmdFailure(line);
-                var sanitized = Sanitize(line);
-                yield return new SteamCmdOutput(DateTimeOffset.UtcNow, sanitized, isError || failed || IsSteamCmdFailure(sanitized));
+                if (!string.IsNullOrWhiteSpace(parts[i]))
+                {
+                    yield return CreateLine(parts[i], isError);
+                }
+            }
+
+            var tail = parts[^1];
+            // Prompts ("Steam Guard code:", "password:") never end with a newline: emit them now.
+            if (tail.Length > MaximumPendingLineLength || IsPrompt(tail))
+            {
+                yield return CreateLine(tail, isError);
+            }
+            else
+            {
+                pending.Append(tail);
             }
         }
+    }
+
+    private const int MaximumPendingLineLength = 4096;
+    private static readonly TimeSpan ConsoleLogPollInterval = TimeSpan.FromMilliseconds(500);
+    private static readonly System.Text.RegularExpressions.Regex ConsoleLogTimestamp =
+        new(@"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]\s?", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static string GetConsoleLogPath(string steamCmdDirectory) =>
+        Path.Combine(steamCmdDirectory, "logs", "console_log.txt");
+
+    private static long GetConsoleLogLength(string steamCmdDirectory)
+    {
+        try
+        {
+            var info = new FileInfo(GetConsoleLogPath(steamCmdDirectory));
+            return info.Exists ? info.Length : 0;
+        }
+        catch (IOException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// SteamCMD block-buffers stdout when it is redirected, so progress ("Update state ...")
+    /// only arrives when it exits. It writes the same lines to logs/console_log.txt as they
+    /// happen, so follow that file for a live view while the process runs.
+    /// </summary>
+    private static async IAsyncEnumerable<SteamCmdOutput> TailConsoleLogAsync(
+        string steamCmdDirectory,
+        long offset,
+        Process process,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var path = GetConsoleLogPath(steamCmdDirectory);
+        var position = offset;
+        var pending = new StringBuilder();
+        var finalPass = false;
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            if (process.HasExited)
+            {
+                finalPass = true;
+            }
+
+            var chunk = ReadConsoleLogChunk(path, ref position);
+            if (chunk.Length > 0)
+            {
+                pending.Append(chunk);
+                var text = pending.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
+                pending.Clear();
+                var parts = text.Split('\n');
+                for (var i = 0; i < parts.Length - 1; i++)
+                {
+                    var line = ConsoleLogTimestamp.Replace(parts[i], "");
+                    if (!string.IsNullOrWhiteSpace(line))
+                    {
+                        yield return CreateLine(line, isError: false);
+                    }
+                }
+
+                var tail = ConsoleLogTimestamp.Replace(parts[^1], "");
+                if (IsPrompt(tail))
+                {
+                    yield return CreateLine(tail, isError: false);
+                }
+                else
+                {
+                    pending.Append(parts[^1]);
+                }
+            }
+
+            if (finalPass)
+            {
+                yield break;
+            }
+
+            try
+            {
+                await Task.Delay(ConsoleLogPollInterval, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                yield break;
+            }
+        }
+    }
+
+    private static string ReadConsoleLogChunk(string path, ref long position)
+    {
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return "";
+            }
+
+            using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (stream.Length < position)
+            {
+                position = 0; // Rotated or truncated.
+            }
+
+            if (stream.Length == position)
+            {
+                return "";
+            }
+
+            stream.Seek(position, SeekOrigin.Begin);
+            var buffer = new byte[Math.Min(stream.Length - position, 1024 * 1024)];
+            var read = stream.Read(buffer, 0, buffer.Length);
+            // Stop at the last complete UTF-8 line so a character is never split.
+            var end = Array.LastIndexOf(buffer, (byte)'\n', Math.Max(0, read - 1));
+            if (end < 0)
+            {
+                return "";
+            }
+
+            position += end + 1;
+            return Encoding.UTF8.GetString(buffer, 0, end + 1);
+        }
+        catch (IOException)
+        {
+            return "";
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return "";
+        }
+    }
+
+    private static bool IsPrompt(string text)
+    {
+        var trimmed = text.TrimEnd();
+        return trimmed.EndsWith(':') || RequestsSteamGuardCode(trimmed);
+    }
+
+    private static SteamCmdOutput CreateLine(string raw, bool isError)
+    {
+        var line = raw.Trim();
+        var sanitized = Sanitize(line);
+        return new SteamCmdOutput(DateTimeOffset.UtcNow, sanitized, isError || IsSteamCmdFailure(line) || IsSteamCmdFailure(sanitized));
     }
 
     private static async IAsyncEnumerable<SteamCmdOutput> MergeAsync(
         IAsyncEnumerable<SteamCmdOutput> left,
         IAsyncEnumerable<SteamCmdOutput> right,
+        IAsyncEnumerable<SteamCmdOutput> live,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        // The same line reaches us twice: live from console_log.txt and, when SteamCMD exits,
+        // again from its buffered stdout. Whichever copy comes first is shown; the other is dropped.
+        var seen = new Dictionary<string, int>[] { new(StringComparer.Ordinal), new(StringComparer.Ordinal) };
+        var seenSync = new object();
         var channel = Channel.CreateUnbounded<SteamCmdOutput>(new UnboundedChannelOptions
         {
             SingleReader = true,
             SingleWriter = false
         });
-        var remaining = 2;
+        var remaining = 3;
 
-        _ = Task.Run(() => PumpAsync(left), cancellationToken);
-        _ = Task.Run(() => PumpAsync(right), cancellationToken);
+        _ = Task.Run(() => PumpAsync(left, 0), cancellationToken);
+        _ = Task.Run(() => PumpAsync(right, 0), cancellationToken);
+        _ = Task.Run(() => PumpAsync(live, 1), cancellationToken);
 
         var lastOutputAt = DateTimeOffset.UtcNow;
         while (!cancellationToken.IsCancellationRequested)
@@ -521,13 +764,32 @@ public sealed class SteamCmdService(ILogger<SteamCmdService> logger) : ISteamCmd
 
         await channel.Reader.Completion.WaitAsync(cancellationToken);
 
-        async Task PumpAsync(IAsyncEnumerable<SteamCmdOutput> source)
+        bool IsDuplicate(SteamCmdOutput item, int origin)
+        {
+            lock (seenSync)
+            {
+                var other = seen[1 - origin];
+                if (other.TryGetValue(item.Line, out var count) && count > 0)
+                {
+                    other[item.Line] = count - 1;
+                    return true;
+                }
+
+                seen[origin][item.Line] = seen[origin].GetValueOrDefault(item.Line) + 1;
+                return false;
+            }
+        }
+
+        async Task PumpAsync(IAsyncEnumerable<SteamCmdOutput> source, int origin)
         {
             try
             {
                 await foreach (var item in source.WithCancellation(cancellationToken))
                 {
-                    await channel.Writer.WriteAsync(item, cancellationToken);
+                    if (!IsDuplicate(item, origin))
+                    {
+                        await channel.Writer.WriteAsync(item, cancellationToken);
+                    }
                 }
             }
             catch (OperationCanceledException)

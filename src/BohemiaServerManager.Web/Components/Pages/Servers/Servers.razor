@@ -5,6 +5,7 @@
 @inject IServerCommandService Commands
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
+@inject IDialogService DialogService
 
 <PageTitle>Servers</PageTitle>
 
@@ -18,23 +19,11 @@
         <MudButton Href="servers/create" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">Create Server</MudButton>
     </MudStack>
 
-    @if (_pendingDelete is not null)
-    {
-        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
-            <MudStack Row AlignItems="AlignItems.Center">
-                <MudText>Delete managed server "@_pendingDelete.Name" and its owned files?</MudText>
-                <MudSpacer />
-                <MudButton Color="Color.Error" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Delete" OnClick="ConfirmDeleteAsync">Delete</MudButton>
-                <MudButton Variant="Variant.Text" OnClick="@(() => _pendingDelete = null)">Cancel</MudButton>
-            </MudStack>
-        </MudAlert>
-    }
-
     <MudPaper Class="pa-3 bsm-metric-card bsm-filter-bar" Elevation="0">
         <MudStack Row AlignItems="AlignItems.Center" Spacing="2">
-            <MudTextField @bind-Value="_search" Placeholder="Search servers..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="bsm-search-input" />
+            <MudTextField @bind-Value="_search" Label="Search servers" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Class="bsm-search-input" />
             <MudSpacer />
-            <span class="bsm-count-chip bsm-count-chip-primary">@FilteredServers.Count() shown</span>
+            <span class="bsm-count-chip">@FilteredServers.Count() shown</span>
             <span class="bsm-count-chip bsm-count-chip-success">@_servers.Count(x => x.RuntimeState == ServerRuntimeState.Running) running</span>
         </MudStack>
     </MudPaper>
@@ -48,7 +37,7 @@
             <TemplateColumn Title="State">
                 <CellTemplate>
                     <span class="bsm-grid-status @ServerDisplayHelpers.GetStatusClass(context.Item.RuntimeState)">
-                        <span class="bsm-status-dot @GetStatusDotClass(context.Item.RuntimeState)"></span>@context.Item.RuntimeState
+                        <span class="bsm-status-dot" aria-hidden="true"></span>@DisplayNames.Of(context.Item.RuntimeState)
                     </span>
                 </CellTemplate>
             </TemplateColumn>
@@ -57,8 +46,8 @@
             <PropertyColumn Property="x => x.RconPort" Title="RCON" />
             <TemplateColumn Title="" CellClass="d-flex justify-end">
                 <CellTemplate>
-                    <MudTooltip Text="Open"><MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" OnClick="@(() => Navigation.NavigateTo($"servers/{context.Item.Id}"))" /></MudTooltip>
-                    <MudTooltip Text="Delete"><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => _pendingDelete = context.Item)" /></MudTooltip>
+                    <MudTooltip Text="Open"><MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" aria-label="@($"Open {context.Item.Name}")" OnClick="@(() => Navigation.NavigateTo($"servers/{context.Item.Id}"))" /></MudTooltip>
+                    <MudTooltip Text="Delete"><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" aria-label="@($"Delete {context.Item.Name}")" OnClick="@(() => RequestDeleteAsync(context.Item))" /></MudTooltip>
                 </CellTemplate>
             </TemplateColumn>
         </Columns>

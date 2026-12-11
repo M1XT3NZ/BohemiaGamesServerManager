@@ -12,7 +12,7 @@
     <MudStack Row AlignItems="AlignItems.Center" Class="bsm-page-header">
         <MudStack Spacing="0">
             <MudText Typo="Typo.h4">Dashboard</MudText>
-            <MudText Typo="Typo.body2" Class="bsm-muted">Live server state, host load, and recent activity.</MudText>
+            <MudText Typo="Typo.body2" Class="bsm-muted">Live state of your Arma and DayZ servers and the machine they run on.</MudText>
         </MudStack>
         <MudSpacer />
         <MudButton Href="servers/create" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">Create Server</MudButton>
@@ -21,37 +21,46 @@
     @if (_snapshot is null)
     {
         <MudGrid>
-            @for (var i = 0; i < 8; i++)
+            @for (var i = 0; i < 4; i++)
             {
-                <MudItem xs="12" sm="6" md="3"><MudSkeleton Height="96px" /></MudItem>
+                <MudItem xs="12" sm="6" md="3"><MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="96px" /></MudItem>
             }
         </MudGrid>
     }
     else
     {
-        <MudGrid>
-            <MudItem xs="6" md="3"><MetricCard Title="Total" Value="@_snapshot.TotalServers.ToString()" Icon="@Icons.Material.Filled.Storage" Color="Color.Primary" /></MudItem>
-            <MudItem xs="6" md="3"><MetricCard Title="Running" Value="@_snapshot.RunningServers.ToString()" Icon="@Icons.Material.Filled.PlayCircle" Color="Color.Success" /></MudItem>
-            <MudItem xs="6" md="3"><MetricCard Title="Stopped" Value="@_snapshot.StoppedServers.ToString()" Icon="@Icons.Material.Filled.StopCircle" Color="Color.Default" /></MudItem>
-            <MudItem xs="6" md="3"><MetricCard Title="Players" Value="@_snapshot.PlayersOnline.ToString()" Icon="@Icons.Material.Filled.Groups" Color="Color.Info" /></MudItem>
-        </MudGrid>
-
-        <MudPaper Class="pa-4 bsm-metric-card bsm-host-panel" Elevation="0">
-            <div class="bsm-panel-title">
-                <span class="bsm-nav-section-inline">Host Load</span>
+        <section class="bsm-overview" aria-label="Overview">
+            <div class="bsm-overview-stat">
+                <span class="bsm-stat-label">Servers</span>
+                <span class="bsm-stat-value">@_snapshot.TotalServers</span>
             </div>
-            <div class="bsm-gauge-row">
-                <RadialGauge Value="@_snapshot.CpuPercent" Label="CPU" Size="112" DecimalPlaces="1" />
-                <RadialGauge Value="@_snapshot.MemoryPercent" Label="Memory" Size="112" DecimalPlaces="1" />
-                <RadialGauge Value="@_snapshot.DiskPercent" Label="Disk" Size="112" DecimalPlaces="1" />
+            <div class="bsm-overview-stat">
+                <span class="bsm-stat-label"><span class="bsm-status-dot online" aria-hidden="true"></span>Online</span>
+                <span class="bsm-stat-value">@_snapshot.RunningServers</span>
             </div>
-        </MudPaper>
+            <div class="bsm-overview-stat">
+                <span class="bsm-stat-label"><span class="bsm-status-dot offline" aria-hidden="true"></span>Offline</span>
+                <span class="bsm-stat-value">@_snapshot.StoppedServers</span>
+            </div>
+            <div class="bsm-overview-stat">
+                <span class="bsm-stat-label">Players online</span>
+                <span class="bsm-stat-value">@_snapshot.PlayersOnline</span>
+            </div>
+            <div class="bsm-overview-host bsm-host-panel">
+                <span class="bsm-stat-label">Host load</span>
+                <div class="bsm-gauge-row">
+                    <RadialGauge Value="@_snapshot.CpuPercent" Label="CPU" DecimalPlaces="1" />
+                    <RadialGauge Value="@_snapshot.MemoryPercent" Label="Memory" DecimalPlaces="1" />
+                    <RadialGauge Value="@_snapshot.DiskPercent" Label="Disk" DecimalPlaces="1" />
+                </div>
+            </div>
+        </section>
 
         @if (_snapshot.Servers.Any())
         {
             <div class="bsm-section-heading">
                 <span class="bsm-nav-section-inline">Servers</span>
-                <MudText Typo="Typo.caption" Class="bsm-muted">@_snapshot.Servers.Count() tracked</MudText>
+                <MudButton Href="servers" Variant="Variant.Text" EndIcon="@Icons.Material.Filled.ChevronRight" Size="Size.Small">View All Servers</MudButton>
             </div>
             <MudGrid>
                 @foreach (var server in _snapshot.Servers)
@@ -65,9 +74,10 @@
         else
         {
             <MudPaper Class="pa-6 bsm-metric-card" Elevation="0">
-                <MudStack AlignItems="AlignItems.Center">
-                    <MudIcon Icon="@Icons.Material.Filled.Dns" Size="Size.Large" />
-                    <MudText Typo="Typo.h6">No servers configured</MudText>
+                <MudStack AlignItems="AlignItems.Center" Spacing="2">
+                    <MudIcon Icon="@Icons.Material.Filled.Dns" Size="Size.Large" Class="bsm-muted" />
+                    <MudText Typo="Typo.h6">No servers yet</MudText>
+                    <MudText Typo="Typo.body2" Class="bsm-muted">Create a server to install Arma 3, Arma Reforger or DayZ with SteamCMD.</MudText>
                     <MudButton Href="servers/create" Color="Color.Primary" Variant="Variant.Filled">Create Server</MudButton>
                 </MudStack>
             </MudPaper>

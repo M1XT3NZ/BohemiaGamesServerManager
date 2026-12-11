@@ -1,0 +1,24 @@
+@* Renders a timestamp in the viewer's time zone and locale (see BrowserTimeService). *@
+@implements IDisposable
+@inject BrowserTimeService BrowserTime
+
+@if (Value is null)
+{
+    @Fallback
+}
+else
+{
+    <time datetime="@Value.Value.ToString("O")">@BrowserTime.Format(Value, Format)</time>
+}
+
+@code {
+    [Parameter] public DateTimeOffset? Value { get; set; }
+    [Parameter] public string Format { get; set; } = "g";
+    [Parameter] public string Fallback { get; set; } = "-";
+
+    protected override void OnInitialized() => BrowserTime.Changed += OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => BrowserTime.Changed -= OnChanged;
+}

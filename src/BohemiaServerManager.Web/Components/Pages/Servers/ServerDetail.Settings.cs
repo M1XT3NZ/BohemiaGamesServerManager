@@ -68,7 +68,7 @@ public partial class ServerDetail
         catch (Exception ex)
         {
             _settingsError = ex.Message;
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -82,7 +82,7 @@ public partial class ServerDetail
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 

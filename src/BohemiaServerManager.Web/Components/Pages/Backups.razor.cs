@@ -89,7 +89,7 @@ public partial class Backups
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -102,6 +102,20 @@ public partial class Backups
         _retentionDays = definition.RetentionDays;
         _maximumBytes = definition.MaximumBytes;
         _compress = definition.Compress;
+    }
+
+    private async Task RequestDeleteAsync(BackupDefinition definition)
+    {
+        if (!await DialogService.ConfirmAsync(
+                $"Delete backup policy \"{definition.Name}\"?",
+                "The policy and its backup records are deleted. Archive files already on disk are kept.",
+                "Delete Policy"))
+        {
+            return;
+        }
+
+        _pendingDelete = definition;
+        await ConfirmDeleteAsync();
     }
 
     private async Task ConfirmDeleteAsync()

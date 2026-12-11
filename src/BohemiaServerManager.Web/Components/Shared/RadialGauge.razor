@@ -1,18 +1,18 @@
-@* HUD-style radial gauge: replaces thin linear progress bars with a bold ring readout. *@
+@* Labeled linear meter: label and value on one line, bar beneath. Easier to compare at a glance
+   than ring gauges, and the value is always printed, so the bar is never the only carrier. *@
 @using System.Globalization
 
-<div class="bsm-gauge" style="--gauge-size:@(Size)px">
-    <svg viewBox="0 0 120 120" class="bsm-gauge-svg">
-        <circle class="bsm-gauge-track" cx="60" cy="60" r="@Radius" />
-        <circle class="bsm-gauge-value @ColorClass" cx="60" cy="60" r="@Radius"
-                style="stroke-dasharray:@Circumference.ToString(CultureInfo.InvariantCulture); stroke-dashoffset:@Offset.ToString(CultureInfo.InvariantCulture)" />
-    </svg>
-    <div class="bsm-gauge-center">
-        <span class="bsm-gauge-number">@DisplayValue</span>
+<div class="bsm-meter @ColorClass">
+    <div class="bsm-meter-head">
         @if (!string.IsNullOrWhiteSpace(Label))
         {
-            <span class="bsm-gauge-label">@Label</span>
+            <span class="bsm-meter-label">@Label</span>
         }
+        <span class="bsm-meter-value">@DisplayValue</span>
+    </div>
+    <div class="bsm-meter-track" role="meter" aria-label="@Label" aria-valuemin="0" aria-valuemax="@Max.ToString(CultureInfo.InvariantCulture)"
+         aria-valuenow="@ClampedValue.ToString(CultureInfo.InvariantCulture)" aria-valuetext="@DisplayValue">
+        <div class="bsm-meter-fill" style="width:@Percent.ToString("0.##", CultureInfo.InvariantCulture)%"></div>
     </div>
 </div>
 
@@ -20,20 +20,19 @@
     [Parameter] public double Value { get; set; }
     [Parameter] public string? Label { get; set; }
     [Parameter] public string Suffix { get; set; } = "%";
+    /// <summary>Kept for call-site compatibility; meters size to their container.</summary>
     [Parameter] public int Size { get; set; } = 108;
     [Parameter] public double Max { get; set; } = 100;
     [Parameter] public int DecimalPlaces { get; set; } = 0;
 
-    private const double Radius = 52;
-    private static double Circumference => 2 * Math.PI * Radius;
     private double ClampedValue => Math.Clamp(Value, 0, Max <= 0 ? 1 : Max);
-    private double Offset => Circumference - (Max <= 0 ? 0 : ClampedValue / Max) * Circumference;
+    private double Percent => Max <= 0 ? 0 : ClampedValue / Max * 100;
     private string DisplayValue => $"{ClampedValue.ToString($"0.{new string('#', DecimalPlaces)}", CultureInfo.InvariantCulture)}{Suffix}";
 
-    private string ColorClass => ClampedValue switch
+    private string ColorClass => Percent switch
     {
-        >= 90 => "bsm-gauge-error",
-        >= 70 => "bsm-gauge-warning",
-        _ => "bsm-gauge-primary"
+        >= 90 => "bsm-meter-error",
+        >= 70 => "bsm-meter-warning",
+        _ => "bsm-meter-normal"
     };
 }

@@ -118,7 +118,7 @@ public partial class Operations
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -139,7 +139,7 @@ public partial class Operations
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -169,10 +169,15 @@ public partial class Operations
             return;
         }
 
+        if (!await ConfirmClearAsync(operations.Length, "succeeded"))
+        {
+            return;
+        }
+
         DbContext.TaskExecutions.RemoveRange(operations);
         await DbContext.SaveChangesAsync();
         await LoadAsync();
-        Snackbar.Add($"Cleared {operations.Length} succeeded operation(s).", Severity.Success);
+        Snackbar.Add($"Cleared {DisplayNames.Count(operations.Length, "succeeded operation")}.", Severity.Success);
     }
 
     private async Task ClearFilteredCompletedAsync()
@@ -186,10 +191,26 @@ public partial class Operations
             return;
         }
 
+        if (!await ConfirmClearAsync(operations.Length, "completed"))
+        {
+            return;
+        }
+
         DbContext.TaskExecutions.RemoveRange(operations);
         await DbContext.SaveChangesAsync();
         await LoadAsync();
-        Snackbar.Add($"Cleared {operations.Length} operation(s).", Severity.Success);
+        Snackbar.Add($"Cleared {DisplayNames.Count(operations.Length, "operation")}.", Severity.Success);
+    }
+
+    private async Task<bool> ConfirmClearAsync(int count, string kind)
+    {
+        var noun = count == 1 ? "operation" : "operations";
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            $"Clear {count} {kind} {noun}?",
+            "Their stage timelines and persisted output are deleted. This can't be undone.",
+            yesText: $"Clear {count} {noun}",
+            cancelText: "Cancel");
+        return confirmed == true;
     }
 
     private async Task DownloadOutputAsync(TaskExecution operation)
@@ -217,7 +238,7 @@ public partial class Operations
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 

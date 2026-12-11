@@ -1,3 +1,4 @@
+using BohemiaServerManager.Web.Components.Shared;
 using BohemiaServerManager.Core.Enums;
 using BohemiaServerManager.Core.Models;
 using MudBlazor;
@@ -55,7 +56,7 @@ public partial class ServerDetail
             {
                 _configurationError = string.Join(" ", result.Errors);
                 _configurationStatus = null;
-                Snackbar.Add("Configuration validation failed.", Severity.Error);
+                Snackbar.Add("Configuration validation failed.", Severity.Error, options => options.RequireInteraction = true);
                 return;
             }
 
@@ -69,7 +70,29 @@ public partial class ServerDetail
         catch (Exception ex)
         {
             _configurationError = ex.Message;
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
+        }
+    }
+
+    private async Task RequestRawConfigurationSaveAsync()
+    {
+        if (await DialogService.ConfirmAsync(
+                "Save the raw configuration?",
+                "The file is overwritten with the Raw editor's text (a revision is kept). The Form tab reloads from the file, so unsaved form edits are discarded.",
+                "Save Raw"))
+        {
+            await SaveConfigurationAsync();
+        }
+    }
+
+    private async Task RequestConfigurationResetAsync()
+    {
+        if (await DialogService.ConfirmAsync(
+                "Reset configuration to the default template?",
+                "Every setting in this configuration file is replaced by the game's default template. The current file is kept as a revision you can restore.",
+                "Reset Configuration"))
+        {
+            await ResetConfigurationAsync();
         }
     }
 
@@ -82,14 +105,13 @@ public partial class ServerDetail
 
         try
         {
-            _confirmRawConfigurationSave = false;
             await ReadConfigurationEditorTextAsync();
             var result = await ConfigurationService.SaveAsync(Id, _configurationText, null, CancellationToken.None);
             if (!result.IsValid)
             {
                 _configurationError = string.Join(" ", result.Errors);
                 _configurationStatus = null;
-                Snackbar.Add("Configuration validation failed.", Severity.Error);
+                Snackbar.Add("Configuration validation failed.", Severity.Error, options => options.RequireInteraction = true);
                 return;
             }
 
@@ -103,7 +125,7 @@ public partial class ServerDetail
         catch (Exception ex)
         {
             _configurationError = ex.Message;
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -112,7 +134,6 @@ public partial class ServerDetail
         try
         {
             _configurationText = await ConfigurationService.ResetToDefaultAsync(Id, null, CancellationToken.None);
-            _confirmConfigReset = false;
             Snackbar.Add("Configuration reset.", Severity.Success);
             _configurationError = null;
             var status = $"Configuration reset at {_configurationPath}.";
@@ -122,7 +143,7 @@ public partial class ServerDetail
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -140,7 +161,7 @@ public partial class ServerDetail
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -151,8 +172,25 @@ public partial class ServerDetail
             Difficulty = "Regular"
         });
 
-    private void RemoveArma3Mission(Arma3MissionEditModel mission) =>
-        _arma3Configuration.Missions.Remove(mission);
+    private void RemoveArma3Mission(Arma3MissionEditModel mission)
+    {
+        var missions = _arma3Configuration.Missions;
+        var index = missions.IndexOf(mission);
+        if (index < 0)
+        {
+            return;
+        }
+
+        missions.RemoveAt(index);
+        Snackbar.AddUndo(
+            $"Removed mission {mission.ClassName}. Save the form to apply.",
+            undo: () => InvokeAsync(() =>
+            {
+                missions.Insert(Math.Min(index, missions.Count), mission);
+                StateHasChanged();
+            }),
+            commit: () => Task.CompletedTask);
+    }
 
     private void MoveArma3Mission(Arma3MissionEditModel mission, int offset)
     {
@@ -170,8 +208,25 @@ public partial class ServerDetail
     private static void AddArma3MissionParameter(Arma3MissionEditModel mission) =>
         mission.Parameters.Add(new MissionParameterEditModel());
 
-    private static void RemoveArma3MissionParameter(Arma3MissionEditModel mission, MissionParameterEditModel parameter) =>
-        mission.Parameters.Remove(parameter);
+    private void RemoveArma3MissionParameter(Arma3MissionEditModel mission, MissionParameterEditModel parameter)
+    {
+        var parameters = mission.Parameters;
+        var index = parameters.IndexOf(parameter);
+        if (index < 0)
+        {
+            return;
+        }
+
+        parameters.RemoveAt(index);
+        Snackbar.AddUndo(
+            $"Removed parameter {parameter.Name}. Save the form to apply.",
+            undo: () => InvokeAsync(() =>
+            {
+                parameters.Insert(Math.Min(index, parameters.Count), parameter);
+                StateHasChanged();
+            }),
+            commit: () => Task.CompletedTask);
+    }
 
     private static Task SetArma3MissionPresetAsync(Arma3MissionEditModel mission, string preset)
     {

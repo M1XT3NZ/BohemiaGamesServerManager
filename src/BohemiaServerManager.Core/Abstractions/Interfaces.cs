@@ -54,6 +54,18 @@ public interface ISteamCredentialStore
     Task<SteamSessionStatus> GetSessionStatusAsync(CancellationToken cancellationToken);
     Task MarkSessionValidatedAsync(string loginName, string steamCmdDirectory, CancellationToken cancellationToken);
     Task InvalidateSessionAsync(CancellationToken cancellationToken);
+    Task<string?> GetWebApiKeyAsync(CancellationToken cancellationToken);
+    Task SetWebApiKeyAsync(string? webApiKey, CancellationToken cancellationToken);
+}
+
+public interface ISteamWorkshopBrowser
+{
+    Task<SteamWorkshopSearchModel> SearchAsync(
+        int workshopAppId,
+        string search,
+        SteamWorkshopSort sort,
+        int page,
+        CancellationToken cancellationToken);
 }
 
 public interface IWorkshopCollectionResolver

@@ -85,7 +85,7 @@ public partial class Scheduler
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -95,11 +95,31 @@ public partial class Scheduler
         await LoadAsync();
     }
 
-    private async Task DeleteAsync(Guid taskId)
+    private Task DeleteAsync(ScheduledTask task)
     {
-        await SchedulerService.DeleteAsync(taskId, CancellationToken.None);
-        Snackbar.Add("Schedule deleted.", Severity.Success);
-        await LoadAsync();
+        // Hide now, delete when the undo window closes.
+        _tasks.Remove(task);
+        Snackbar.AddUndo(
+            $"Deleted schedule {task.Name}.",
+            undo: () => InvokeAsync(async () =>
+            {
+                await LoadAsync();
+                StateHasChanged();
+            }),
+            commit: () => InvokeAsync(async () =>
+            {
+                try
+                {
+                    await SchedulerService.DeleteAsync(task.Id, CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
+                    await LoadAsync();
+                    StateHasChanged();
+                }
+            }));
+        return Task.CompletedTask;
     }
 
     private void ResetForm()
@@ -165,19 +185,8 @@ public partial class Scheduler
             && int.TryParse(parts[1], out hour);
     }
 
-    private static string FormatAction(ScheduledActionKind actionKind) =>
-        actionKind switch
-        {
-            ScheduledActionKind.UpdateServer => "Update server",
-            ScheduledActionKind.UpdateMods => "Update mods",
-            ScheduledActionKind.ValidateFiles => "Validate files",
-            ScheduledActionKind.CreateBackup => "Create backup",
-            ScheduledActionKind.DeleteOldBackups => "Delete old backups",
-            _ => actionKind.ToString()
-        };
+    private static string FormatAction(ScheduledActionKind actionKind) => DisplayNames.Of(actionKind);
 
-    private static string FormatDateTime(DateTimeOffset? value) =>
-        value is null ? "-" : value.Value.ToLocalTime().ToString("g");
 
     private enum ScheduleTemplate
     {

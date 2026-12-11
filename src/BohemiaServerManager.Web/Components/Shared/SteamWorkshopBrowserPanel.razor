@@ -1,0 +1,220 @@
+@using BohemiaServerManager.Infrastructure.Services
+@inject ISteamWorkshopBrowser SteamWorkshopBrowser
+@inject ISteamCredentialStore SteamCredentialStore
+
+@* Steam Workshop browser for one game's Workshop (Arma 3 or DayZ). With a Web API key saved it
+   opens on the trending list; search and sort only narrow or reorder it. *@
+<section class="bsm-steam-browser" aria-label="Steam Workshop browser">
+    <div class="bsm-steam-browser-head">
+        <div>
+            <MudText Typo="Typo.subtitle2">Browse Steam Workshop</MudText>
+            @if (!string.IsNullOrWhiteSpace(Hint))
+            {
+                <MudText Typo="Typo.caption" Class="bsm-muted">@Hint</MudText>
+            }
+        </div>
+    </div>
+
+    @if (_keyConfigured is false)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true">
+            Steam requires a free Web API key for Workshop browsing. Add one in <MudLink Href="settings">Settings</MudLink> and mods load here automatically.
+        </MudAlert>
+    }
+    else if (_keyConfigured is true)
+    {
+        <div class="bsm-steam-browser-search">
+            <MudTextField @bind-Value="_search" Label="Search (optional)" Placeholder="e.g. ACE3, CBA, RHS" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Clearable="true"
+                          OnKeyDown="HandleSearchKeyDown" OnClearButtonClick="ClearSearchAsync" />
+            <MudSelect T="SteamWorkshopSort" Value="_sort" ValueChanged="SetSortAsync" Label="Sort" Variant="Variant.Outlined" Margin="Margin.Dense" Class="bsm-workshop-sort">
+                <MudSelectItem Value="SteamWorkshopSort.Relevance">Best match / trending</MudSelectItem>
+                <MudSelectItem Value="SteamWorkshopSort.MostSubscribed">Most subscribed</MudSelectItem>
+                <MudSelectItem Value="SteamWorkshopSort.RecentlyUpdated">Recently updated</MudSelectItem>
+                <MudSelectItem Value="SteamWorkshopSort.Newest">Newest</MudSelectItem>
+            </MudSelect>
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Search" Disabled="@_busy" OnClick="@(() => LoadAsync(1))">Search</MudButton>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <MudAlert Severity="Severity.Error" Dense="true">@_error</MudAlert>
+        }
+
+        @if (_busy)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        }
+
+        @if (_results.Count > 0)
+        {
+            <div class="bsm-workshop-result-toolbar">
+                <MudText Typo="Typo.caption" Class="bsm-muted">
+                    @DisplayNames.Count(_total, "mod") · page @_page of @PageCount
+                </MudText>
+                <MudSpacer />
+                <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="@(_busy || _page <= 1)" OnClick="@(() => LoadAsync(_page - 1))">Previous</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="@(_busy || _page >= PageCount)" OnClick="@(() => LoadAsync(_page + 1))">Next</MudButton>
+            </div>
+            <div class="bsm-steam-results">
+                @foreach (var result in _results)
+                {
+                    var alreadyAdded = IsAdded?.Invoke(result.WorkshopId) == true;
+                    <article class="bsm-steam-result">
+                        @if (!string.IsNullOrWhiteSpace(result.PreviewImageUrl))
+                        {
+                            <img class="bsm-steam-result-image" src="@result.PreviewImageUrl" alt="" loading="lazy" referrerpolicy="no-referrer" />
+                        }
+                        else
+                        {
+                            <span class="bsm-steam-result-image" aria-hidden="true"></span>
+                        }
+                        <div class="bsm-steam-result-body">
+                            <div class="bsm-steam-result-head">
+                                <div class="bsm-steam-result-title">
+                                    <span class="bsm-mod-title">@result.Title</span>
+                                    <span class="bsm-mod-meta">
+                                        @DisplayNames.Count(result.SubscriberCount, "subscriber")
+                                        @if (result.FileSizeBytes is > 0)
+                                        {
+                                            <text> · @DisplayFormatters.FormatMegabytes(result.FileSizeBytes.Value)</text>
+                                        }
+                                        @if (result.UpdatedAt is not null)
+                                        {
+                                            <text> · updated <LocalTime Value="@result.UpdatedAt" /></text>
+                                        }
+                                    </span>
+                                </div>
+                                <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" Href="@($"https://steamcommunity.com/sharedfiles/filedetails/?id={result.WorkshopId}")" Target="_blank" aria-label="@($"Open {result.Title} on Steam")" />
+                                <MudButton Size="Size.Small"
+                                           Variant="Variant.Outlined"
+                                           Disabled="@(alreadyAdded || _adding.Contains(result.WorkshopId))"
+                                           StartIcon="@(alreadyAdded ? Icons.Material.Filled.Check : Icons.Material.Filled.Add)"
+                                           aria-label="@(alreadyAdded ? $"{result.Title} is already added" : $"Add {result.Title}")"
+                                           OnClick="@(() => AddAsync(result))">
+                                    @(alreadyAdded ? "Added" : "Add")
+                                </MudButton>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(result.Summary))
+                            {
+                                <p class="bsm-steam-result-summary">@result.Summary</p>
+                            }
+                            @if (result.Tags.Count > 0)
+                            {
+                                <div class="bsm-steam-result-tags">
+                                    @foreach (var tag in result.Tags)
+                                    {
+                                        <span class="bsm-count-chip">@tag</span>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </article>
+                }
+            </div>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public int WorkshopAppId { get; set; }
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public Func<string, bool>? IsAdded { get; set; }
+    [Parameter] public EventCallback<SteamWorkshopSearchResultModel> OnAdd { get; set; }
+
+    private bool? _keyConfigured;
+    private int? _loadedAppId;
+    private string _search = "";
+    private SteamWorkshopSort _sort = SteamWorkshopSort.MostSubscribed;
+    private int _page = 1;
+    private int _total;
+    private bool _busy;
+    private string? _error;
+    private List<SteamWorkshopSearchResultModel> _results = [];
+    private readonly HashSet<string> _adding = [];
+
+    private int PageCount => Math.Max(1, (int)Math.Ceiling(_total / (double)BohemiaServerManager.Infrastructure.Services.SteamWorkshopBrowser.PageSize));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedAppId == WorkshopAppId)
+        {
+            return;
+        }
+
+        _loadedAppId = WorkshopAppId;
+        _results.Clear();
+        _total = 0;
+        _keyConfigured = !string.IsNullOrWhiteSpace(await SteamCredentialStore.GetWebApiKeyAsync(CancellationToken.None));
+        if (_keyConfigured == true)
+        {
+            await LoadAsync(1);
+        }
+    }
+
+    private async Task LoadAsync(int page)
+    {
+        _error = null;
+        _busy = true;
+        try
+        {
+            var result = await SteamWorkshopBrowser.SearchAsync(WorkshopAppId, _search, _sort, Math.Max(1, page), CancellationToken.None);
+            _results = result.Results.ToList();
+            _total = result.TotalCount;
+            _page = result.Page;
+            if (_results.Count == 0)
+            {
+                _error = string.IsNullOrWhiteSpace(_search)
+                    ? "The Steam Workshop returned no mods for this game."
+                    : $"No mods matched \"{_search.Trim()}\". Try a shorter or different search.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _results.Clear();
+            _total = 0;
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task SetSortAsync(SteamWorkshopSort sort)
+    {
+        _sort = sort;
+        await LoadAsync(1);
+    }
+
+    private async Task ClearSearchAsync(MouseEventArgs _)
+    {
+        _search = "";
+        await LoadAsync(1);
+    }
+
+    private async Task HandleSearchKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await LoadAsync(1);
+        }
+    }
+
+    private async Task AddAsync(SteamWorkshopSearchResultModel result)
+    {
+        if (!_adding.Add(result.WorkshopId))
+        {
+            return;
+        }
+
+        try
+        {
+            await OnAdd.InvokeAsync(result);
+        }
+        finally
+        {
+            _adding.Remove(result.WorkshopId);
+        }
+    }
+}

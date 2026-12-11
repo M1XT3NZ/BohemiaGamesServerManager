@@ -35,7 +35,7 @@
         <MudForm @ref="_form">
             <MudGrid>
                 <MudItem xs="12" lg="8">
-                    <MudPaper Class="pa-4" Elevation="1">
+                    <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                         <MudTabs Rounded="true" Elevation="0">
                             <MudTabPanel Text="Game">
                                 <MudGrid Class="mt-3">
@@ -62,7 +62,7 @@
                             <MudTabPanel Text="Paths">
                                 <MudStack Class="mt-3" Spacing="2">
                                     <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Folders are generated under @_defaultServerRoot and can be changed before creation. Change the default folder in Settings.</MudAlert>
-                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.AutoFixHigh" OnClick="RegeneratePaths">Regenerate paths</MudButton>
+                                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.AutoFixHigh" OnClick="RegeneratePaths">Regenerate Paths</MudButton>
                                     <MudGrid>
                                         <MudItem xs="12" md="6"><PathField Label="Installation directory" Value="@_model.InstallationDirectory" ValueChanged="@(value => OnPathChanged(value, path => _model.InstallationDirectory = path))" /></MudItem>
                                         <MudItem xs="12" md="6"><PathField Label="SteamCMD directory" Value="@_model.SteamCmdDirectory" ValueChanged="@(value => OnPathChanged(value, path => _model.SteamCmdDirectory = path))" /></MudItem>
@@ -78,7 +78,7 @@
                                     <MudItem xs="12" md="3"><MudNumericField @bind-Value="_model.RconPort" Label="RCON port" Min="1024" Max="65535" Variant="Variant.Outlined" /></MudItem>
                                     <MudItem xs="12" md="3"><MudNumericField @bind-Value="_model.MaxPlayers" Label="Maximum players" Min="1" Max="256" Variant="Variant.Outlined" /></MudItem>
                                     <MudItem xs="12">
-                                        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.AutoFixHigh" OnClick="UseNextAvailablePorts">Use next free ports</MudButton>
+                                        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.AutoFixHigh" OnClick="UseNextAvailablePorts">Use Next Free Ports</MudButton>
                                     </MudItem>
                                     <MudItem xs="12" md="6"><MudTextField @bind-Value="_model.Password" Label="Server password" Variant="Variant.Outlined" InputType="InputType.Password" /></MudItem>
                                     <MudItem xs="12" md="6"><MudTextField @bind-Value="_model.AdminPassword" Label="Admin password" Variant="Variant.Outlined" InputType="InputType.Password" /></MudItem>
@@ -94,7 +94,7 @@
                             <MudTabPanel Text="Review">
                                 <MudStack Class="mt-3" Spacing="3">
                                     <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">SteamCMD login is configured in Settings and is shared by all servers.</MudAlert>
-                                    <MudText Typo="Typo.subtitle2">Generated configuration file</MudText>
+                                    <MudText Typo="Typo.subtitle2">Generated Configuration File</MudText>
                                     <MudTextField T="string" Value="@ConfigurationFilePath" Label="File" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
                                     <MudTextField T="string" Value="@ConfigurationPreview" ReadOnly="true" Lines="20" Variant="Variant.Outlined" Style="font-family:Consolas,monospace" />
                                 </MudStack>
@@ -103,7 +103,7 @@
                     </MudPaper>
                 </MudItem>
                 <MudItem xs="12" lg="4">
-                    <MudPaper Class="pa-4" Elevation="1">
+                    <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
                         <MudStack Spacing="2">
                             <MudText Typo="Typo.h6">Summary</MudText>
                             @if (SelectedDefinition is not null)
@@ -127,8 +127,7 @@
                                     <MudStack Row AlignItems="AlignItems.Center">
                                         <MudText Typo="Typo.caption">@path.Key</MudText>
                                         <MudSpacer />
-                                        <span class="bsm-status-dot @GetPathDotClass(path.Value)"></span>
-                                        <MudChip T="string" Size="Size.Small" Color="@GetPathColor(path.Value)" Variant="Variant.Filled">@GetPathState(path.Value)</MudChip>
+                                        <MudChip T="string" Size="Size.Small" Color="@GetPathColor(path.Value)" Variant="Variant.Text">@GetPathState(path.Value)</MudChip>
                                     </MudStack>
                                 }
                             </MudStack>

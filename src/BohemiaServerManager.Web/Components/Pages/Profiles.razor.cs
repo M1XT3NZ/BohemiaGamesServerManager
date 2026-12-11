@@ -84,7 +84,7 @@ public partial class Profiles
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -110,6 +110,20 @@ public partial class Profiles
         await DbContext.SaveChangesAsync();
         Snackbar.Add("Profile duplicated.", Severity.Success);
         await LoadAsync();
+    }
+
+    private async Task RequestDeleteAsync(ServerProfile profile)
+    {
+        if (!await DialogService.ConfirmAsync(
+                $"Delete profile \"{profile.Name}\"?",
+                $"The profile and its {DisplayNames.Count(profile.Revisions.Count, "saved revision")} are deleted. This can't be undone.",
+                "Delete Profile"))
+        {
+            return;
+        }
+
+        _pendingDelete = profile;
+        await ConfirmDeleteAsync();
     }
 
     private async Task ConfirmDeleteAsync()

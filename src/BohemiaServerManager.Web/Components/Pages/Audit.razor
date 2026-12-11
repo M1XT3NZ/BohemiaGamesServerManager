@@ -17,7 +17,7 @@
     <MudPaper Class="pa-3 bsm-metric-card bsm-filter-bar" Elevation="0">
         <MudGrid Spacing="2">
             <MudItem xs="12" md="5">
-                <MudTextField @bind-Value="_search" Placeholder="Search audit entries..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
+                <MudTextField @bind-Value="_search" Label="Search audit entries" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" />
             </MudItem>
             <MudItem xs="12" md="2">
                 <MudSelect T="string" @bind-Value="_actionFilter" Label="Action" Variant="Variant.Outlined" Margin="Margin.Dense">
@@ -51,7 +51,7 @@
             </MudItem>
             <MudItem xs="12">
                 <MudStack Row AlignItems="AlignItems.Center" Class="flex-wrap gap-2">
-                    <span class="bsm-count-chip bsm-count-chip-primary">@FilteredEntries.Count shown</span>
+                    <span class="bsm-count-chip">@FilteredEntries.Count shown</span>
                     <span class="bsm-count-chip">Loaded @_entries.Count latest entries</span>
                     @if (_selectedEntry is not null)
                     {
@@ -75,7 +75,7 @@
                     <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Close" OnClick="ClearSelectedEntry">Close</MudButton>
                 </MudStack>
                 <MudGrid>
-                    <MudItem xs="12" md="3"><MudText Typo="Typo.caption">Time</MudText><MudText>@_selectedEntry.Timestamp.ToLocalTime().ToString("F")</MudText></MudItem>
+                    <MudItem xs="12" md="3"><MudText Typo="Typo.caption">Time</MudText><MudText><LocalTime Value="@_selectedEntry.Timestamp" Format="F" /></MudText></MudItem>
                     <MudItem xs="12" md="3"><MudText Typo="Typo.caption">User</MudText><MudText>@DisplayValue(_selectedEntry.UserName)</MudText></MudItem>
                     <MudItem xs="12" md="3"><MudText Typo="Typo.caption">User ID</MudText><MudText>@DisplayValue(_selectedEntry.UserId)</MudText></MudItem>
                     <MudItem xs="12" md="3"><MudText Typo="Typo.caption">IP address</MudText><MudText>@DisplayValue(_selectedEntry.IpAddress)</MudText></MudItem>
@@ -101,7 +101,7 @@
     <MudDataGrid T="AuditLogEntry" Items="FilteredEntries" Dense="true" Hover="true" Filterable="true" SortMode="SortMode.Multiple" Elevation="0" Class="bsm-metric-card">
         <Columns>
             <TemplateColumn Title="Time">
-                <CellTemplate>@context.Item.Timestamp.ToLocalTime().ToString("g")</CellTemplate>
+                <CellTemplate><LocalTime Value="@context.Item.Timestamp" /></CellTemplate>
             </TemplateColumn>
             <PropertyColumn Property="x => x.UserName" Title="User" />
             <PropertyColumn Property="x => x.Action" Title="Action" />

@@ -89,6 +89,7 @@ public partial class Settings
         _useAnonymousSteamLogin = string.Equals(credentials.LoginName, "anonymous", StringComparison.OrdinalIgnoreCase);
         _steamLoginName = _useAnonymousSteamLogin ? "" : credentials.LoginName;
         _passwordConfigured = !string.IsNullOrWhiteSpace(credentials.Password);
+        _webApiKeyConfigured = !string.IsNullOrWhiteSpace(await SteamCredentialStore.GetWebApiKeyAsync(CancellationToken.None));
         _serverRoot = await AppSettings.GetServerRootAsync(CancellationToken.None);
         _steamCmdDirectory = await AppSettings.GetSteamCmdDirectoryAsync(CancellationToken.None);
         var retrySettings = await AppSettings.GetSteamCmdRetrySettingsAsync(CancellationToken.None);
@@ -135,7 +136,7 @@ public partial class Settings
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -152,7 +153,7 @@ public partial class Settings
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -167,7 +168,7 @@ public partial class Settings
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -175,6 +176,38 @@ public partial class Settings
     {
         _serverRoot = ApplicationSettingsService.GetDefaultServerRoot();
         _steamCmdDirectory = ApplicationSettingsService.GetDefaultSteamCmdDirectory();
+    }
+
+    private string _webApiKey = "";
+    private bool _webApiKeyConfigured;
+
+    private async Task SaveWebApiKeyAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_webApiKey))
+        {
+            Snackbar.Add(_webApiKeyConfigured ? "Saved key kept." : "Enter a Steam Web API key first.", Severity.Info);
+            return;
+        }
+
+        try
+        {
+            await SteamCredentialStore.SetWebApiKeyAsync(_webApiKey, CancellationToken.None);
+            _webApiKey = "";
+            _webApiKeyConfigured = true;
+            Snackbar.Add("Steam Web API key saved.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
+        }
+    }
+
+    private async Task RemoveWebApiKeyAsync()
+    {
+        await SteamCredentialStore.SetWebApiKeyAsync(null, CancellationToken.None);
+        _webApiKey = "";
+        _webApiKeyConfigured = false;
+        Snackbar.Add("Steam Web API key removed. Steam Workshop search is off until you add a key.", Severity.Info);
     }
 
     private async Task SaveDiscordNotificationsAsync()
@@ -192,7 +225,7 @@ public partial class Settings
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -203,11 +236,11 @@ public partial class Settings
         {
             await SaveDiscordNotificationsAsync();
             var result = await Notifications.SendDiscordTestAsync(CancellationToken.None);
-            Snackbar.Add(result.Message, result.Succeeded ? Severity.Success : Severity.Error);
+            Snackbar.Add(result.Message, result.Succeeded ? Severity.Success : Severity.Error, options => options.RequireInteraction = !result.Succeeded);
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
         finally
         {
@@ -272,7 +305,7 @@ public partial class Settings
             if (failed)
             {
                 await SteamCredentialStore.InvalidateSessionAsync(CancellationToken.None);
-                Snackbar.Add("SteamCMD login test failed. Check the output and try again.", Severity.Error);
+                Snackbar.Add("SteamCMD login test failed. Check the output and try again.", Severity.Error, options => options.RequireInteraction = true);
             }
             else
             {
@@ -292,7 +325,7 @@ public partial class Settings
         catch (Exception ex)
         {
             await SteamCredentialStore.InvalidateSessionAsync(CancellationToken.None);
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
         finally
         {
@@ -368,11 +401,11 @@ public partial class Settings
             _steamCmdDirectory = await AppSettings.GetSteamCmdDirectoryAsync(CancellationToken.None);
             var changed = await ServerSettings.UseGlobalSteamCmdDirectoryForAllAsync(_steamCmdDirectory, null, CancellationToken.None);
             await LoadSteamCmdMismatchCountAsync();
-            Snackbar.Add(changed == 0 ? "All idle servers already use the global SteamCMD folder." : $"Updated {changed} server(s).", changed == 0 ? Severity.Info : Severity.Success);
+            Snackbar.Add(changed == 0 ? "All idle servers already use the global SteamCMD folder." : $"Updated {DisplayNames.Count(changed, "server")}.", changed == 0 ? Severity.Info : Severity.Success);
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -385,7 +418,7 @@ public partial class Settings
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"Copy failed: {ex.Message}", Severity.Error);
+            Snackbar.Add($"Copy failed: {ex.Message}", Severity.Error, options => options.RequireInteraction = true);
         }
     }
 }

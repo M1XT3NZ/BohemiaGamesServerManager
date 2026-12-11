@@ -18,7 +18,7 @@ public partial class ServerDetail
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -37,7 +37,24 @@ public partial class ServerDetail
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
+        }
+    }
+
+    private bool IsServerModInstalled(string workshopId) =>
+        _modPreset?.Entries.Any(x => string.Equals(x.WorkshopId, workshopId, StringComparison.OrdinalIgnoreCase)) == true;
+
+    private async Task AddSteamWorkshopModAsync(SteamWorkshopSearchResultModel result)
+    {
+        try
+        {
+            await ModService.AddAsync(Id, result.WorkshopId, result.Title, "", _newModServerSide, _newModClientSide, CancellationToken.None, _newModHeadlessClientSide);
+            Snackbar.Add($"Added {result.Title}.", Severity.Success);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -47,12 +64,12 @@ public partial class ServerDetail
         {
             var added = await ModService.AddManyAsync(Id, _bulkWorkshopIds, _newModServerSide, _newModClientSide, CancellationToken.None, _newModHeadlessClientSide);
             _bulkWorkshopIds = "";
-            Snackbar.Add($"Added {added} mod(s).", added == 0 ? Severity.Info : Severity.Success);
+            Snackbar.Add($"Added {DisplayNames.Count(added, "mod")}.", added == 0 ? Severity.Info : Severity.Success);
             await LoadAsync();
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -125,7 +142,7 @@ public partial class ServerDetail
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -142,26 +159,36 @@ public partial class ServerDetail
         try
         {
             _collectionPreview = await ModService.PreviewCollectionAsync(Id, _collectionIdOrUrl, CancellationToken.None);
-            Snackbar.Add($"Resolved {_collectionPreview.TotalItems} collection item(s).", Severity.Success);
+            Snackbar.Add($"Resolved {DisplayNames.Count(_collectionPreview.TotalItems, "collection item")}.", Severity.Success);
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
     private async Task CleanupLogsAsync()
     {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Delete old log files?",
+            "Log files older than the retention limits in Settings are deleted from disk. This can't be undone.",
+            yesText: "Delete Old Logs",
+            cancelText: "Cancel");
+        if (confirmed != true)
+        {
+            return;
+        }
+
         try
         {
             var settings = await AppSettings.GetLogRetentionSettingsAsync(CancellationToken.None);
             var result = await LogService.CleanupAsync(Id, settings, CancellationToken.None);
-            Snackbar.Add($"Deleted {result.DeletedFiles} log file(s), {DisplayFormatters.FormatWholeMegabytes(result.DeletedBytes)}.", result.DeletedFiles == 0 ? Severity.Info : Severity.Success);
+            Snackbar.Add($"Deleted {DisplayNames.Count(result.DeletedFiles, "log file")}, {DisplayFormatters.FormatWholeMegabytes(result.DeletedBytes)}.", result.DeletedFiles == 0 ? Severity.Info : Severity.Success);
             await LoadLogFilesAsync();
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -170,7 +197,7 @@ public partial class ServerDetail
         try
         {
             var added = await ModService.ImportCollectionAsync(Id, _collectionIdOrUrl, _newModServerSide, _newModClientSide, CancellationToken.None, _newModHeadlessClientSide);
-            Snackbar.Add($"Imported {added} mod(s) from collection.", added == 0 ? Severity.Info : Severity.Success);
+            Snackbar.Add($"Imported {DisplayNames.Count(added, "mod")} from collection.", added == 0 ? Severity.Info : Severity.Success);
             if (updateAfterImport && added > 0)
             {
                 await ModService.StartUpdateEnabledModsAsync(Id, null, CancellationToken.None);
@@ -183,7 +210,7 @@ public partial class ServerDetail
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -193,10 +220,38 @@ public partial class ServerDetail
         await LoadAsync();
     }
 
-    private async Task RemoveModAsync(Guid entryId)
+    private Task RemoveModAsync(Guid entryId)
     {
-        await ModService.RemoveAsync(entryId, CancellationToken.None);
-        await LoadAsync();
+        var entry = _modPreset?.Entries.FirstOrDefault(x => x.EntryId == entryId);
+        if (_modPreset is null || entry is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        // Hide now, delete when the undo window closes.
+        _modPreset = _modPreset with { Entries = _modPreset.Entries.Where(x => x.EntryId != entryId).ToList() };
+        _selectedModEntryIds.Remove(entryId);
+        Snackbar.AddUndo(
+            $"Removed {entry.Title}.",
+            undo: () => InvokeAsync(async () =>
+            {
+                await LoadModsAsync();
+                StateHasChanged();
+            }),
+            commit: () => InvokeAsync(async () =>
+            {
+                try
+                {
+                    await ModService.RemoveAsync(entryId, CancellationToken.None);
+                    await LoadAsync();
+                    StateHasChanged();
+                }
+                catch (Exception ex)
+                {
+                    Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
+                }
+            }));
+        return Task.CompletedTask;
     }
 
     private async Task UpdateModAsync(Guid entryId)
@@ -209,7 +264,7 @@ public partial class ServerDetail
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -225,13 +280,13 @@ public partial class ServerDetail
         {
             var selectedIds = _selectedModEntryIds.ToArray();
             await ModService.StartUpdateModsAsync(Id, selectedIds, null, CancellationToken.None);
-            Snackbar.Add($"Selected mod update started for {selectedIds.Length} mod(s).", Severity.Info);
+            Snackbar.Add($"Selected mod update started for {DisplayNames.Count(selectedIds.Length, "mod")}.", Severity.Info);
             _selectedModEntryIds.Clear();
             await LoadAsync();
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -245,7 +300,7 @@ public partial class ServerDetail
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -254,12 +309,12 @@ public partial class ServerDetail
         try
         {
             var changed = await ModService.CheckForUpdatesAsync(Id, CancellationToken.None);
-            Snackbar.Add($"Checked Workshop metadata; refreshed {changed} mod record(s).", Severity.Success);
+            Snackbar.Add($"Checked Workshop metadata; refreshed {DisplayNames.Count(changed, "mod record")}.", Severity.Success);
             await LoadAsync();
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -273,7 +328,7 @@ public partial class ServerDetail
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -282,12 +337,12 @@ public partial class ServerDetail
         try
         {
             var count = await ModService.SyncKeysAsync(Id, CancellationToken.None);
-            Snackbar.Add($"Synchronized {count} key file(s).", Severity.Success);
+            Snackbar.Add($"Synchronized {DisplayNames.Count(count, "key file")}.", Severity.Success);
             await LoadReadinessAsync();
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 

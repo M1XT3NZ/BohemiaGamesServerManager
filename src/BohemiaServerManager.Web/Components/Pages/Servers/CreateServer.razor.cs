@@ -228,7 +228,7 @@ public partial class CreateServer
     {
         if (_form is null || _definitionId == Guid.Empty)
         {
-            Snackbar.Add("The form is not ready.", Severity.Error);
+            Snackbar.Add("The form is not ready.", Severity.Error, options => options.RequireInteraction = true);
             return;
         }
 
@@ -270,7 +270,7 @@ public partial class CreateServer
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
@@ -303,7 +303,7 @@ public partial class CreateServer
     {
         if (!Path.IsPathRooted(path))
         {
-            return "Invalid";
+            return "Needs a full path";
         }
 
         return Directory.Exists(path) ? "Exists" : "Will be created";
@@ -311,16 +311,9 @@ public partial class CreateServer
 
     private static Color GetPathColor(string path) => GetPathState(path) switch
     {
-        "Exists" => Color.Info,
-        "Will be created" => Color.Success,
+        "Exists" => Color.Success,
+        "Will be created" => Color.Info,
         _ => Color.Error
-    };
-
-    private static string GetPathDotClass(string path) => GetPathState(path) switch
-    {
-        "Exists" => "online",
-        "Will be created" => "busy",
-        _ => "error"
     };
 
     private string DefaultPath(params string[] parts) => AppSettings.GetServerPath(_defaultServerRoot, parts);

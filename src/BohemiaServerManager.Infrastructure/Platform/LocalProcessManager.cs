@@ -18,6 +18,9 @@ public sealed class LocalProcessManager(
     private readonly ConcurrentDictionary<Guid, DateTimeOffset> _startTimes = new();
     private readonly ConcurrentDictionary<Guid, TimeSpan> _lastCpu = new();
     private readonly ConcurrentDictionary<Guid, DateTimeOffset> _lastSample = new();
+    private readonly ConcurrentDictionary<Guid, ServerLogFileTailer> _tailers = new();
+    private readonly ConcurrentDictionary<Guid, bool> _hasStdout = new();
+    private readonly ConcurrentDictionary<Guid, int> _tailerProcessIds = new();
 
     public Task<ProcessSnapshot> StartAsync(ProcessStartRequest request, CancellationToken cancellationToken)
     {
@@ -62,7 +65,12 @@ public sealed class LocalProcessManager(
 
         process.OutputDataReceived += (_, args) => HandleOutput(request.ServerId, args.Data, false);
         process.ErrorDataReceived += (_, args) => HandleOutput(request.ServerId, args.Data, true);
-        process.Exited += (_, _) => logger.LogInformation("Server process exited for {ServerId} with code {ExitCode}", request.ServerId, SafeExitCode(process));
+        process.Exited += (_, _) =>
+        {
+            logger.LogInformation("Server process exited for {ServerId} with code {ExitCode}", request.ServerId, SafeExitCode(process));
+            // Give the tailer a moment to pick up the server's last lines.
+            _ = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => StopTailing(request.ServerId, process.Id));
+        };
 
         try
         {
@@ -101,8 +109,10 @@ public sealed class LocalProcessManager(
             throw;
         }
 
+        _hasStdout[request.ServerId] = false;
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
+        StartTailing(request.ServerId, process.Id, request.LogDirectories ?? [workingDirectory], DateTime.UtcNow.AddSeconds(-5), backlogLines: 0);
         _processes.AddOrUpdate(request.ServerId, process, (_, existing) =>
         {
             try { existing.Dispose(); } catch { }
@@ -146,6 +156,7 @@ public sealed class LocalProcessManager(
             _processes.TryRemove(serverId, out _);
         }
 
+        StopTailing(serverId);
         return Task.CompletedTask;
     }
 
@@ -168,7 +179,13 @@ public sealed class LocalProcessManager(
                 var processById = Process.GetProcessById(pid);
                 if (!processById.HasExited)
                 {
-                    _processes.TryAdd(server.Id, processById);
+                    if (_processes.TryAdd(server.Id, processById))
+                    {
+                        // Re-attached after a manager restart: stdout is gone, so follow the log file.
+                        _hasStdout[server.Id] = false;
+                        StartTailing(server.Id, processById.Id, [server.ProfileDirectory, server.WorkingDirectory], DateTime.MinValue, backlogLines: 200);
+                    }
+
                     return Task.FromResult<ProcessSnapshot?>(CreateSnapshot(server.Id, processById));
                 }
             }
@@ -188,9 +205,50 @@ public sealed class LocalProcessManager(
             return;
         }
 
+        _hasStdout[serverId] = true;
+        PublishLine(serverId, line, isError);
+    }
+
+    private void PublishLine(Guid serverId, string line, bool isError)
+    {
         consoleBuffer.Append(serverId, line, isError);
         _ = realtimeNotifier.ConsoleLineAsync(serverId, new SteamCmdOutput(DateTimeOffset.UtcNow, line, isError), CancellationToken.None);
     }
+
+    private void StartTailing(Guid serverId, int processId, IEnumerable<string?> directories, DateTime notBeforeUtc, int backlogLines)
+    {
+        var tailer = new ServerLogFileTailer(
+            directories,
+            notBeforeUtc,
+            backlogLines,
+            line => PublishLine(serverId, line, IsErrorLine(line)),
+            // A server that writes to stdout already feeds the console; don't double it.
+            () => _hasStdout.GetValueOrDefault(serverId));
+        _tailerProcessIds[serverId] = processId;
+        if (_tailers.TryGetValue(serverId, out var previous))
+        {
+            previous.Dispose();
+        }
+
+        _tailers[serverId] = tailer;
+    }
+
+    private void StopTailing(Guid serverId, int? processId = null)
+    {
+        if (processId is not null && _tailerProcessIds.GetValueOrDefault(serverId) != processId)
+        {
+            return; // A newer process owns the tailer now.
+        }
+
+        if (_tailers.TryRemove(serverId, out var tailer))
+        {
+            tailer.Dispose();
+        }
+    }
+
+    private static bool IsErrorLine(string line) =>
+        line.Contains("error", StringComparison.OrdinalIgnoreCase)
+        && !line.Contains("0 error", StringComparison.OrdinalIgnoreCase);
 
     private ProcessSnapshot CreateSnapshot(Guid serverId, Process process)
     {

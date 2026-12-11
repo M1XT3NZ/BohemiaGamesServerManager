@@ -1,3 +1,4 @@
+using BohemiaServerManager.Infrastructure.Platform;
 using BohemiaServerManager.Core.Abstractions;
 using BohemiaServerManager.Core.Enums;
 using BohemiaServerManager.Core.Models;
@@ -6,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BohemiaServerManager.Infrastructure.Services;
 
-public sealed class DashboardService(ApplicationDbContext dbContext) : IDashboardService
+public sealed class DashboardService(ApplicationDbContext dbContext, HostMetricsSampler hostMetrics) : IDashboardService
 {
     public async Task<DashboardSnapshot> GetSnapshotAsync(CancellationToken cancellationToken)
     {
@@ -59,6 +60,10 @@ public sealed class DashboardService(ApplicationDbContext dbContext) : IDashboar
             .Select(x => x.Message)
             .ToList();
 
+        // Disk usage is reported for the drive that holds the servers.
+        var diskPath = servers.Select(x => x.InstallationDirectory).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        var host = await hostMetrics.SampleAsync(diskPath, cancellationToken);
+
         return new DashboardSnapshot(
             servers.Count,
             servers.Count(x => x.RuntimeState == ServerRuntimeState.Running),
@@ -66,9 +71,9 @@ public sealed class DashboardService(ApplicationDbContext dbContext) : IDashboar
             servers.Count(x => x.RuntimeState == ServerRuntimeState.Updating),
             servers.Count(x => x.UpdateStatus == ServerUpdateStatus.Pending),
             servers.Sum(x => x.CurrentPlayers),
-            cards.Any() ? cards.Average(x => x.CpuPercent) : 0,
-            0,
-            0,
+            host.CpuPercent,
+            host.MemoryPercent,
+            host.DiskPercent,
             cards,
             recentEvents);
     }

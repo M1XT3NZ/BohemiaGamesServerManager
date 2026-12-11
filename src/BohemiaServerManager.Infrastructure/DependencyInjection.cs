@@ -63,6 +63,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddScoped<ISteamCredentialStore, SteamCredentialStore>();
         services.AddScoped<IServerCommandService, ServerCommandService>();
+        services.AddSingleton<HostMetricsSampler>();
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddSingleton<IServerQueryService, SteamServerQueryService>();
         services.AddScoped<ServerProvisioningService>();
@@ -83,6 +84,8 @@ public static class DependencyInjection
         services.AddHttpClient<IWorkshopCollectionResolver, WorkshopCollectionResolver>();
         services.AddHttpClient<IWorkshopFileMetadataResolver, SteamWorkshopFileMetadataResolver>();
         services.AddHttpClient<IReforgerWorkshopResolver, ReforgerWorkshopResolver>();
+        // The Web API key travels in the query string; keep request URLs out of the logs.
+        services.AddHttpClient<ISteamWorkshopBrowser, SteamWorkshopBrowser>().RemoveAllLoggers();
         services.AddHostedService<OperationRecoveryHostedService>();
         services.AddHostedService<SchedulerHostedService>();
         services.AddHostedService<ServerMonitoringService>();

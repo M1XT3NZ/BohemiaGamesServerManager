@@ -1,23 +1,25 @@
 @inherits LayoutComponentBase
+@inject BrowserTimeService BrowserTime
+@inject IJSRuntime JS
 
 <MudThemeProvider Theme="@AppTheme.Theme" IsDarkMode="true" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
-<MudLayout Class="bsm-shell bsm-compact">
-    <MudAppBar Elevation="0" Dense="true" Class="bsm-appbar">
+<MudLayout Class="bsm-shell">
+    <MudAppBar Elevation="0" Class="bsm-appbar">
         <MudStaticNavDrawerToggle DrawerId="nav-drawer" @bind-Open="_drawerOpen" Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" />
-        <MudStack Row AlignItems="AlignItems.Center" Class="ml-3 bsm-brand">
-            <span class="bsm-brand-mark"><MudIcon Icon="@Icons.Material.Filled.Dns" Size="Size.Small" /></span>
-            <MudText Typo="Typo.h6" Class="bsm-app-title">Bohemia Server Manager</MudText>
-        </MudStack>
-        <MudHidden Breakpoint="Breakpoint.SmAndDown">
-            <MudChip T="string" Class="ml-4 bsm-host-chip" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined">
-                <span class="bsm-status-dot online"></span> Local host
-            </MudChip>
-        </MudHidden>
+        <a href="" class="ml-2 bsm-brand" aria-label="Server Manager dashboard">
+            <span class="bsm-brand-mark" aria-hidden="true">SM</span>
+            <span class="bsm-brand-text">
+                <MudText Typo="Typo.h6" Class="bsm-app-title">Server Manager</MudText>
+                <span class="bsm-app-subtitle d-none d-sm-inline">Arma 3 · Arma Reforger · DayZ</span>
+            </span>
+        </a>
+        <MudSpacer />
+        <span class="bsm-host-chip d-none d-md-inline-flex"><span class="bsm-status-dot online" aria-hidden="true"></span>Local host</span>
     </MudAppBar>
-    <MudDrawer id="nav-drawer" @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="2">
+    <MudDrawer id="nav-drawer" @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="0">
         <NavMenu />
     </MudDrawer>
     <MudMainContent Class="bsm-content">
@@ -27,12 +29,20 @@
     </MudMainContent>
 </MudLayout>
 
-<div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
-    <a href="." class="reload">Reload</a>
-    <span class="dismiss">x</span>
+<div id="blazor-error-ui" role="alert" data-nosnippet>
+    Something went wrong and this page stopped responding. Reload to continue.
+    <a href="." class="reload">Reload page</a>
+    <button type="button" class="dismiss" aria-label="Dismiss error message">&times;</button>
 </div>
 
 @code {
     private bool _drawerOpen = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await BrowserTime.InitializeAsync(JS);
+        }
+    }
 }

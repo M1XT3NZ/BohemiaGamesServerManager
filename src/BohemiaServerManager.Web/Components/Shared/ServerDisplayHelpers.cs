@@ -19,7 +19,7 @@ internal static class ServerDisplayHelpers
         ServerRuntimeState.Running => "bsm-status-running",
         ServerRuntimeState.Updating => "bsm-status-updating",
         ServerRuntimeState.Crashed => "bsm-status-crashed",
-        ServerRuntimeState.Starting or ServerRuntimeState.Stopping => "bsm-status-transition",
+        ServerRuntimeState.Starting or ServerRuntimeState.Stopping or ServerRuntimeState.Unresponsive => "bsm-status-transition",
         _ => "bsm-status-stopped"
     };
 

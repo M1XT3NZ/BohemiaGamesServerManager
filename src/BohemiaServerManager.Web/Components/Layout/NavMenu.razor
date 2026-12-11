@@ -2,38 +2,35 @@
 
 @inject NavigationManager NavigationManager
 
-<MudNavMenu Class="py-2">
-    <MudText Typo="Typo.overline" Class="bsm-nav-section">Operations</MudText>
-    <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">Dashboard</MudNavLink>
-    <MudNavLink Href="operations" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Timeline">Operations</MudNavLink>
-    <MudNavLink Href="servers" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Dns">Servers</MudNavLink>
-    <MudNavLink Href="servers/create" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.AddCircle">Create Server</MudNavLink>
-    <MudNavLink Href="workshop" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Extension">Workshop</MudNavLink>
-    <MudNavLink Href="profiles" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Tune">Profiles</MudNavLink>
-    <MudDivider Class="my-2" />
-    <MudText Typo="Typo.overline" Class="bsm-nav-section">Automation</MudText>
-    <MudNavLink Href="scheduler" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Event">Scheduler</MudNavLink>
-    <MudNavLink Href="backups" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Backup">Backups</MudNavLink>
-    <MudNavLink Href="logs" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Article">Logs</MudNavLink>
-    <MudDivider Class="my-2" />
-    <MudText Typo="Typo.overline" Class="bsm-nav-section">Administration</MudText>
-    <MudNavLink Href="settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Settings">Settings</MudNavLink>
-    <MudNavLink Href="audit" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.ManageSearch">Audit Log</MudNavLink>
+<MudNavMenu Class="bsm-nav">
     <AuthorizeView>
         <Authorized>
-            <MudDivider Class="my-2" />
+            <MudText Typo="Typo.overline" Class="bsm-nav-section">Operations</MudText>
+            <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">Dashboard</MudNavLink>
+            <MudNavLink Href="operations" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Timeline">Operations</MudNavLink>
+            <MudNavLink Href="servers" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Dns">Servers</MudNavLink>
+            <MudNavLink Href="workshop" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Extension">Workshop</MudNavLink>
+            <MudNavLink Href="profiles" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Tune">Profiles</MudNavLink>
+            <MudText Typo="Typo.overline" Class="bsm-nav-section">Automation</MudText>
+            <MudNavLink Href="scheduler" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Event">Scheduler</MudNavLink>
+            <MudNavLink Href="backups" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Backup">Backups</MudNavLink>
+            <MudNavLink Href="logs" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Article">Logs</MudNavLink>
+            <MudText Typo="Typo.overline" Class="bsm-nav-section">Administration</MudText>
+            <MudNavLink Href="settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Settings">Settings</MudNavLink>
+            <MudNavLink Href="audit" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.ManageSearch">Audit Log</MudNavLink>
+            <MudDivider />
             <MudNavLink Href="Account/Manage" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Person">@context.User.Identity?.Name</MudNavLink>
             <form action="Account/Logout" method="post">
                 <AntiforgeryToken />
                 <input type="hidden" name="ReturnUrl" value="@currentUrl" />
-                <button type="submit" class="mud-nav-link mud-ripple">
-                    <MudIcon Icon="@Icons.Material.Filled.Logout" Color="Color.Info" Class="mr-3"></MudIcon> Logout
+                <button type="submit" class="mud-nav-link mud-ripple bsm-nav-logout">
+                    <MudIcon Icon="@Icons.Material.Filled.Logout" Class="mud-nav-link-icon mr-3"></MudIcon> Log Out
                 </button>
             </form>
         </Authorized>
         <NotAuthorized>
             <MudNavLink Href="Account/Register" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Person">Register</MudNavLink>
-            <MudNavLink Href="Account/Login" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Password">Login</MudNavLink>
+            <MudNavLink Href="Account/Login" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Login">Log In</MudNavLink>
         </NotAuthorized>
     </AuthorizeView>
 </MudNavMenu>

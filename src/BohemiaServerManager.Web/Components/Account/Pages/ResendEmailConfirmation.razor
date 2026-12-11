@@ -12,13 +12,13 @@
 @inject NavigationManager NavigationManager
 @inject IdentityRedirectManager RedirectManager
 
-<PageTitle>Resend email confirmation</PageTitle>
+<PageTitle>Resend Email Confirmation</PageTitle>
 
 <MudGrid Justify="Justify.Center">
     <MudItem xs="12" sm="8" md="5" lg="4">
         <MudPaper Class="pa-6 bsm-auth-card" Elevation="1">
             <MudStack Spacing="3">
-                <MudText Typo="Typo.h4">Resend email confirmation</MudText>
+                <MudText Typo="Typo.h4">Resend Email Confirmation</MudText>
                 <MudText Typo="Typo.body2" Class="bsm-muted">Enter your email.</MudText>
                 <StatusMessage Message="@message" />
 
@@ -26,7 +26,7 @@
                     <DataAnnotationsValidator />
 
                     <MudStack Spacing="3">
-                        <MudStaticTextField For="@(() => Input.Email)" @bind-Value="Input.Email"
+                        <MudStaticTextField Variant="Variant.Outlined" For="@(() => Input.Email)" @bind-Value="Input.Email"
                                             Label="Email" Placeholder="name@example.com"
                                             UserAttributes="@(new() { { "autocomplete", "username" }, { "aria-required", "true" } } )" />
                         <MudStaticButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" FormAction="FormAction.Submit">Resend</MudStaticButton>

@@ -189,8 +189,16 @@ export function create(element, dotNetReference, value, language) {
 
     textarea.addEventListener("scroll", () => syncScroll(editor));
 
+    // Tab indents while editing. Escape releases Tab so keyboard users can leave
+    // the editor (WCAG 2.1.2); focusing the editor again re-enables indenting.
+    let tabIndents = true;
+    textarea.addEventListener("focus", () => { tabIndents = true; });
     textarea.addEventListener("keydown", event => {
-        if (event.key === "Tab") {
+        if (event.key === "Escape") {
+            tabIndents = false;
+            return;
+        }
+        if (event.key === "Tab" && tabIndents && !event.shiftKey) {
             event.preventDefault();
             const start = textarea.selectionStart;
             const end = textarea.selectionEnd;

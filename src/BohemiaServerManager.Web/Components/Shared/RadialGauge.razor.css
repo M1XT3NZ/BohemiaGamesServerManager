@@ -1,69 +1,49 @@
-.bsm-gauge {
-    position: relative;
-    width: var(--gauge-size, 108px);
-    height: var(--gauge-size, 108px);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
-.bsm-gauge-svg {
-    width: 100%;
-    height: 100%;
-    transform: rotate(-90deg);
-}
-
-.bsm-gauge-track {
-    fill: none;
-    stroke: #211d29;
-    stroke-width: 10;
-}
-
-.bsm-gauge-value {
-    fill: none;
-    stroke-width: 10;
-    stroke-linecap: round;
-    transition: stroke-dashoffset 600ms ease, stroke 300ms ease;
-}
-
-.bsm-gauge-primary {
-    stroke: #8b5cf6;
-    filter: drop-shadow(0 0 6px rgba(139, 92, 246, 0.65));
-}
-
-.bsm-gauge-warning {
-    stroke: #f59e0b;
-    filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.65));
-}
-
-.bsm-gauge-error {
-    stroke: #f43f5e;
-    filter: drop-shadow(0 0 6px rgba(244, 63, 94, 0.65));
-}
-
-.bsm-gauge-center {
-    position: absolute;
-    inset: 0;
+.bsm-meter {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
+    gap: 6px;
+    min-width: 0;
 }
 
-.bsm-gauge-number {
-    font-size: calc(var(--gauge-size, 108px) * 0.19);
-    font-weight: 800;
-    color: #f5f3ff;
-    line-height: 1;
+.bsm-meter-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
 }
 
-.bsm-gauge-label {
-    font-size: 0.65rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 1.4px;
-    color: #a29cb8;
-    margin-top: 4px;
+.bsm-meter-label {
+    font-size: 0.8125rem;
+    color: #aaaca4;
+}
+
+.bsm-meter-value {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #eeefeb;
+    font-variant-numeric: tabular-nums;
+}
+
+.bsm-meter-track {
+    height: 6px;
+    border-radius: 999px;
+    background: #2c2d27;
+    overflow: hidden;
+}
+
+.bsm-meter-fill {
+    height: 100%;
+    min-width: 2px;
+    border-radius: inherit;
+    background: #aaaca4;
+    transition: width 300ms ease-out;
+}
+
+.bsm-meter-warning .bsm-meter-fill { background: #efca55; }
+.bsm-meter-error .bsm-meter-fill { background: #f76560; }
+.bsm-meter-warning .bsm-meter-value { color: #efca55; }
+.bsm-meter-error .bsm-meter-value { color: #f76560; }
+
+@media (prefers-reduced-motion: reduce) {
+    .bsm-meter-fill { transition: none; }
 }

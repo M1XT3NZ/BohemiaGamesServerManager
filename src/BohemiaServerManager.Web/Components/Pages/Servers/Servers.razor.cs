@@ -42,6 +42,20 @@ public partial class Servers
         _servers = await DbContext.GameServers.Include(x => x.GameDefinition).OrderBy(x => x.Name).ToListAsync();
     }
 
+    private async Task RequestDeleteAsync(GameServer server)
+    {
+        if (!await DialogService.ConfirmAsync(
+                $"Delete server \"{server.Name}\"?",
+                "The server record and the files it owns (installation, profile, configuration) are deleted from disk. This can't be undone.",
+                "Delete Server"))
+        {
+            return;
+        }
+
+        _pendingDelete = server;
+        await ConfirmDeleteAsync();
+    }
+
     private async Task ConfirmDeleteAsync()
     {
         if (_pendingDelete is null)
@@ -58,16 +72,8 @@ public partial class Servers
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Snackbar.Add(ex.Message, Severity.Error, options => options.RequireInteraction = true);
         }
     }
 
-    private static string GetStatusDotClass(ServerRuntimeState state) => state switch
-    {
-        ServerRuntimeState.Running => "online",
-        ServerRuntimeState.Updating => "busy",
-        ServerRuntimeState.Crashed => "error",
-        ServerRuntimeState.Starting or ServerRuntimeState.Stopping => "busy",
-        _ => "offline"
-    };
 }

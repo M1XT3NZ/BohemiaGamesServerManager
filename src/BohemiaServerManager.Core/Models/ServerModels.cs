@@ -83,7 +83,8 @@ public sealed record ProcessStartRequest(
     IReadOnlyList<string> Arguments,
     IReadOnlyDictionary<string, string> EnvironmentVariables,
     string? CpuAffinity,
-    string? Priority);
+    string? Priority,
+    IReadOnlyList<string>? LogDirectories = null);
 
 public sealed record ProcessSnapshot(
     int ProcessId,
@@ -442,6 +443,32 @@ public sealed record ReforgerWorkshopSearchResultModel(
     int SubscriberCount,
     int RatingCount,
     double? AverageRating,
+    IReadOnlyList<string> Tags,
+    string? PreviewImageUrl);
+
+public enum SteamWorkshopSort
+{
+    Relevance,
+    Trending,
+    MostSubscribed,
+    RecentlyUpdated,
+    Newest
+}
+
+public sealed record SteamWorkshopSearchModel(
+    string Search,
+    int Page,
+    int PageSize,
+    int TotalCount,
+    IReadOnlyList<SteamWorkshopSearchResultModel> Results);
+
+public sealed record SteamWorkshopSearchResultModel(
+    string WorkshopId,
+    string Title,
+    string Summary,
+    long? FileSizeBytes,
+    int SubscriberCount,
+    DateTimeOffset? UpdatedAt,
     IReadOnlyList<string> Tags,
     string? PreviewImageUrl);
 
