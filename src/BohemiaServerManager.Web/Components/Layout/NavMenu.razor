@@ -18,6 +18,7 @@
             <MudText Typo="Typo.overline" Class="bsm-nav-section">Administration</MudText>
             <MudNavLink Href="settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Settings">Settings</MudNavLink>
             <MudNavLink Href="audit" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.ManageSearch">Audit Log</MudNavLink>
+            <MudNavLink Href="updates" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.SystemUpdateAlt">Updates</MudNavLink>
             <MudDivider />
             <MudNavLink Href="Account/Manage" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Person">@context.User.Identity?.Name</MudNavLink>
             <form action="Account/Logout" method="post">

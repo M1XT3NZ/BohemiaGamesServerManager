@@ -1,0 +1,134 @@
+@page "/updates"
+@attribute [Authorize(Policy = "ManageServers")]
+@implements IDisposable
+@inject AppUpdateService UpdateService
+@inject ISnackbar Snackbar
+
+<PageTitle>Updates</PageTitle>
+
+<MudStack Spacing="3">
+    <MudStack Row AlignItems="AlignItems.Center" Class="bsm-page-header">
+        <MudStack Spacing="0">
+            <MudText Typo="Typo.h4">Updates</MudText>
+            <MudText Typo="Typo.body2" Class="bsm-muted">Update Bohemia Server Manager itself. Game servers keep running while the manager restarts.</MudText>
+        </MudStack>
+        <MudSpacer />
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Refresh" OnClick="RefreshAsync">Refresh</MudButton>
+    </MudStack>
+
+    @if (_overview is null)
+    {
+        <MudProgressLinear Indeterminate="true" />
+    }
+    else
+    {
+        @if (!_overview.UpdaterInstalled)
+        {
+            <MudAlert Severity="Severity.Warning">
+                The updater is not installed on this machine. Run this once from an elevated PowerShell in a checkout of the repository:
+                <pre class="mt-2 mb-0">powershell -ExecutionPolicy Bypass -File deploy\windows\Update-BSM.ps1 -Install</pre>
+                It registers a SYSTEM scheduled task that performs updates requested here, with backup and automatic rollback.
+            </MudAlert>
+        }
+
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-4 bsm-metric-card" Elevation="0" Style="height:100%">
+                    <MudStack Spacing="2">
+                        <MudText Typo="Typo.h6">Installed</MudText>
+                        <MudText Typo="Typo.h5" Style="font-family:Consolas,monospace">@_overview.Installed.Version</MudText>
+                        @if (!string.IsNullOrWhiteSpace(_overview.Installed.Description))
+                        {
+                            <MudText Typo="Typo.body2">@_overview.Installed.Description</MudText>
+                        }
+                        @if (_overview.Installed.DeployedAt is { } deployedAt)
+                        {
+                            <MudText Typo="Typo.caption">Deployed <LocalTime Value="@deployedAt" /></MudText>
+                        }
+                        <MudText Typo="Typo.caption" Class="bsm-muted">Source: github.com/@_overview.Repository</MudText>
+                    </MudStack>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudPaper Class="pa-4 bsm-metric-card" Elevation="0" Style="height:100%">
+                    <MudStack Spacing="2">
+                        <MudStack Row AlignItems="AlignItems.Center">
+                            <MudText Typo="Typo.h6">Available</MudText>
+                            <MudSpacer />
+                            <MudSelect T="AppUpdateSource" Value="_source" ValueChanged="OnSourceChanged" Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:220px">
+                                <MudSelectItem T="AppUpdateSource" Value="AppUpdateSource.Branch">Latest @_overview.Branch</MudSelectItem>
+                                <MudSelectItem T="AppUpdateSource" Value="AppUpdateSource.Release">Latest release</MudSelectItem>
+                            </MudSelect>
+                        </MudStack>
+                        @if (_checking)
+                        {
+                            <MudProgressLinear Indeterminate="true" />
+                        }
+                        else if (_checkError is not null)
+                        {
+                            <MudAlert Severity="Severity.Error" Dense="true">@_checkError</MudAlert>
+                        }
+                        else if (_available is not null)
+                        {
+                            <MudStack Row AlignItems="AlignItems.Center" Class="gap-2 flex-wrap">
+                                <MudLink Href="@_available.Url" Target="_blank" Typo="Typo.h5" Style="font-family:Consolas,monospace">@_available.Version</MudLink>
+                                <span class="bsm-count-chip @(_available.IsNewer ? "bsm-count-chip-info" : "bsm-count-chip-success")">@(_available.IsNewer ? "Update available" : "Up to date")</span>
+                            </MudStack>
+                            <MudText Typo="Typo.body2">@_available.Description</MudText>
+                            @if (_available.PublishedAt is { } publishedAt)
+                            {
+                                <MudText Typo="Typo.caption"><LocalTime Value="@publishedAt" /></MudText>
+                            }
+                        }
+                        <MudStack Row Class="gap-2 flex-wrap mt-2">
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.SystemUpdateAlt"
+                                       Disabled="@(!CanRequest)" OnClick="RequestUpdateAsync">
+                                @(_available is { IsNewer: false } ? "Reinstall" : "Update now")
+                            </MudButton>
+                            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Search" Disabled="_checking" OnClick="CheckAsync">Check again</MudButton>
+                        </MudStack>
+                    </MudStack>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+
+        <MudPaper Class="pa-4 bsm-metric-card" Elevation="0">
+            <MudStack Spacing="2">
+                <MudStack Row AlignItems="AlignItems.Center">
+                    <MudText Typo="Typo.h6">Status</MudText>
+                    <MudSpacer />
+                    @if (_overview.RequestPending)
+                    {
+                        <MudButton Variant="Variant.Text" Color="Color.Warning" Size="Size.Small" OnClick="CancelRequestAsync">Cancel queued update</MudButton>
+                    }
+                </MudStack>
+                <MudStack Row AlignItems="AlignItems.Center" Class="gap-2 flex-wrap">
+                    <span class="bsm-grid-status @StatusCss">
+                        <span class="bsm-status-dot @StatusDot"></span>@StatusText
+                    </span>
+                    @if (_overview.Status?.UpdatedAt is { } statusAt)
+                    {
+                        <MudText Typo="Typo.caption"><LocalTime Value="@statusAt" /></MudText>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_overview.Status?.RequestedBy))
+                    {
+                        <MudText Typo="Typo.caption" Class="bsm-muted">by @_overview.Status!.RequestedBy</MudText>
+                    }
+                </MudStack>
+                <MudText Typo="Typo.body2">@StatusMessage</MudText>
+                @if (IsBusy)
+                {
+                    <MudAlert Severity="Severity.Info" Dense="true">The manager stops and restarts during the update. This page reconnects by itself; if it does not, reload it after a minute.</MudAlert>
+                }
+                @if (_overview.RecentLog.Count > 0)
+                {
+                    <MudExpansionPanels Elevation="0">
+                        <MudExpansionPanel Text="Updater log">
+                            <pre style="font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap;max-height:360px;overflow:auto;margin:0">@string.Join("\n", _overview.RecentLog)</pre>
+                        </MudExpansionPanel>
+                    </MudExpansionPanels>
+                }
+            </MudStack>
+        </MudPaper>
+    }
+</MudStack>

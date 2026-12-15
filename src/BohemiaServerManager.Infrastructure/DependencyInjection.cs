@@ -66,6 +66,7 @@ public static class DependencyInjection
         services.AddSingleton<HostMetricsSampler>();
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddSingleton<IServerQueryService, SteamServerQueryService>();
+        services.AddScoped(sp => new AppUpdateService(configuration, contentRootPath, sp.GetRequiredService<IAuditWriter>()));
         services.AddScoped<ServerProvisioningService>();
         services.AddScoped<ServerConfigurationService>();
         services.AddScoped<ServerReadinessService>();
