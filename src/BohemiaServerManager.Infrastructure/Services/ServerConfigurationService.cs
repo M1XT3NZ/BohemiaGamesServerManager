@@ -5,6 +5,7 @@ using BohemiaServerManager.Core.Abstractions;
 using BohemiaServerManager.Core.Entities;
 using BohemiaServerManager.Core.Enums;
 using BohemiaServerManager.Core.Models;
+using BohemiaServerManager.Core.Services;
 using BohemiaServerManager.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using static BohemiaServerManager.Infrastructure.Services.CfgText;
@@ -190,11 +191,28 @@ public sealed partial class ServerConfigurationService(
         if (server.GameDefinition?.Kind is GameKind.DayZ or GameKind.DayZExperimental)
         {
             var dayZ = model.DayZ ?? throw new InvalidOperationException("DayZ configuration form is missing.");
+            var portRuleError = GamePortRules.Validate(
+                server.GameDefinition.Kind,
+                new ServerPortSet(server.Port, dayZ.QueryPort, dayZ.RconPort));
+            if (portRuleError is not null)
+            {
+                return new ConfigurationValidationResult(false, [portRuleError]);
+            }
+
             content = ApplyDayZ(content, dayZ);
             var result = await SaveAsync(serverId, content, userId, cancellationToken);
             if (result.IsValid)
             {
                 await WriteDayZBattleEyeConfigAsync(server, dayZ, cancellationToken);
+
+                // The form writes these ports into serverDZ.cfg and BEServer_x64.cfg; keep the
+                // server record in step so port allocation and conflict checks see the real values.
+                if (server.QueryPort != dayZ.QueryPort || server.RconPort != dayZ.RconPort)
+                {
+                    server.QueryPort = dayZ.QueryPort;
+                    server.RconPort = dayZ.RconPort;
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                }
             }
 
             return result;

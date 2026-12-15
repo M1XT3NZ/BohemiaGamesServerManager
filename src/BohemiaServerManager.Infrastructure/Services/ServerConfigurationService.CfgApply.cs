@@ -238,13 +238,16 @@ public sealed partial class ServerConfigurationService
 
     private static DayZBattleEyeConfiguration ReadDayZBattleEyeConfig(GameServer server)
     {
+        // Always report (and later write) the regular config path, but read the active copy BattlEye
+        // leaves behind while running or after an unclean stop, so the form shows the real settings.
         var path = GetDayZBattleEyeConfigPath(server);
-        if (!File.Exists(path))
+        var readablePath = DayZBattleEyeConfigFiles.GetReadablePath(server.ProfileDirectory);
+        if (!File.Exists(readablePath))
         {
             return new DayZBattleEyeConfiguration(path, null, null, null, null);
         }
 
-        var content = File.ReadAllText(path);
+        var content = File.ReadAllText(readablePath);
         return new DayZBattleEyeConfiguration(
             path,
             ReadBattleEyeString(content, "RConPassword"),
@@ -279,7 +282,7 @@ public sealed partial class ServerConfigurationService
     }
 
     private static string GetDayZBattleEyeConfigPath(GameServer server) =>
-        Path.Combine(server.ProfileDirectory, "BattlEye", "BEServer_x64.cfg");
+        DayZBattleEyeConfigFiles.GetConfigPath(server.ProfileDirectory);
 
     private static string GetDayZMissionDirectory(GameServer server, string missionTemplate) =>
         Path.Combine(server.InstallationDirectory, "mpmissions", missionTemplate);

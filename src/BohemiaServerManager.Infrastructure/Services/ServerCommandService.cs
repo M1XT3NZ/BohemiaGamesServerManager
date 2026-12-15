@@ -59,6 +59,12 @@ public sealed partial class ServerCommandService(
             await SyncReforgerAddonPresetAsync(server, configurationPath, cancellationToken);
         }
 
+        if (server.GameDefinition.Kind is GameKind.DayZ or GameKind.DayZExperimental
+            && !string.IsNullOrWhiteSpace(server.ProfileDirectory))
+        {
+            RestoreDayZBattleEyeConfig(server);
+        }
+
         server.RuntimeState = ServerRuntimeState.Starting;
         await dbContext.SaveChangesAsync(cancellationToken);
         await realtimeNotifier.ServerChangedAsync(server.Id, cancellationToken);
@@ -658,6 +664,35 @@ public sealed partial class ServerCommandService(
             .FirstOrDefaultAsync(x => x.Id == serverId, cancellationToken)
         ?? throw new InvalidOperationException("Server was not found.");
 
+
+    private void RestoreDayZBattleEyeConfig(GameServer server)
+    {
+        try
+        {
+            var repaired = DayZBattleEyeConfigFiles.RestoreBeforeStart(server.ProfileDirectory);
+            if (repaired is not null)
+            {
+                dbContext.ServerEvents.Add(new ServerEvent
+                {
+                    GameServerId = server.Id,
+                    EventType = "BattlEyeConfigRestored",
+                    Severity = "Information",
+                    Message = repaired
+                });
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Not fatal: the server can still start, only RCon may be unavailable.
+            dbContext.ServerEvents.Add(new ServerEvent
+            {
+                GameServerId = server.Id,
+                EventType = "BattlEyeConfigRestoreFailed",
+                Severity = "Warning",
+                Message = $"Could not restore the BattlEye config, RCon may not work: {ex.Message}"
+            });
+        }
+    }
 
     private static IReadOnlyList<string> GetLogDirectories(GameServer server, string workingDirectory) =>
         new[] { server.ProfileDirectory, workingDirectory }

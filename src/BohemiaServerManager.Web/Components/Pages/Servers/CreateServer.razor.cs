@@ -76,8 +76,15 @@ public partial class CreateServer
     {
         get
         {
-            var requestedPorts = new[] { _model.Port, _model.QueryPort, _model.RconPort };
-            if (_existingServers.Any(x => requestedPorts.Contains(x.Port) || requestedPorts.Contains(x.QueryPort) || requestedPorts.Contains(x.RconPort)))
+            var requested = new ServerPortSet(_model.Port, _model.QueryPort, _model.RconPort);
+            var portRuleError = GamePortRules.Validate(SelectedDefinition?.Kind, requested);
+            if (portRuleError is not null)
+            {
+                yield return portRuleError + " They will be adjusted automatically when creating.";
+            }
+
+            var existingPorts = ServerPortAllocator.GetOccupiedPorts(_existingServers);
+            if (GamePortRules.GetOccupiedPorts(SelectedDefinition?.Kind, requested).Any(existingPorts.Contains))
             {
                 yield return "One or more selected ports are already used by another managed server. They will be adjusted automatically when creating.";
             }
@@ -106,9 +113,10 @@ public partial class CreateServer
             _defaultServerRoot = await AppSettings.GetServerRootAsync(CancellationToken.None);
             _defaultSteamCmdDirectory = await AppSettings.GetSteamCmdDirectoryAsync(CancellationToken.None);
             _definitions = await DbContext.GameDefinitions.OrderBy(x => x.Name).ThenBy(x => x.Branch).ToListAsync();
-            _existingServers = await DbContext.GameServers.ToListAsync();
+            _existingServers = await LoadExistingServersAsync();
             _definitionId = _definitions.FirstOrDefault()?.Id ?? Guid.Empty;
             RegeneratePaths();
+            ApplyPorts(GamePortRules.GetDefaultPorts(SelectedDefinition?.Kind));
             UseNextAvailablePorts();
         }
         catch (Exception ex)
@@ -123,12 +131,23 @@ public partial class CreateServer
 
     private void OnDefinitionChanged(Guid definitionId)
     {
+        var previousKind = SelectedDefinition?.Kind;
         _definitionId = definitionId;
         if (!_pathsCustomized)
         {
             RegeneratePaths();
         }
+
+        // Port layouts differ per game (DayZ must keep its query and RCon ports out of port..port+3).
+        if (SelectedDefinition?.Kind != previousKind)
+        {
+            ApplyPorts(GamePortRules.GetDefaultPorts(SelectedDefinition?.Kind));
+            UseNextAvailablePorts();
+        }
     }
+
+    private Task<List<GameServer>> LoadExistingServersAsync() =>
+        DbContext.GameServers.Include(x => x.GameDefinition).ToListAsync();
 
     private void OnNameChanged(string value)
     {
@@ -165,7 +184,7 @@ public partial class CreateServer
     {
         var current = new ServerPortSet(_model.Port, _model.QueryPort, _model.RconPort);
         var usedPorts = GetUnavailablePorts();
-        var next = ServerPortAllocator.FindNextAvailable(usedPorts, current);
+        var next = ServerPortAllocator.FindNextAvailable(usedPorts, current, gameKind: SelectedDefinition?.Kind);
         ApplyPorts(next);
         _portsAdjustedMessage = next == current
             ? null
@@ -177,7 +196,7 @@ public partial class CreateServer
     {
         var current = new ServerPortSet(_model.Port, _model.QueryPort, _model.RconPort);
         var usedPorts = GetUnavailablePorts();
-        var next = ServerPortAllocator.FindNextAvailable(usedPorts, current);
+        var next = ServerPortAllocator.FindNextAvailable(usedPorts, current, gameKind: SelectedDefinition?.Kind);
         if (next == current)
         {
             _portAvailabilityWarning = null;
@@ -199,9 +218,7 @@ public partial class CreateServer
     private HashSet<int> GetUnavailablePorts()
     {
         _portAvailabilityWarning = null;
-        var usedPorts = _existingServers
-            .SelectMany(x => new[] { x.Port, x.QueryPort, x.RconPort })
-            .ToHashSet();
+        var usedPorts = ServerPortAllocator.GetOccupiedPorts(_existingServers);
 
         try
         {
@@ -242,7 +259,7 @@ public partial class CreateServer
         var definition = _definitions.First(x => x.Id == _definitionId);
         try
         {
-            _existingServers = await DbContext.GameServers.ToListAsync();
+            _existingServers = await LoadExistingServersAsync();
             EnsureNextAvailablePorts();
             var id = await Provisioning.CreateAsync(new ServerCreateRequest(
                 definition.Kind,

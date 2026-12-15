@@ -1,6 +1,7 @@
 using BohemiaServerManager.Core.Entities;
 using BohemiaServerManager.Core.Enums;
 using BohemiaServerManager.Core.Models;
+using BohemiaServerManager.Core.Services;
 using BohemiaServerManager.Core.Validation;
 using BohemiaServerManager.Infrastructure.Data;
 using FluentValidation;
@@ -20,13 +21,19 @@ public sealed class ServerProvisioningService(
         var definition = await dbContext.GameDefinitions
             .FirstAsync(x => x.Kind == request.GameKind && x.Branch == request.Branch, cancellationToken);
 
-        var requestedPorts = new[] { request.Port, request.QueryPort, request.RconPort };
-        var conflicts = await dbContext.GameServers
-            .Where(x => x.ManagedHostId == host.Id)
-            .Where(x => requestedPorts.Contains(x.Port) || requestedPorts.Contains(x.QueryPort) || requestedPorts.Contains(x.RconPort))
-            .AnyAsync(cancellationToken);
+        var requestedPorts = new ServerPortSet(request.Port, request.QueryPort, request.RconPort);
+        var portRuleError = GamePortRules.Validate(definition.Kind, requestedPorts);
+        if (portRuleError is not null)
+        {
+            throw new ValidationException(portRuleError);
+        }
 
-        if (conflicts)
+        var hostServers = await dbContext.GameServers
+            .Include(x => x.GameDefinition)
+            .Where(x => x.ManagedHostId == host.Id)
+            .ToListAsync(cancellationToken);
+        var usedPorts = ServerPortAllocator.GetOccupiedPorts(hostServers);
+        if (GamePortRules.GetOccupiedPorts(definition.Kind, requestedPorts).Any(usedPorts.Contains))
         {
             throw new ValidationException("One or more ports are already assigned to another server.");
         }

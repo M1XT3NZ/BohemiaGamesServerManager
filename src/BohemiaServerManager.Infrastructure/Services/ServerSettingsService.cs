@@ -2,6 +2,7 @@ using BohemiaServerManager.Core.Abstractions;
 using BohemiaServerManager.Core.Entities;
 using BohemiaServerManager.Core.Enums;
 using BohemiaServerManager.Core.Models;
+using BohemiaServerManager.Core.Services;
 using BohemiaServerManager.Infrastructure.Data;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
@@ -27,12 +28,20 @@ public sealed class ServerSettingsService(
             throw new InvalidOperationException("Server settings cannot be changed while an operation is running.");
         }
 
-        var requestedPorts = new[] { request.Port, request.QueryPort, request.RconPort };
-        var portConflict = await dbContext.GameServers
-            .Where(x => x.Id != server.Id && x.ManagedHostId == server.ManagedHostId)
-            .AnyAsync(x => requestedPorts.Contains(x.Port) || requestedPorts.Contains(x.QueryPort) || requestedPorts.Contains(x.RconPort), cancellationToken);
+        var requestedPorts = new ServerPortSet(request.Port, request.QueryPort, request.RconPort);
+        var gameKind = server.GameDefinition?.Kind;
+        var portRuleError = GamePortRules.Validate(gameKind, requestedPorts);
+        if (portRuleError is not null)
+        {
+            throw new ValidationException(portRuleError);
+        }
 
-        if (portConflict)
+        var otherServers = await dbContext.GameServers
+            .Include(x => x.GameDefinition)
+            .Where(x => x.Id != server.Id && x.ManagedHostId == server.ManagedHostId)
+            .ToListAsync(cancellationToken);
+        var usedPorts = ServerPortAllocator.GetOccupiedPorts(otherServers);
+        if (GamePortRules.GetOccupiedPorts(gameKind, requestedPorts).Any(usedPorts.Contains))
         {
             throw new ValidationException("One or more ports are already assigned to another server.");
         }
