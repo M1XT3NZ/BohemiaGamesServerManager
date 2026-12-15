@@ -102,8 +102,9 @@ function Set-Status([string]$State, [string]$Message, [hashtable]$Extra = @{}) {
     Write-JsonFile $StatusFile $status
 }
 
+# Output goes to the console/transcript, never into the caller's return value.
 function Invoke-Native([string]$File, [string[]]$Arguments) {
-    & $File @Arguments
+    & $File @Arguments | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "$(Split-Path $File -Leaf) $($Arguments -join ' ') failed with exit code $LASTEXITCODE." }
 }
 
@@ -149,7 +150,7 @@ function Get-DotNet {
     $target = Join-Path $ToolsDir 'dotnet'
     $installer = Join-Path $WorkDir 'dotnet-install.ps1'
     Invoke-WebRequest 'https://dot.net/v1/dotnet-install.ps1' -OutFile $installer -UseBasicParsing
-    & powershell -NoProfile -ExecutionPolicy Bypass -File $installer -Channel 10.0 -InstallDir $target -NoPath
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $installer -Channel 10.0 -InstallDir $target -NoPath | Out-Host
     if ($LASTEXITCODE -ne 0) { throw '.NET SDK installation failed.' }
     Remove-Item $installer -ErrorAction SilentlyContinue
     return (Join-Path $target 'dotnet.exe')
